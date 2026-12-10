@@ -7,7 +7,8 @@
 
 An AI data analyst for your spreadsheets. Upload a CSV or Excel file, ask a question in plain
 language, and get a report with key metrics, charts, findings and recommendations — in which
-**every number was computed by pandas and checked against that computation before you see it**.
+**the figures in the factual sections are checked against the pandas computations behind them,
+and any that cannot be traced are flagged**.
 
 The language model plans the analysis and writes the narrative. It never does the arithmetic.
 
@@ -54,7 +55,8 @@ model writes is ever executed as code.
 ```text
  question ─► plan ─► agent ⇄ tools ─► verify ─► report ─► ground ─► verified report
                        (ReAct loop)     │                    │
-                                        │                    └ every number checked against tool results
+                                        │                    └ figures in factual sections checked against
+                                        │                      tool results; untraced ones flagged
                                         └ were results actually computed?
 ```
 
@@ -148,7 +150,7 @@ in [docs/deployment.md](docs/deployment.md).
 
 ```bash
 cd backend && pytest            # 375 tests; the model is scripted, nothing calls Groq
-cd frontend && npm run test     # 133 tests (Vitest, Testing Library, axe)
+cd frontend && npm run test     # 139 tests (Vitest, Testing Library, axe)
 ```
 
 The backend suite covers the tools against hand-computed values, the expression and filter
@@ -161,7 +163,7 @@ deletes them afterwards:
 
 - `backend/scripts/smoke_test.py --base-url <url>` walks the API journey (41 checks).
 - `frontend/e2e/journey.mjs`, run as `BASE_URL=<url> npm run e2e`, drives the real UI in
-  Chrome or Edge (36 checks). It covers upload, a real analysis, the report, exports, both
+  Chrome or Edge (39 checks). It covers upload, a real analysis, the report, exports, both
   themes, phone-width layout and sign-out/sign-in, and saves screenshots.
 
 ## API
@@ -173,8 +175,8 @@ Interactive documentation: `/docs` on the backend. The OpenAPI schema is committ
 | --- | --- |
 | `POST /api/v1/auth/register` · `login` · `logout`, `GET /auth/me` | Accounts and sessions |
 | `PATCH /api/v1/users/me`, `POST /users/me/password`, `GET /users/me/usage`, `POST /users/me/delete` | Profile, usage, account deletion |
-| `POST /api/v1/datasets`, `GET /datasets`, `GET /datasets/{id}`, `GET /datasets/{id}/preview`, `GET /datasets/{id}/suggestions`, `PATCH` / `DELETE /datasets/{id}` | Datasets |
-| `POST /api/v1/analyses`, `POST /analyses/{id}/messages`, `GET /analyses/{id}/events`, `POST /analyses/{id}/cancel`, `GET` / `DELETE /analyses/{id}` | Analyses and follow-ups |
+| `POST /api/v1/datasets`, `POST /datasets/upload-ticket`, `GET /datasets`, `GET /datasets/{id}`, `GET /datasets/{id}/preview`, `GET /datasets/{id}/suggestions`, `PATCH` / `DELETE /datasets/{id}` | Datasets |
+| `POST` / `GET /api/v1/analyses`, `POST /analyses/{id}/messages`, `GET /analyses/{id}/events`, `POST /analyses/{id}/cancel`, `GET` / `DELETE /analyses/{id}` | Analyses and follow-ups |
 | `GET /api/v1/reports`, `GET /reports/{id}`, `GET /reports/{id}/export?format=md\|pdf\|xlsx\|csv`, `DELETE /reports/{id}` | Reports and exports |
 | `GET /health`, `GET /ready` | Liveness and readiness |
 
@@ -198,8 +200,12 @@ what is not implemented.
 
 - **Free-tier capacity.** On Groq's free tier an analysis takes about a minute and the whole
   deployment can run roughly a dozen a day.
-- **Verification covers numbers, not wording.** A figure is guaranteed to match a computation;
-  the sentence around it is the model's. Each claim links to its evidence so you can check.
+- **Verification covers figures in the factual sections, not wording.** Figures in the title,
+  summary, data-quality notes, key metrics, findings and anomalies are checked against the
+  computations; recommendations and limitations are not, and whole numbers up to 12 and years
+  are skipped. A figure still unmatched after at most one correction round is flagged in the
+  report, not removed. The sentence around a figure is the model's. Each claim links to its
+  evidence so you can check.
 - **No password reset or email verification.** There is no email provider.
 - **One dataset per analysis.** Joining datasets is not supported.
 - **Data transformations are per-question.** Filters and calculated columns apply within an
