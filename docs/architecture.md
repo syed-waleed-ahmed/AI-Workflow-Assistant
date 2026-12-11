@@ -213,8 +213,8 @@ and CSV (one evidence table).
   analyses take, and how often do they fail?" with a SQL query.
 - `GET /health` (liveness) and `GET /ready` (database, storage, model key), also under
   `/api/v1`.
-- Sentry is initialised when `SENTRY_DSN` is set, with request bodies and local variables
-  excluded.
+- Sentry is initialised when `SENTRY_DSN` is set. HTTP bodies, local variables, LLM prompts and
+  replies, database query values, user details, client IP addresses and cookies are excluded.
 
 ## Scaling path
 
