@@ -1,5 +1,7 @@
 # Contributing
 
+By participating, you agree to abide by the [Code of Conduct](CODE_OF_CONDUCT.md).
+
 ## Setup
 
 See the README for running the backend and frontend locally.
@@ -49,3 +51,8 @@ npm run build
   that need the real Groq API are marked `live` and run only with
   `LIVE_GROQ_API_KEY=... pytest -m live`.
 - **Secrets** never go in the repository, in logs or in error messages.
+
+## Reporting issues
+
+Bug reports and feature requests use the issue templates. Report a vulnerability privately,
+as [SECURITY.md](SECURITY.md) describes, never in a public issue.

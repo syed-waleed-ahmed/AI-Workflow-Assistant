@@ -217,6 +217,7 @@ what is not implemented.
 - [Security](SECURITY.md) — threat model and controls
 - [Deployment](docs/deployment.md) — hosting, limits, upgrade path
 - [Contributing](CONTRIBUTING.md) — conventions and checks
+- [Code of Conduct](CODE_OF_CONDUCT.md) — expected behaviour and how to report a problem
 
 ## Author
 
