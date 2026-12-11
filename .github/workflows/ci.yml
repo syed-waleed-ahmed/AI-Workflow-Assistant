@@ -34,7 +34,15 @@ jobs:
       - name: Type check
         run: mypy
       - name: Tests (SQLite)
-        run: pytest --cov=app --cov-report=term --cov-fail-under=85
+        run: pytest --cov=app --cov-report=term --cov-report=xml --cov-fail-under=85
+      # Coverage goes to Codecov for the PR comment and the badge. A public
+      # repository uploads without a token, and a Codecov outage never fails CI.
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          files: backend/coverage.xml
+          disable_search: true
+          fail_ci_if_error: false
       - name: Dependency audit
         run: pip-audit -r requirements.txt
 
