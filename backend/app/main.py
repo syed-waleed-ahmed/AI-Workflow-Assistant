@@ -54,9 +54,13 @@ def create_app() -> FastAPI:
             data_collection={
                 "user_info": False,
                 "cookies": {"mode": "off"},
-                # The built-in denylist hides auth, token, key and session headers; these terms
-                # also hide the client IP headers (X-Forwarded-For, X-Real-IP).
-                "http_headers": {"request": {"mode": "denylist", "terms": ["forwarded", "real-ip"]}},
+                # The built-in denylist hides auth, token, key, secret and session headers; these
+                # terms also hide every header that carries the visitor's address: X-Forwarded-For,
+                # X-Vercel-Forwarded-For, X-Real-IP, the proxy's X-AWA-Client-IP, True-Client-IP and
+                # CF-Connecting-IP.
+                "http_headers": {
+                    "request": {"mode": "denylist", "terms": ["forwarded", "real-ip", "client-ip", "connecting-ip"]}
+                },
                 "http_bodies": [],
                 "gen_ai": {"inputs": False, "outputs": False},
                 "mcp": {"inputs": False, "outputs": False},
