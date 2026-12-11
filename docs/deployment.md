@@ -9,7 +9,7 @@ November 2026; they change, so confirm them before relying on a number.
 | | |
 | --- | --- |
 | Application | <https://ai-workflow-assistant-app.vercel.app> |
-| API | <https://ai-workflow-assistant-api.onrender.com> (`/ready`, `/docs`) |
+| API | <https://ai-workflow-assistant-api.onrender.com/docs> (interactive docs; health at `/ready`) |
 | Database and storage | Supabase project in `eu-central-1` (Frankfurt), next to the Render region |
 
 Verified on 14 November 2026 against the live URLs: `/ready` reported database, storage and
