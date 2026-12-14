@@ -51,3 +51,24 @@ logs/
 
 # --- graphify knowledge graph (generated locally) ---
 graphify-out/
+
+# Secrets, keys and machine-local settings: never commit them (.env.example documents the variables)
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+
+# OS, editor and log files
+desktop.ini
+
+# Python environments and caches
+.ipynb_checkpoints/
+
+# Python packaging output
+dist/
+build/
+
+# Node dependencies and build output
+coverage/
