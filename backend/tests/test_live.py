@@ -2,7 +2,7 @@
 
 Deselected by default because they spend real model quota:
 
-    GROQ_API_KEY=... pytest -m live
+    LIVE_GROQ_API_KEY=... pytest -m live
 
 They check what mocks cannot: that the configured model exists, accepts the tool schemas, returns
 structured output the schemas can parse, and that a real run ends in a verified report.
