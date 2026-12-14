@@ -15,10 +15,10 @@ free tiers (Vercel, Render, Supabase) at https://ai-workflow-assistant-app.verce
 
 ## Environment
 
-Python 3.11 virtualenv in `backend/.venv/`, made with uv, from `backend/`:
+Python 3.12 virtualenv in `backend/.venv/`, made with uv, from `backend/`:
 
 ```bash
-uv venv --seed --python 3.11 .venv
+uv venv --seed --python 3.12 .venv
 uv pip install --python .venv/Scripts/python.exe -r requirements-dev.txt
 ```
 
@@ -105,8 +105,9 @@ quota: `BASE_URL=<url> npm run e2e` (puppeteer-core, needs Chrome or Edge) and
   scripts call `node node_modules/<pkg>/...` directly. Use `npm run`, avoid `npx`, keep that form in new scripts.
 - **Next.js 16:** `src/proxy.ts` replaces `middleware.ts`. Read the matching guide in
   `frontend/node_modules/next/dist/docs/` before writing Next code (see `frontend/AGENTS.md`).
-- **Python versions differ on purpose:** the venv is 3.11, CI and the Docker image are 3.12. Keep code valid on 3.11
-  (ruff and mypy target it); a new Python minor is a deliberate change made together with CI's `python-version`.
+- **Python versions:** the venv, CI and the Docker image all run 3.12. Keep code valid on 3.11, the floor in
+  `requires-python` that ruff and mypy target; a new Python minor is a deliberate change made together with CI's
+  `python-version`.
 - **mypy overrides are deliberate.** `app.tools.*`, `app.utils.file_validation` and `app.utils.dataframe_utils`
   disable several error codes because pandas-stubs is narrower than pandas at runtime; value-level tests cover them.
 - **Production refuses unsafe settings.** With `ENVIRONMENT=production` (the Docker image default), startup fails
