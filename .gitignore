@@ -48,3 +48,6 @@ Thumbs.db
 # --- Logs ---
 logs/
 *.log
+
+# --- graphify knowledge graph (generated locally) ---
+graphify-out/
