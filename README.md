@@ -53,12 +53,13 @@ model writes is ever executed as code.
 
 ## How it works
 
-```text
- question ─► plan ─► agent ⇄ tools ─► verify ─► report ─► ground ─► verified report
-                       (ReAct loop)     │                    │
-                                        │                    └ figures in factual sections checked against
-                                        │                      tool results; untraced ones flagged
-                                        └ were results actually computed?
+```mermaid
+flowchart LR
+  question([question]) --> plan[plan] --> agent[agent]
+  agent <-->|ReAct loop| tools[tools]
+  agent --> verify["verify<br/>were results actually computed?"]
+  verify --> report[report] --> ground["ground<br/>figures in factual sections checked against<br/>tool results; untraced ones flagged"]
+  ground --> done([verified report])
 ```
 
 The `agent ⇄ tools` loop is the ReAct agent this project started as; planning, verification,
