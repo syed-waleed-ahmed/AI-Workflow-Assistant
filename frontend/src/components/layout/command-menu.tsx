@@ -5,9 +5,9 @@ import {
   LayoutDashboard,
   LogOut,
   MessagesSquare,
+  Plus,
   Search,
   Settings,
-  Sparkles,
   Upload,
   type LucideIcon,
 } from "lucide-react";
@@ -164,7 +164,7 @@ export function CommandMenu({ className }: { className?: string }) {
         aria-label="Search and commands"
         aria-keyshortcuts="Control+K Meta+K"
         className={cn(
-          "inline-flex h-8 items-center gap-2 rounded-md border border-border bg-surface px-2.5 text-sm text-muted-foreground shadow-sm transition-colors hover:bg-muted hover:text-foreground",
+          "inline-flex h-8 items-center gap-2 rounded-md border border-input bg-surface px-2.5 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
           className,
         )}
       >
@@ -195,7 +195,7 @@ export function CommandMenu({ className }: { className?: string }) {
               keywords={["ask", "question", "start"]}
               onSelect={() => go("/app/analyses/new")}
             >
-              <Sparkles aria-hidden="true" />
+              <Plus aria-hidden="true" />
               New analysis
             </CommandItem>
             <CommandItem

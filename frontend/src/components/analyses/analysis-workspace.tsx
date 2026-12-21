@@ -1,10 +1,10 @@
 "use client";
 
 import {
-  ArrowUpRight,
   Ban,
   CircleAlert,
   Database,
+  FileText,
   MoreHorizontal,
   RotateCw,
   Square,
@@ -101,8 +101,8 @@ function ReportMessage({ reportId }: { reportId: string }) {
         <>
           <Button variant="outline" size="sm" asChild>
             <Link href={`/app/reports/${reportId}`}>
+              <FileText aria-hidden="true" />
               Open report
-              <ArrowUpRight aria-hidden="true" />
             </Link>
           </Button>
           <ReportExportMenu reportId={reportId} />
@@ -115,7 +115,7 @@ function ReportMessage({ reportId }: { reportId: string }) {
 function QuestionBubble({ message }: { message: AnalysisMessage }) {
   return (
     <div className="flex justify-end">
-      <div className="max-w-[min(100%,42rem)] rounded-lg bg-muted px-4 py-3">
+      <div className="max-w-[min(100%,42rem)] rounded-lg border border-border bg-surface px-4 py-3">
         <p className="mb-1 text-xs font-medium text-muted-foreground">You asked</p>
         <p className="text-sm leading-6 wrap-break-word whitespace-pre-wrap">{message.content}</p>
       </div>
@@ -362,10 +362,7 @@ function Conversation({ analysis }: { analysis: Analysis }) {
         <div ref={bottomRef} aria-hidden="true" />
       </PageContainer>
 
-      <div
-        data-print="hide"
-        className="sticky bottom-0 z-20 border-t border-border bg-background/95 backdrop-blur supports-backdrop-filter:bg-background/80"
-      >
+      <div data-print="hide" className="sticky bottom-0 z-20 border-t border-border bg-background">
         <div className="mx-auto w-full max-w-6xl px-4 py-3 sm:px-6 lg:px-8">
           <QuestionComposer
             label="Ask a follow-up question"

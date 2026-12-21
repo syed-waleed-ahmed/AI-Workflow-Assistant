@@ -123,7 +123,7 @@ describe("ActivityTimeline fed by polling", () => {
     // Final poll: completed. The list collapses to a summary and polling stops.
     await advance(EVENTS_POLL_MS);
     expect(api.calls[3]?.query.get("after")).toBe("6");
-    expect(screen.getByRole("button", { name: "Activity · 7 steps" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "Activity (7 steps)" })).toHaveAttribute(
       "aria-expanded",
       "false",
     );
@@ -172,7 +172,7 @@ describe("ActivityTimeline", () => {
       />,
     );
 
-    const toggle = screen.getByRole("button", { name: "Activity · 2 steps" });
+    const toggle = screen.getByRole("button", { name: "Activity (2 steps)" });
     await user.click(toggle);
 
     expect(toggle).toHaveAttribute("aria-expanded", "true");
@@ -193,7 +193,7 @@ describe("ActivityTimeline", () => {
         status="failed"
       />,
     );
-    await user.click(screen.getByRole("button", { name: "Activity · 2 steps" }));
+    await user.click(screen.getByRole("button", { name: "Activity (2 steps)" }));
     expect(stepTexts()).toEqual([
       "done: Calculating totalsE1(done)",
       "stopped: Finding outliersE2(no result)",

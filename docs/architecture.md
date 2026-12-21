@@ -198,7 +198,8 @@ the same class can run as a separate process, or several, without code changes.
 ## Reports and exports
 
 A report is stored as validated JSON (`ReportContent`). The API serves it as-is; the frontend
-renders KPI cards, findings, charts and the methodology from it. Exports are generated on
+renders the key metrics, findings, charts and the methodology from it, and marks each key
+metric with its verification result and the evidence record it came from. Exports are generated on
 request from the same structure: Markdown, PDF (fpdf2 with bundled DejaVu fonts for Unicode;
 charts drawn as vector graphics), Excel (a summary sheet plus one sheet per evidence table)
 and CSV (one evidence table).

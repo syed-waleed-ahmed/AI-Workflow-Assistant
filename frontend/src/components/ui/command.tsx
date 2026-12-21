@@ -15,7 +15,7 @@ function Command({ className, ...props }: ComponentProps<typeof CommandPrimitive
   return (
     <CommandPrimitive
       className={cn(
-        "flex size-full flex-col overflow-hidden rounded-xl bg-popover text-foreground",
+        "flex size-full flex-col overflow-hidden rounded-lg bg-popover text-foreground",
         className,
       )}
       {...props}
@@ -40,7 +40,7 @@ function CommandDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         hideClose
-        className="top-[12vh] max-w-xl translate-y-0 gap-0 overflow-hidden rounded-xl p-0 shadow-lg sm:top-[18vh]"
+        className="top-[12vh] max-w-xl translate-y-0 gap-0 overflow-hidden rounded-lg p-0 sm:top-[18vh]"
       >
         <DialogTitle className="sr-only">{title}</DialogTitle>
         <DialogDescription className="sr-only">{description}</DialogDescription>
@@ -95,7 +95,7 @@ function CommandGroup({ className, ...props }: ComponentProps<typeof CommandPrim
   return (
     <CommandPrimitive.Group
       className={cn(
-        "overflow-hidden py-1 **:[[cmdk-group-heading]]:px-2.5 **:[[cmdk-group-heading]]:pt-1.5 **:[[cmdk-group-heading]]:pb-1 **:[[cmdk-group-heading]]:text-[11px] **:[[cmdk-group-heading]]:font-medium **:[[cmdk-group-heading]]:tracking-wider **:[[cmdk-group-heading]]:text-muted-foreground **:[[cmdk-group-heading]]:uppercase",
+        "overflow-hidden py-1 **:[[cmdk-group-heading]]:px-2.5 **:[[cmdk-group-heading]]:pt-1.5 **:[[cmdk-group-heading]]:pb-1 **:[[cmdk-group-heading]]:text-xs **:[[cmdk-group-heading]]:font-semibold **:[[cmdk-group-heading]]:text-muted-foreground",
         className,
       )}
       {...props}
@@ -125,12 +125,7 @@ function CommandItem({ className, ...props }: ComponentProps<typeof CommandPrimi
 }
 
 function CommandShortcut({ className, ...props }: ComponentProps<"span">) {
-  return (
-    <span
-      className={cn("ml-auto text-xs tracking-wide text-muted-foreground", className)}
-      {...props}
-    />
-  );
+  return <span className={cn("ml-auto text-xs text-muted-foreground", className)} {...props} />;
 }
 
 export {

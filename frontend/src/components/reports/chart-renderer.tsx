@@ -148,7 +148,7 @@ function AxisCaption({ chart }: { chart: Chart }) {
     chart.x_label ? `x: ${chart.x_label}` : null,
     chart.y_label ? `y: ${chart.y_label}` : null,
   ];
-  const text = parts.filter(Boolean).join("  ·  ");
+  const text = parts.filter(Boolean).join(", ");
   return text ? <p className="text-xs text-muted-foreground">{text}</p> : null;
 }
 
@@ -515,7 +515,7 @@ export function ChartRenderer({ chart, source, className }: ChartRendererProps) 
   return (
     <figure
       className={cn(
-        "flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-4 shadow-sm transition-shadow hover:shadow-md",
+        "flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-card p-4",
         className,
       )}
     >

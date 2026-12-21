@@ -1,24 +1,30 @@
 import { cn } from "@/lib/utils";
 
-/** The logomark: a trend line ending in a verified point, on the brand gradient. */
+/** The logomark: a tick on a ledger rule, the mark a checked figure gets. */
 export function LogoMark({ className }: { className?: string }) {
   return (
     <span
       aria-hidden="true"
       className={cn(
-        "bg-brand-gradient inline-flex size-6 shrink-0 items-center justify-center rounded-[25%] shadow-sm ring-1 ring-black/5 ring-inset",
+        "inline-flex size-6 shrink-0 items-center justify-center rounded-sm bg-primary",
         className,
       )}
     >
       <svg viewBox="0 0 32 32" fill="none" className="size-full">
         <path
-          d="M8 21.5 13.5 15l4 3.5L24 10.5"
+          d="M9 14.5 13.5 19 23 9.5"
           className="stroke-primary-foreground"
-          strokeWidth="2.5"
+          strokeWidth="3"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
-        <circle cx="24" cy="10.5" r="2.25" className="fill-primary-foreground" />
+        <path
+          d="M8 24h16"
+          className="stroke-primary-foreground"
+          strokeOpacity="0.6"
+          strokeWidth="2"
+          strokeLinecap="round"
+        />
       </svg>
     </span>
   );
