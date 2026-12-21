@@ -5,21 +5,21 @@ out, the reason is given.
 
 ## Overview
 
-```text
- Browser
-    │  same-origin requests (cookies + CSRF header)
-    ▼
- Next.js frontend (Vercel) ──── /api/* rewrite ────►  FastAPI backend (Render, one instance)
-    │                                                   │
-    │  file uploads go direct, with a                   ├── HTTP layer        app/api
-    └─ short-lived upload ticket ──────────────────────►├── services          app/services
-                                                        ├── agent             app/agents
-                                                        ├── analytical tools  app/tools
-                                                        └── worker thread     app/workers
-                                                              │            │           │
-                                                              ▼            ▼           ▼
-                                                         PostgreSQL   S3-compatible   Groq API
-                                                         (Supabase)   object storage  (LLM)
+```mermaid
+flowchart TB
+  browser[Browser] -->|"same-origin requests (cookies + CSRF header)"| frontend["Next.js frontend (Vercel)"]
+  frontend -->|"/api/* rewrite"| backend
+  browser -->|"file uploads go direct, with a short-lived upload ticket"| backend
+  subgraph backend["FastAPI backend (Render, one instance)"]
+    http["HTTP layer: app/api"]
+    services["services: app/services"]
+    agentmod["agent: app/agents"]
+    toolsmod["analytical tools: app/tools"]
+    worker["worker thread: app/workers"]
+  end
+  backend --> pg[("PostgreSQL (Supabase)")]
+  backend --> s3[("S3-compatible object storage")]
+  backend --> groq["Groq API (LLM)"]
 ```
 
 The backend is a **modular monolith**: one deployable process with clear internal boundaries.
@@ -125,11 +125,15 @@ surface to test.
 The original project was a two-node LangGraph ReAct loop (`agent ⇄ tools`). That loop is still
 the core; four stages were added around it.
 
-```text
- START → plan → agent ⇄ tools → verify → report → ground → END
-                  ▲               │        ▲         │
-                  └── evidence ───┘        └─ fix ───┘
-                      missing              unverified numbers
+```mermaid
+flowchart LR
+  start([START]) --> plan[plan] --> agent[agent]
+  agent <--> tools[tools]
+  agent --> verify[verify]
+  verify -->|evidence missing| agent
+  verify --> report[report] --> ground[ground]
+  ground -->|"fix: unverified numbers"| report
+  ground --> finish([END])
 ```
 
 | Node | What it does | Uses the LLM |
