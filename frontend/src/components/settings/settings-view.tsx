@@ -12,7 +12,6 @@ import { ErrorState, InlineError } from "@/components/common/states";
 import { UsageMeters } from "@/components/dashboard/usage-meters";
 import { THEME_OPTIONS } from "@/components/layout/theme-toggle";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -45,27 +44,39 @@ import {
   type ProfileValues,
 } from "@/lib/validation";
 
+/**
+ * One ruled row of the settings page: what the setting is on the left, its controls on the right.
+ * Rows are told apart by the rule between them, not by boxes.
+ */
 function SettingsSection({
+  id,
   title,
   description,
   children,
   danger = false,
 }: {
+  id: string;
   title: string;
   description: ReactNode;
   children: ReactNode;
   danger?: boolean;
 }) {
   return (
-    <Card className={cn(danger && "border-destructive-text/40")}>
-      <CardHeader>
-        <CardTitle className={cn("text-base", danger && "text-destructive-text")}>
+    <section
+      aria-labelledby={id}
+      className="grid gap-x-10 gap-y-4 border-t border-border pt-6 md:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]"
+    >
+      <div className="space-y-1">
+        <h2
+          id={id}
+          className={cn("text-base leading-6 font-semibold", danger && "text-destructive-text")}
+        >
           {title}
-        </CardTitle>
-        <CardDescription>{description}</CardDescription>
-      </CardHeader>
-      <CardContent>{children}</CardContent>
-    </Card>
+        </h2>
+        <p className="text-sm leading-6 text-muted-foreground">{description}</p>
+      </div>
+      <div className="min-w-0">{children}</div>
+    </section>
   );
 }
 
@@ -118,7 +129,7 @@ function ProfileForm({ user }: { user: User }) {
         >
           Save changes
         </Button>
-        <p className="text-xs text-muted-foreground">Member since {formatDate(user.created_at)}</p>
+        <p className="text-sm text-muted-foreground">Member since {formatDate(user.created_at)}</p>
       </div>
     </form>
   );
@@ -219,7 +230,7 @@ function ThemePicker() {
         {THEME_OPTIONS.map(({ value, label, icon: Icon }) => (
           <label
             key={value}
-            className="flex cursor-pointer flex-col items-center gap-2 rounded-md border border-border px-3 py-3 text-sm transition-colors hover:bg-muted has-checked:border-ring has-checked:bg-accent-soft has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring"
+            className="flex cursor-pointer flex-col items-center gap-2 rounded-md border border-input px-3 py-3 text-sm transition-colors hover:bg-surface has-checked:border-primary has-checked:bg-accent-soft has-checked:font-semibold has-checked:text-accent-text has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring"
           >
             <input
               type="radio"
@@ -250,7 +261,7 @@ function UsageTotals() {
     <dl className="mt-5 grid gap-4 border-t border-border pt-4 sm:grid-cols-3">
       {facts.map((fact) => (
         <div key={fact.label}>
-          <dt className="text-xs text-muted-foreground">{fact.label}</dt>
+          <dt className="text-sm text-muted-foreground">{fact.label}</dt>
           <dd className="tabular text-lg font-semibold">{fact.value}</dd>
         </div>
       ))}
@@ -353,14 +364,19 @@ export function SettingsView() {
   }
 
   return (
-    <PageContainer className="max-w-4xl">
+    <PageContainer className="max-w-5xl gap-8">
       <PageHeader title="Settings" description="Your profile, sign-in, appearance and data." />
 
-      <SettingsSection title="Profile" description="How you appear in the app.">
+      <SettingsSection
+        id="settings-profile"
+        title="Profile"
+        description="How you appear in the app."
+      >
         {profile}
       </SettingsSection>
 
       <SettingsSection
+        id="settings-password"
         title="Password"
         description="Changing your password signs out your other sessions. This one stays signed in."
       >
@@ -368,6 +384,7 @@ export function SettingsView() {
       </SettingsSection>
 
       <SettingsSection
+        id="settings-appearance"
         title="Appearance"
         description="Choose a theme, or follow your system setting."
       >
@@ -375,35 +392,39 @@ export function SettingsView() {
       </SettingsSection>
 
       <SettingsSection
+        id="settings-usage"
         title="Usage"
         description="Your account limits. Analyses are counted over the last 24 hours."
       >
-        <UsageMeters />
+        <UsageMeters className="max-w-md sm:grid-cols-1" />
         <UsageTotals />
       </SettingsSection>
 
       <SettingsSection
+        id="settings-data"
         title="Your data"
         description="Datasets, analyses and reports are private to your account. You can delete any of them at any time."
       >
-        <ul className="space-y-2 text-sm leading-6 text-muted-foreground">
+        <ul className="max-w-prose space-y-2 text-sm leading-6 text-muted-foreground">
           <li>
+            On{" "}
             <Link
               href="/app/datasets"
               className="font-medium text-accent-text underline-offset-4 hover:underline"
             >
               Datasets
-            </Link>{" "}
-            — delete an uploaded file and its profile. Reports already produced from it are kept.
+            </Link>
+            , delete an uploaded file and its profile. Reports already produced from it are kept.
           </li>
           <li>
+            On{" "}
             <Link
               href="/app/analyses"
               className="font-medium text-accent-text underline-offset-4 hover:underline"
             >
               Analyses
-            </Link>{" "}
-            — export a report as Markdown, PDF or Excel, or delete a conversation together with the
+            </Link>
+            , export a report as Markdown, PDF or Excel, or delete a conversation together with the
             reports it produced.
           </li>
         </ul>
@@ -411,6 +432,7 @@ export function SettingsView() {
 
       <SettingsSection
         danger
+        id="settings-delete"
         title="Delete account"
         description="Permanently delete your account and everything stored in it. There is no way to recover it."
       >

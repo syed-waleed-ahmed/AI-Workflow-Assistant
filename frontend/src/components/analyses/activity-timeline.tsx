@@ -7,6 +7,7 @@ import type { AnalysisEvent, AnalysisStatus } from "@/lib/api/types";
 import { isActiveStatus } from "@/lib/api/types";
 import { formatDuration, pluralize } from "@/lib/format";
 import { useNow } from "@/lib/use-now";
+import { RefMark } from "@/components/reports/ref-mark";
 import { cn } from "@/lib/utils";
 
 function StepIcon({ step }: { step: TimelineStep }) {
@@ -66,11 +67,7 @@ function StepRow({ step, last }: { step: TimelineStep; last: boolean }) {
           >
             {step.label}
           </span>
-          {step.evidenceId ? (
-            <span className="tabular rounded-sm bg-muted px-1 font-mono text-xs text-muted-foreground">
-              {step.evidenceId}
-            </span>
-          ) : null}
+          {step.evidenceId ? <RefMark id={step.evidenceId} /> : null}
           {step.kind === "tool" && step.state === "stopped" ? (
             <span className="text-xs text-muted-foreground">(no result)</span>
           ) : (
@@ -149,7 +146,7 @@ export function ActivityTimeline({ events, status, since, className }: ActivityT
             className={cn("size-4 transition-transform", expanded && "rotate-90")}
             aria-hidden="true"
           />
-          Activity · {pluralize(steps.length, "step")}
+          Activity ({pluralize(steps.length, "step")})
         </button>
         {expanded ? <div className="border-t border-border px-4 py-3">{list}</div> : null}
       </div>

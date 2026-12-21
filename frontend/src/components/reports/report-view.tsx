@@ -1,5 +1,6 @@
 "use client";
 
+import { CircleAlert } from "lucide-react";
 import { createElement, useCallback, useId, useMemo, useState, type ReactNode } from "react";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -9,15 +10,12 @@ import { formatInteger, formatPercent, pluralize } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { ChartRenderer } from "./chart-renderer";
 import { EvidenceChip, EvidenceChips, EvidenceContext, EvidenceItem } from "./evidence";
-import { VerificationBadge } from "./verification-badge";
+import { FigureCheck, isFigureUnverified, VerificationBadge } from "./verification-badge";
 
 const LEVEL_TONE: Record<Level, BadgeTone> = { high: "accent", medium: "neutral", low: "outline" };
-/** A coloured left edge that lets the eye find the most important items first. */
-const LEVEL_EDGE: Record<Level, string> = {
-  high: "border-l-primary",
-  medium: "border-l-warning-text/70",
-  low: "border-l-border",
-};
+
+/** Prose the model wrote: set in the serif, at a reading measure. */
+const PROSE = "max-w-[68ch] font-serif text-base leading-7 wrap-break-word";
 
 type HeadingLevel = 1 | 2 | 3;
 
@@ -54,16 +52,41 @@ function Section({
       <Heading
         level={level}
         id={id}
-        className="flex items-baseline gap-2 text-sm font-semibold tracking-tight"
+        className="flex items-baseline gap-2 font-serif text-xl leading-7 font-semibold"
       >
         {title}
         {count !== undefined ? (
-          <span className="tabular text-xs font-normal text-muted-foreground">{count}</span>
+          <span className="tabular font-sans text-sm font-normal text-muted-foreground">
+            {count}
+          </span>
         ) : null}
       </Heading>
       {children}
     </section>
   );
+}
+
+function NoteList({ notes }: { notes: readonly string[] }) {
+  return (
+    <ul className="list-disc space-y-1.5 pl-5 text-sm leading-6 text-muted-foreground marker:text-input">
+      {notes.map((note, index) => (
+        <li key={index} className="wrap-break-word">
+          {note}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Briefly marks the record a cross-reference landed on. Skipped for reduced motion. */
+function markLanding(element: HTMLElement) {
+  if (typeof element.animate !== "function") return;
+  const tint = getComputedStyle(element).getPropertyValue("--accent-soft").trim();
+  if (!tint) return;
+  element.animate([{ backgroundColor: tint }, { backgroundColor: "transparent" }], {
+    duration: 1400,
+    easing: "ease-out",
+  });
 }
 
 export interface ReportViewProps {
@@ -78,8 +101,9 @@ export interface ReportViewProps {
 }
 
 /**
- * Renders a structured report. Every metric and finding carries chips for the evidence
- * records it cites; activating one opens that record in the Methodology section.
+ * Renders a structured report. Every metric and finding carries a cross-reference mark for
+ * each evidence record it cites; activating one opens that record in the Methodology section,
+ * which carries the same mark.
  */
 export function ReportView({
   report,
@@ -106,6 +130,7 @@ export function ReportView({
           window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
         element.scrollIntoView?.({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
         document.getElementById(`${evidenceDomId(id)}-trigger`)?.focus({ preventScroll: true });
+        if (!reduceMotion) markLanding(element);
       });
     },
     [evidenceDomId],
@@ -127,23 +152,24 @@ export function ReportView({
 
   const overview = report.dataset_overview;
   const allExpanded = report.methodology.length > 0 && expanded.size === report.methodology.length;
+  const verificationNotes = report.verification.notes ?? [];
 
   return (
     <EvidenceContext.Provider value={context}>
-      <article className={cn("flex min-w-0 flex-col gap-8", className)}>
+      <article className={cn("flex min-w-0 flex-col gap-10", className)}>
         <header className="space-y-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0 space-y-1.5">
               <Heading
                 level={headingLevel}
                 className={cn(
-                  "font-semibold tracking-tight wrap-break-word",
-                  headingLevel === 1 ? "text-2xl leading-8" : "text-lg leading-7",
+                  "font-serif font-semibold wrap-break-word",
+                  headingLevel === 1 ? "text-[1.75rem] leading-9" : "text-2xl leading-8",
                 )}
               >
                 {report.title}
               </Heading>
-              <p className="text-sm leading-6 wrap-break-word text-muted-foreground">
+              <p className="max-w-[68ch] text-sm leading-6 wrap-break-word text-muted-foreground">
                 <span className="font-medium text-foreground">Question:</span> {report.question}
               </p>
             </div>
@@ -156,7 +182,7 @@ export function ReportView({
 
           <VerificationBadge verification={report.verification} />
 
-          <dl className="flex flex-wrap gap-x-6 gap-y-1 text-xs text-muted-foreground">
+          <dl className="flex flex-wrap gap-x-6 gap-y-1.5 text-sm text-muted-foreground">
             <div className="flex gap-1.5">
               <dt>Dataset</dt>
               <dd className="font-medium break-all text-foreground">{overview.name}</dd>
@@ -181,33 +207,41 @@ export function ReportView({
             </div>
             <div className="flex gap-1.5">
               <dt>Model</dt>
-              <dd className="font-mono font-medium text-foreground">{report.model}</dd>
+              <dd className="font-mono text-[13px] font-medium text-foreground">{report.model}</dd>
             </div>
           </dl>
         </header>
 
         <Section title="Summary" level={sectionLevel}>
-          <p className="max-w-3xl text-[15px] leading-7 wrap-break-word">
-            {report.executive_summary}
-          </p>
+          <p className={cn(PROSE, "text-[17px] leading-8")}>{report.executive_summary}</p>
         </Section>
 
         {report.key_metrics.length > 0 ? (
           <Section title="Key metrics" level={sectionLevel}>
-            <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {/* A ledger: label, figure, the tick, and the computation it was checked against. */}
+            <ul className="grid max-w-3xl grid-cols-[minmax(0,1fr)_auto_auto] border-y border-border">
               {report.key_metrics.map((metric, index) => (
                 <li
                   key={`${metric.label}-${index}`}
-                  className="relative flex min-w-0 flex-col gap-1.5 overflow-hidden rounded-xl border border-border bg-card p-4 shadow-sm before:absolute before:inset-x-0 before:top-0 before:h-0.75 before:bg-brand-gradient"
+                  className="col-span-full grid grid-cols-subgrid items-start gap-x-3 border-b border-border py-2.5 last:border-b-0 sm:gap-x-5"
                 >
-                  <p className="text-xs leading-4 text-muted-foreground">{metric.label}</p>
-                  <p className="tabular text-2xl leading-8 font-semibold tracking-tight wrap-break-word">
+                  <div className="min-w-0">
+                    <p className="text-sm leading-6 wrap-break-word">{metric.label}</p>
+                    {metric.context ? (
+                      <p className="mt-0.5 text-sm leading-5 text-muted-foreground">
+                        {metric.context}
+                      </p>
+                    ) : null}
+                  </div>
+                  <p className="tabular text-right text-base leading-6 font-semibold wrap-break-word sm:text-lg">
                     {metric.value}
                   </p>
-                  {metric.context ? (
-                    <p className="text-xs leading-4 text-muted-foreground">{metric.context}</p>
-                  ) : null}
-                  <EvidenceChips ids={metric.evidence_ids} className="mt-auto pt-1" />
+                  <div className="flex h-6 items-center gap-1.5">
+                    <FigureCheck
+                      verified={!isFigureUnverified(metric.value, report.verification)}
+                    />
+                    <EvidenceChips ids={metric.evidence_ids} />
+                  </div>
                 </li>
               ))}
             </ul>
@@ -216,19 +250,13 @@ export function ReportView({
 
         {report.findings.length > 0 ? (
           <Section title="Findings" level={sectionLevel} count={report.findings.length}>
-            <ol className="space-y-3">
+            <ol className="max-w-3xl divide-y divide-border border-y border-border">
               {report.findings.map((finding, index) => (
-                <li
-                  key={`${finding.title}-${index}`}
-                  className={cn(
-                    "rounded-xl border border-l-[3px] border-border bg-card p-4 shadow-sm",
-                    LEVEL_EDGE[finding.significance],
-                  )}
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-2">
+                <li key={`${finding.title}-${index}`} className="space-y-1.5 py-4">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                     <Heading
                       level={itemLevel}
-                      className="min-w-0 text-sm leading-5 font-semibold wrap-break-word"
+                      className="min-w-0 text-[15px] leading-6 font-semibold wrap-break-word"
                     >
                       {finding.title}
                     </Heading>
@@ -236,10 +264,8 @@ export function ReportView({
                       {finding.significance} significance
                     </Badge>
                   </div>
-                  <p className="mt-1.5 max-w-3xl text-sm leading-6 wrap-break-word text-muted-foreground">
-                    {finding.detail}
-                  </p>
-                  <EvidenceChips ids={finding.evidence_ids} className="mt-2.5" />
+                  <p className={PROSE}>{finding.detail}</p>
+                  <EvidenceChips ids={finding.evidence_ids} className="pt-1" />
                 </li>
               ))}
             </ol>
@@ -253,7 +279,7 @@ export function ReportView({
                 <ChartRenderer
                   key={`${visualization.evidence_id}-${index}`}
                   chart={visualization.chart}
-                  source={<EvidenceChip id={visualization.evidence_id} className="shrink-0" />}
+                  source={<EvidenceChip id={visualization.evidence_id} className="mt-0.5" />}
                 />
               ))}
             </div>
@@ -262,22 +288,23 @@ export function ReportView({
 
         {report.anomalies.length > 0 ? (
           <Section title="Anomalies" level={sectionLevel} count={report.anomalies.length}>
-            <ul className="space-y-3">
+            <ul className="max-w-3xl divide-y divide-border border-y border-border">
               {report.anomalies.map((anomaly, index) => (
-                <li
-                  key={`${anomaly.title}-${index}`}
-                  className="rounded-xl border border-l-[3px] border-border border-l-warning-text/70 bg-card p-4 shadow-sm"
-                >
-                  <Heading
-                    level={itemLevel}
-                    className="text-sm leading-5 font-semibold wrap-break-word"
-                  >
-                    {anomaly.title}
-                  </Heading>
-                  <p className="mt-1.5 max-w-3xl text-sm leading-6 wrap-break-word text-muted-foreground">
-                    {anomaly.detail}
-                  </p>
-                  <EvidenceChips ids={anomaly.evidence_ids} className="mt-2.5" />
+                <li key={`${anomaly.title}-${index}`} className="flex gap-2.5 py-4">
+                  <CircleAlert
+                    className="mt-1 size-4 shrink-0 text-warning-text"
+                    aria-hidden="true"
+                  />
+                  <div className="min-w-0 space-y-1.5">
+                    <Heading
+                      level={itemLevel}
+                      className="text-[15px] leading-6 font-semibold wrap-break-word"
+                    >
+                      {anomaly.title}
+                    </Heading>
+                    <p className={PROSE}>{anomaly.detail}</p>
+                    <EvidenceChips ids={anomaly.evidence_ids} className="pt-1" />
+                  </div>
                 </li>
               ))}
             </ul>
@@ -290,24 +317,18 @@ export function ReportView({
             level={sectionLevel}
             count={report.recommendations.length}
           >
-            <ol className="space-y-3">
+            <ol className="max-w-3xl divide-y divide-border border-y border-border">
               {report.recommendations.map((recommendation, index) => (
-                <li
-                  key={`${recommendation.action}-${index}`}
-                  className={cn(
-                    "rounded-xl border border-l-[3px] border-border bg-card p-4 shadow-sm",
-                    LEVEL_EDGE[recommendation.priority],
-                  )}
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <p className="min-w-0 text-sm leading-5 font-semibold wrap-break-word">
+                <li key={`${recommendation.action}-${index}`} className="space-y-1.5 py-4">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                    <p className="min-w-0 text-[15px] leading-6 font-semibold wrap-break-word">
                       {recommendation.action}
                     </p>
                     <Badge tone={LEVEL_TONE[recommendation.priority]}>
                       {recommendation.priority} priority
                     </Badge>
                   </div>
-                  <p className="mt-1.5 max-w-3xl text-sm leading-6 wrap-break-word text-muted-foreground">
+                  <p className="max-w-[68ch] text-sm leading-6 wrap-break-word text-muted-foreground">
                     {recommendation.rationale}
                   </p>
                 </li>
@@ -317,48 +338,33 @@ export function ReportView({
         ) : null}
 
         {report.data_quality.length > 0 || report.limitations.length > 0 ? (
-          <div className="grid gap-8 md:grid-cols-2">
+          <div className="grid max-w-5xl gap-8 md:grid-cols-2">
             {report.data_quality.length > 0 ? (
               <Section title="Data quality" level={sectionLevel}>
-                <ul className="list-disc space-y-1.5 pl-5 text-sm leading-6 text-muted-foreground">
-                  {report.data_quality.map((note, index) => (
-                    <li key={index} className="wrap-break-word">
-                      {note}
-                    </li>
-                  ))}
-                </ul>
+                <NoteList notes={report.data_quality} />
               </Section>
             ) : null}
             {report.limitations.length > 0 ? (
               <Section title="Limitations" level={sectionLevel}>
-                <ul className="list-disc space-y-1.5 pl-5 text-sm leading-6 text-muted-foreground">
-                  {report.limitations.map((note, index) => (
-                    <li key={index} className="wrap-break-word">
-                      {note}
-                    </li>
-                  ))}
-                </ul>
+                <NoteList notes={report.limitations} />
               </Section>
             ) : null}
           </div>
         ) : null}
 
-        <Section title="Methodology" level={sectionLevel}>
-          <p className="max-w-3xl text-sm leading-6 text-muted-foreground">
+        <Section title="Methodology" level={sectionLevel} className="space-y-5">
+          <p className="max-w-[68ch] text-sm leading-6 text-muted-foreground">
             Every figure above was computed from the dataset by a deterministic tool. Each record
             below is one of those computations: what was run, with which arguments, and what it
-            returned.
+            returned. A figure and the record it came from carry the same reference.
           </p>
 
           {report.plan.length > 0 ? (
             <div className="space-y-1.5">
-              <Heading
-                level={itemLevel}
-                className="text-xs font-medium tracking-wide text-muted-foreground uppercase"
-              >
+              <Heading level={itemLevel} className="text-sm font-semibold">
                 Analysis plan
               </Heading>
-              <ol className="list-decimal space-y-1 pl-5 text-sm leading-6 text-muted-foreground">
+              <ol className="max-w-[68ch] list-decimal space-y-1 pl-5 text-sm leading-6 text-muted-foreground marker:tabular-nums">
                 {report.plan.map((step, index) => (
                   <li key={index} className="wrap-break-word">
                     {step}
@@ -371,11 +377,11 @@ export function ReportView({
           {report.methodology.length > 0 ? (
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <Heading
-                  level={itemLevel}
-                  className="text-xs font-medium tracking-wide text-muted-foreground uppercase"
-                >
-                  Evidence · {pluralize(report.methodology.length, "computation")}
+                <Heading level={itemLevel} className="flex items-baseline gap-2 text-sm">
+                  <span className="font-semibold">Evidence</span>
+                  <span className="tabular font-normal text-muted-foreground">
+                    {pluralize(report.methodology.length, "computation")}
+                  </span>
                 </Heading>
                 <Button
                   variant="ghost"
@@ -392,7 +398,7 @@ export function ReportView({
                   {allExpanded ? "Collapse all" : "Expand all"}
                 </Button>
               </div>
-              <ul className="space-y-2">
+              <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
                 {report.methodology.map((record) => (
                   <EvidenceItem
                     key={record.id}
@@ -411,21 +417,12 @@ export function ReportView({
             </p>
           )}
 
-          {(report.verification.notes ?? []).length > 0 ? (
+          {verificationNotes.length > 0 ? (
             <div className="space-y-1.5">
-              <Heading
-                level={itemLevel}
-                className="text-xs font-medium tracking-wide text-muted-foreground uppercase"
-              >
+              <Heading level={itemLevel} className="text-sm font-semibold">
                 Verification
               </Heading>
-              <ul className="list-disc space-y-1 pl-5 text-sm leading-6 text-muted-foreground">
-                {(report.verification.notes ?? []).map((note, index) => (
-                  <li key={index} className="wrap-break-word">
-                    {note}
-                  </li>
-                ))}
-              </ul>
+              <NoteList notes={verificationNotes} />
             </div>
           ) : null}
         </Section>

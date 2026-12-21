@@ -77,16 +77,13 @@ function NavList({ pathname, onNavigate }: { pathname: string | null; onNavigate
               onClick={onNavigate}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "relative flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm transition-colors",
+                "relative flex h-9 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors",
                 active
-                  ? "bg-background font-medium text-foreground shadow-sm ring-1 ring-border before:absolute before:top-1/2 before:left-0 before:h-4 before:w-0.75 before:-translate-y-1/2 before:rounded-full before:bg-brand-gradient"
+                  ? "bg-accent-soft font-semibold text-accent-text before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-primary"
                   : "text-muted-foreground hover:bg-muted hover:text-foreground",
               )}
             >
-              <Icon
-                className={cn("size-4 shrink-0", active && "text-accent-text")}
-                aria-hidden="true"
-              />
+              <Icon className="size-4 shrink-0" aria-hidden="true" />
               {item.label}
             </Link>
           </li>
@@ -115,7 +112,7 @@ function SidebarUsage() {
   const { analyses_today: used, daily_analysis_limit: limit } = usage.data;
   const percent = limit > 0 ? (used / limit) * 100 : 0;
   return (
-    <div className="space-y-2 rounded-xl border border-border bg-background p-3 shadow-sm">
+    <div className="space-y-2 rounded-md border border-border bg-background p-3">
       <p className="flex items-baseline justify-between text-xs">
         <span className="text-muted-foreground">Analyses (24h)</span>
         <span className="tabular font-medium">
@@ -144,12 +141,6 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         </Link>
       </Button>
       <nav aria-label="Main" className="flex-1 overflow-y-auto">
-        <p
-          aria-hidden="true"
-          className="px-2.5 pb-1.5 text-[11px] font-medium tracking-wider text-muted-foreground uppercase"
-        >
-          Workspace
-        </p>
         <Navigation onNavigate={onNavigate} />
       </nav>
       <ClientOnly>
@@ -175,12 +166,12 @@ function UserMenu() {
         <button
           type="button"
           aria-label="Account menu"
-          className="flex size-8 items-center justify-center rounded-full text-muted-foreground transition-[color,background-color,box-shadow] hover:bg-muted hover:text-foreground hover:ring-2 hover:ring-border"
+          className="flex size-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         >
           {initials ? (
             <span
               aria-hidden="true"
-              className="bg-brand-gradient flex size-7 items-center justify-center rounded-full text-[11px] font-semibold text-primary-foreground"
+              className="flex size-7 items-center justify-center rounded-full border border-primary bg-accent-soft text-xs font-semibold text-accent-text"
             >
               {initials}
             </span>
@@ -238,7 +229,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="flex min-w-0 flex-1 flex-col">
         <header
           data-print="hide"
-          className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b border-border bg-background/95 px-4 backdrop-blur supports-backdrop-filter:bg-background/80 sm:px-6"
+          className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b border-border bg-background px-4 sm:px-6"
         >
           <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
             <SheetTrigger asChild>

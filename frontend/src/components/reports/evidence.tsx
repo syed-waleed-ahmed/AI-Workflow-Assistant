@@ -18,6 +18,7 @@ import { errorMessage } from "@/lib/api/client";
 import type { DataTable, EvidenceRecord, Scalar } from "@/lib/api/types";
 import { formatCell, formatInteger, humanize } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { REF_MARK, RefMark } from "./ref-mark";
 
 interface EvidenceContextValue {
   /** Ids of the evidence records this report contains. */
@@ -35,14 +36,18 @@ export const EvidenceContext = createContext<EvidenceContextValue>({
 export function EvidenceChip({ id, className }: { id: string; className?: string }) {
   const { known, open } = useContext(EvidenceContext);
   if (!known.has(id)) {
+    // A reference that resolves to nothing keeps its text but loses the solid edge.
     return (
-      <Badge
-        tone="outline"
-        className={cn("tabular font-mono", className)}
+      <span
+        className={cn(
+          REF_MARK,
+          "border border-dashed border-input bg-transparent text-muted-foreground",
+          className,
+        )}
         title="This evidence record is not part of the report"
       >
         {id}
-      </Badge>
+      </span>
     );
   }
   return (
@@ -51,7 +56,8 @@ export function EvidenceChip({ id, className }: { id: string; className?: string
       onClick={() => open(id)}
       aria-label={`Show evidence ${id}`}
       className={cn(
-        "tabular inline-flex h-5 items-center rounded-sm border border-border bg-background px-1.5 font-mono text-xs font-medium text-accent-text transition-colors hover:border-ring hover:bg-accent-soft",
+        REF_MARK,
+        "border-primary bg-accent-soft text-accent-text transition-colors hover:bg-primary hover:text-primary-foreground",
         className,
       )}
     >
@@ -89,7 +95,7 @@ export function EvidenceTable({ table, label }: { table: DataTable; label: strin
   const numeric = table.columns.map((_, index) => isNumberColumn(table, index));
   return (
     <div className="space-y-1.5">
-      <TableScroll label={label} className="max-h-80">
+      <TableScroll label={label} className="max-h-80 bg-background">
         <Table>
           <TableHeader>
             <TableRow>
@@ -156,9 +162,7 @@ interface EvidenceItemProps {
 }
 
 function SubHeading({ children }: { children: string }) {
-  return (
-    <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{children}</p>
-  );
+  return <p className="text-[13px] font-semibold text-muted-foreground">{children}</p>;
 }
 
 export function EvidenceItem({
@@ -185,14 +189,14 @@ export function EvidenceItem({
   };
 
   return (
-    <li id={domId} className="scroll-mt-24 rounded-xl border border-border bg-card shadow-sm">
+    <li id={domId} className="scroll-mt-24">
       <button
         type="button"
         id={`${domId}-trigger`}
         aria-expanded={expanded}
         aria-controls={panelId}
         onClick={onToggle}
-        className="flex w-full items-start gap-3 rounded-lg px-4 py-3 text-left transition-colors hover:bg-muted"
+        className="flex w-full items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-surface"
       >
         <ChevronRight
           aria-hidden="true"
@@ -202,17 +206,13 @@ export function EvidenceItem({
             expanded && "rotate-90",
           )}
         />
-        <span className="tabular mt-px shrink-0 font-mono text-xs font-semibold text-accent-text">
-          {record.id}
-        </span>
+        <RefMark id={record.id} />
         <span className="min-w-0 flex-1 text-sm leading-5 font-medium wrap-break-word">
           {record.label}
         </span>
-        <span className="hidden shrink-0 items-center gap-1.5 sm:flex">
+        <span className="hidden shrink-0 items-center gap-2 sm:flex">
           {record.ok ? null : <Badge tone="danger">Failed</Badge>}
-          <Badge tone="neutral" className="font-mono">
-            {record.tool}
-          </Badge>
+          <code className="font-mono text-xs text-muted-foreground">{record.tool}</code>
         </span>
       </button>
       <div
@@ -221,7 +221,7 @@ export function EvidenceItem({
         aria-labelledby={`${domId}-trigger`}
         hidden={!expanded}
         data-print="expand"
-        className="space-y-4 border-t border-border px-4 py-4"
+        className="space-y-4 border-t border-border bg-surface/60 px-4 py-4 sm:pl-11"
       >
         <div className="space-y-1">
           <SubHeading>Result</SubHeading>
@@ -276,7 +276,7 @@ export function EvidenceItem({
           </p>
           {hasArguments ? (
             <pre
-              className="max-h-64 overflow-auto rounded-md bg-muted p-3 font-mono text-xs leading-5"
+              className="max-h-64 overflow-auto rounded-md border border-border bg-background p-3 font-mono text-xs leading-5"
               tabIndex={0}
             >
               {JSON.stringify(record.arguments, null, 2)}

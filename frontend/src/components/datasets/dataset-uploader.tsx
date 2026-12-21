@@ -208,9 +208,9 @@ export function DatasetUploader({ onUploaded, onBusyChange, className }: Dataset
           <p className="text-sm font-medium">Drag a file here, or choose one</p>
           <p className="text-xs leading-5 text-muted-foreground">
             CSV, TSV, XLSX or XLS
-            {maxBytes !== undefined ? ` · up to ${formatBytes(maxBytes)}` : ""}
+            {maxBytes !== undefined ? `, up to ${formatBytes(maxBytes)}` : ""}
             {usage.data
-              ? ` · up to ${formatInteger(usage.data.max_rows)} rows and ${formatInteger(usage.data.max_columns)} columns`
+              ? `, up to ${formatInteger(usage.data.max_rows)} rows and ${formatInteger(usage.data.max_columns)} columns`
               : ""}
           </p>
         </div>

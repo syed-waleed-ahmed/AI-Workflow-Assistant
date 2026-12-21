@@ -133,7 +133,7 @@ describe("ChartRenderer", () => {
     expect(count(container, ".recharts-bar-rectangle")).toBe(4);
     expect(screen.getByRole("img")).toHaveAccessibleName(/^Histogram: Distribution of revenue\./);
     expect(
-      screen.getByText("x: revenue · y: Rows", { collapseWhitespace: true }),
+      screen.getByText("x: revenue, y: Rows", { collapseWhitespace: true }),
     ).toBeInTheDocument();
   });
 

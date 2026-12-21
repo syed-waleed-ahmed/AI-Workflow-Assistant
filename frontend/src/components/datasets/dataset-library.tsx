@@ -1,6 +1,6 @@
 "use client";
 
-import { Database, MoreHorizontal, Plus, Sparkles, Trash2 } from "lucide-react";
+import { Database, MessagesSquare, MoreHorizontal, Plus, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -122,7 +122,7 @@ export function DatasetLibrary() {
                     </Link>
                     <span className="block truncate text-xs text-muted-foreground">
                       {dataset.file_format.toUpperCase()}
-                      {dataset.sheet_name ? ` · sheet “${dataset.sheet_name}”` : ""}
+                      {dataset.sheet_name ? `, sheet “${dataset.sheet_name}”` : ""}
                     </span>
                   </TableCell>
                   <TableCell className="tabular text-right">
@@ -155,7 +155,7 @@ export function DatasetLibrary() {
                         <DropdownMenuItem
                           onSelect={() => router.push(`/app/analyses/new?dataset=${dataset.id}`)}
                         >
-                          <Sparkles aria-hidden="true" />
+                          <MessagesSquare aria-hidden="true" />
                           Analyse
                         </DropdownMenuItem>
                         <DropdownMenuItem destructive onSelect={() => setDeleting(dataset)}>

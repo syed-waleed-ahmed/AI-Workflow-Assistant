@@ -69,7 +69,7 @@ structured reporting and numeric grounding were added around it.
 
 | Layer | Technology |
 | --- | --- |
-| Frontend | Next.js (App Router), React, TypeScript (strict), Tailwind CSS, shadcn/ui, cmdk, Recharts, Motion, TanStack Query, React Hook Form, Zod |
+| Frontend | Next.js (App Router), React, TypeScript (strict), Tailwind CSS, shadcn/ui, cmdk, Recharts, TanStack Query, React Hook Form, Zod |
 | Backend | Python 3.12, FastAPI, Pydantic, SQLAlchemy 2, Alembic |
 | Agent | LangGraph, LangChain Core, Groq (`openai/gpt-oss-120b`) |
 | Data | pandas, NumPy, PyArrow (Parquet), openpyxl |

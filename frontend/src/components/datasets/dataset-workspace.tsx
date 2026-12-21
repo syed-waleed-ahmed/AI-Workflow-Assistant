@@ -1,9 +1,9 @@
 "use client";
 
-import { CircleCheck, Info, Pencil, Sparkles, Trash2 } from "lucide-react";
+import { CircleCheck, Info, MessageSquare, MessagesSquare, Pencil, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { AnalysisList } from "@/components/analyses/analysis-list";
 import { useStartAnalysis } from "@/components/analyses/use-start-analysis";
@@ -12,7 +12,6 @@ import { PageContainer, PageHeader } from "@/components/common/page-header";
 import { ErrorState } from "@/components/common/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { LoadingRegion, Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ApiError, errorMessage } from "@/lib/api/client";
@@ -30,34 +29,53 @@ import {
   useDatasetSuggestions,
   useDeleteDataset,
 } from "@/lib/query/hooks";
+import { cn } from "@/lib/utils";
 import { kindLabel, QualityBadge, SeverityBadge } from "./badges";
 import { ColumnProfiles } from "./column-profiles";
 import { DataPreview } from "./data-preview";
 import { RenameDatasetDialog } from "./rename-dialog";
 
-function Fact({ label, value }: { label: string; value: React.ReactNode }) {
+const FACT_CELL = "bg-background px-4 py-3";
+
+function Fact({
+  label,
+  value,
+  className,
+}: {
+  label: string;
+  value: ReactNode;
+  className?: string;
+}) {
   return (
-    <div className="min-w-0 space-y-0.5">
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="tabular truncate text-sm font-medium">{value}</dd>
+    <div className={cn("min-w-0 space-y-0.5", className)}>
+      <dt className="text-sm text-muted-foreground">{label}</dt>
+      <dd className="tabular truncate text-base font-semibold">{value}</dd>
     </div>
   );
 }
 
-function QualityCard({ dataset }: { dataset: Dataset }) {
+function SectionTitle({ id, children }: { id: string; children: ReactNode }) {
+  return (
+    <h2 id={id} className="text-base leading-6 font-semibold">
+      {children}
+    </h2>
+  );
+}
+
+function QualitySection({ dataset }: { dataset: Dataset }) {
   const {
     quality,
     ingest_notes: ingestNotes = [],
     duplicate_rows: duplicateRows,
   } = dataset.profile;
   return (
-    <Card>
-      <CardHeader className="flex-row items-center justify-between gap-3">
-        <CardTitle>Data quality</CardTitle>
+    <section aria-labelledby="dataset-quality" className="min-w-0 space-y-4">
+      <div className="flex items-center justify-between gap-3">
+        <SectionTitle id="dataset-quality">Data quality</SectionTitle>
         <QualityBadge score={quality.score} />
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <dl className="grid grid-cols-2 gap-4">
+      </div>
+      <div className="space-y-4">
+        <dl className="grid grid-cols-2 gap-4 border-y border-border py-3">
           <Fact
             label="Missing cells"
             value={`${formatPercent(quality.missing_cells_pct, 2)} (${formatInteger(quality.missing_cells)})`}
@@ -83,12 +101,12 @@ function QualityCard({ dataset }: { dataset: Dataset }) {
           </ul>
         )}
         {ingestNotes.length > 0 ? (
-          <div className="space-y-1.5 border-t border-border pt-3">
-            <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-              <Info className="size-3.5" aria-hidden="true" />
+          <div className="space-y-1.5">
+            <p className="flex items-center gap-1.5 text-sm font-medium text-muted-foreground">
+              <Info className="size-4" aria-hidden="true" />
               Import notes
             </p>
-            <ul className="list-disc space-y-1 pl-5 text-sm leading-5 text-muted-foreground">
+            <ul className="list-disc space-y-1 pl-5 text-sm leading-6 text-muted-foreground marker:text-input">
               {ingestNotes.map((note, index) => (
                 <li key={index} className="wrap-break-word">
                   {note}
@@ -97,8 +115,8 @@ function QualityCard({ dataset }: { dataset: Dataset }) {
             </ul>
           </div>
         ) : null}
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }
 
@@ -107,7 +125,7 @@ function SuggestedQuestions({ datasetId }: { datasetId: string }) {
   const { start, pending } = useStartAnalysis();
   const [started, setStarted] = useState<string | null>(null);
 
-  let body: React.ReactNode;
+  let body: ReactNode;
   if (suggestions.isPending) {
     body = (
       <LoadingRegion label="Loading suggested questions" className="space-y-2">
@@ -133,12 +151,12 @@ function SuggestedQuestions({ datasetId }: { datasetId: string }) {
     );
   } else {
     body = (
-      <ul className="space-y-2">
+      <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
         {suggestions.data.questions.map((question) => (
           <li key={question}>
             <Button
-              variant="outline"
-              className="h-auto w-full justify-start py-2 text-left leading-5 font-normal whitespace-normal"
+              variant="ghost"
+              className="h-auto w-full items-start justify-start rounded-none px-3 py-2.5 text-left leading-6 font-normal whitespace-normal hover:bg-surface focus-visible:-outline-offset-2 [&_svg]:mt-1"
               disabled={pending}
               loading={pending && started === question}
               onClick={() => {
@@ -147,7 +165,7 @@ function SuggestedQuestions({ datasetId }: { datasetId: string }) {
               }}
             >
               {pending && started === question ? null : (
-                <Sparkles className="text-muted-foreground" aria-hidden="true" />
+                <MessageSquare className="text-muted-foreground" aria-hidden="true" />
               )}
               <span className="min-w-0 wrap-break-word">{question}</span>
             </Button>
@@ -158,15 +176,15 @@ function SuggestedQuestions({ datasetId }: { datasetId: string }) {
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Suggested questions</CardTitle>
-        <p className="text-sm leading-5 text-muted-foreground">
+    <section aria-labelledby="dataset-suggestions" className="min-w-0 space-y-3">
+      <div className="space-y-1">
+        <SectionTitle id="dataset-suggestions">Suggested questions</SectionTitle>
+        <p className="text-sm leading-6 text-muted-foreground">
           Generated from this dataset&apos;s columns. Selecting one starts an analysis.
         </p>
-      </CardHeader>
-      <CardContent>{body}</CardContent>
-    </Card>
+      </div>
+      {body}
+    </section>
   );
 }
 
@@ -215,8 +233,8 @@ function WorkspaceSkeleton() {
           <Skeleton className="h-4 w-24" />
           <Skeleton className="h-7 w-1/2" />
         </div>
-        <Skeleton className="h-20 w-full" />
-        <div className="grid gap-4 lg:grid-cols-2">
+        <Skeleton className="h-16 w-full" />
+        <div className="grid gap-10 lg:grid-cols-2">
           <Skeleton className="h-56" />
           <Skeleton className="h-56" />
         </div>
@@ -266,14 +284,14 @@ export function DatasetWorkspace({ datasetId }: { datasetId: string }) {
         description={
           <span className="break-all">
             {data.original_filename}
-            {data.sheet_name ? ` · sheet “${data.sheet_name}”` : ""}
+            {data.sheet_name ? `, sheet “${data.sheet_name}”` : ""}
           </span>
         }
         actions={
           <>
             <Button size="sm" asChild>
               <Link href={`/app/analyses/new?dataset=${data.id}`}>
-                <Sparkles aria-hidden="true" />
+                <MessagesSquare aria-hidden="true" />
                 Analyse
               </Link>
             </Button>
@@ -289,44 +307,38 @@ export function DatasetWorkspace({ datasetId }: { datasetId: string }) {
         }
       />
 
-      <Card>
-        <CardContent className="space-y-4 p-4 sm:p-5">
-          <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
-            <Fact label="Rows" value={formatInteger(data.row_count)} />
-            <Fact label="Columns" value={formatInteger(data.column_count)} />
-            <Fact label="File size" value={formatBytes(data.original_size_bytes)} />
-            <Fact label="Stored size" value={formatBytes(data.stored_size_bytes)} />
-            <Fact label="Format" value={data.file_format.toUpperCase()} />
-            <Fact
-              label="Uploaded"
-              value={
-                <span title={formatDateTime(data.created_at)}>{formatDate(data.created_at)}</span>
-              }
-            />
-          </dl>
-          {kinds.length > 0 ? (
-            <ul
-              className="flex flex-wrap gap-1.5 border-t border-border pt-4"
-              aria-label="Column kinds"
-            >
-              {kinds.map(([kind, count]) => (
-                <li key={kind}>
-                  <Badge tone="outline" className="tabular">
-                    {count} {kindLabel(kind).toLowerCase()}
-                  </Badge>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </CardContent>
-      </Card>
+      {/* The file's facts as one ruled row; the hairlines are the grid's gap showing through. */}
+      <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border sm:grid-cols-3 lg:grid-cols-6">
+        <Fact className={FACT_CELL} label="Rows" value={formatInteger(data.row_count)} />
+        <Fact className={FACT_CELL} label="Columns" value={formatInteger(data.column_count)} />
+        <Fact
+          className={FACT_CELL}
+          label="File size"
+          value={formatBytes(data.original_size_bytes)}
+        />
+        <Fact
+          className={FACT_CELL}
+          label="Stored size"
+          value={formatBytes(data.stored_size_bytes)}
+        />
+        <Fact className={FACT_CELL} label="Format" value={data.file_format.toUpperCase()} />
+        <Fact
+          className={FACT_CELL}
+          label="Uploaded"
+          value={<span title={formatDateTime(data.created_at)}>{formatDate(data.created_at)}</span>}
+        />
+      </dl>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <QualityCard dataset={data} />
-        <SuggestedQuestions datasetId={data.id} />
+      <div className="grid gap-10 lg:grid-cols-2 lg:gap-0 lg:divide-x lg:divide-border">
+        <div className="min-w-0 lg:pr-8">
+          <QualitySection dataset={data} />
+        </div>
+        <div className="min-w-0 lg:pl-8">
+          <SuggestedQuestions datasetId={data.id} />
+        </div>
       </div>
 
-      <Tabs defaultValue="columns">
+      <Tabs defaultValue="columns" className="pt-2">
         <TabsList aria-label="Dataset details">
           <TabsTrigger value="columns">
             Columns
@@ -337,8 +349,19 @@ export function DatasetWorkspace({ datasetId }: { datasetId: string }) {
           <TabsTrigger value="preview">Data preview</TabsTrigger>
           <TabsTrigger value="analyses">Analyses</TabsTrigger>
         </TabsList>
-        <TabsContent value="columns">
+        <TabsContent value="columns" className="space-y-3">
           <h2 className="sr-only">Columns</h2>
+          {kinds.length > 0 ? (
+            <ul className="flex flex-wrap gap-1.5" aria-label="Column kinds">
+              {kinds.map(([kind, count]) => (
+                <li key={kind}>
+                  <Badge tone="outline" className="tabular">
+                    {count} {kindLabel(kind).toLowerCase()}
+                  </Badge>
+                </li>
+              ))}
+            </ul>
+          ) : null}
           <ColumnProfiles columns={profile.columns} rowCount={profile.row_count} />
         </TabsContent>
         <TabsContent value="preview">

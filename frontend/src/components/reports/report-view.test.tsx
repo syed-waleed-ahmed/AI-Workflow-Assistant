@@ -35,6 +35,8 @@ describe("ReportView with the real sample report", () => {
           within(card).getByRole("button", { name: `Show evidence ${id}` }),
         ).toBeInTheDocument();
       }
+      // The sample report is fully verified, so every figure carries the tick.
+      expect(within(card).getByText("Verified")).toBeInTheDocument();
     }
   });
 
@@ -184,6 +186,24 @@ describe("ReportView edge cases", () => {
     expect(
       screen.getByText("2 figures could not be matched to a computed value."),
     ).toBeInTheDocument();
+  });
+
+  it("marks only the key metrics whose figures could not be traced", () => {
+    render(
+      <ReportView
+        report={{
+          ...partial,
+          verification: { ...partial.verification, unverified_numbers: ["1.72%"] },
+        }}
+      />,
+    );
+
+    const region = within(screen.getByRole("region", { name: "Key metrics" }));
+    const growth = region.getByText(/^Revenue growth/).closest("li")!;
+    expect(within(growth).getByText("Not verified")).toBeInTheDocument();
+    expect(within(growth).queryByText("Verified")).not.toBeInTheDocument();
+    const total = region.getByText(/North America$/).closest("li")!;
+    expect(within(total).getByText("Verified")).toBeInTheDocument();
   });
 
   it("renders anomalies, and shows a citation without a record as plain text rather than a dead button", () => {

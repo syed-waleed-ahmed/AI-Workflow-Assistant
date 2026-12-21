@@ -1,16 +1,6 @@
 "use client";
 
-import {
-  ArrowRight,
-  Database,
-  FileSearch,
-  FileText,
-  MessagesSquare,
-  Plus,
-  Sparkles,
-  Upload,
-  type LucideIcon,
-} from "lucide-react";
+import { Database, MessagesSquare, Plus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -43,17 +33,14 @@ import {
 
 const ONBOARDING_STEPS = [
   {
-    icon: Upload,
     title: "Upload a dataset",
     text: "CSV, TSV or Excel. It is validated, profiled and stored privately in your account.",
   },
   {
-    icon: MessagesSquare,
     title: "Ask a question",
     text: "In plain language. The assistant plans the analysis and runs deterministic computations on your data.",
   },
   {
-    icon: FileSearch,
     title: "Read a verified report",
     text: "Every figure is checked against the computed results and links to the calculation behind it.",
   },
@@ -71,20 +58,18 @@ function Onboarding() {
           You have no datasets yet. Upload one, or use the sample, to run your first analysis.
         </p>
       </div>
-      <ol className="grid gap-3 md:grid-cols-3">
+      <ol className="grid border-y border-border md:grid-cols-3">
         {ONBOARDING_STEPS.map((step, index) => (
           <li
             key={step.title}
-            className="card-interactive flex gap-3 rounded-xl border border-border bg-card p-4 shadow-sm"
+            className="flex gap-3 border-b border-border py-4 last:border-b-0 md:border-b-0 md:px-5 md:first:pl-0 md:[&:not(:first-child)]:border-l"
           >
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-accent-text ring-1 ring-border">
-              <step.icon className="size-4" aria-hidden="true" />
+            <span className="tabular text-sm leading-5 font-semibold text-accent-text">
+              {index + 1}
             </span>
             <div className="space-y-1">
-              <p className="text-sm font-semibold">
-                <span className="tabular text-muted-foreground">{index + 1}.</span> {step.title}
-              </p>
-              <p className="text-sm leading-5 text-muted-foreground">{step.text}</p>
+              <p className="text-sm leading-5 font-semibold">{step.title}</p>
+              <p className="text-sm leading-6 text-muted-foreground">{step.text}</p>
             </div>
           </li>
         ))}
@@ -165,33 +150,25 @@ function QuickStart({
 }
 
 interface Stat {
-  icon: LucideIcon;
   label: string;
   value: string;
   href: string;
 }
 
-/** Headline counts for a returning user, each leading to where those items live. */
+/** Headline counts for a returning user as one ruled row, each leading to where they live. */
 function StatTiles({ stats }: { stats: readonly Stat[] }) {
   return (
-    <ul className="grid grid-cols-3 gap-2 sm:gap-3">
+    <ul className="grid grid-cols-3 divide-x divide-border overflow-hidden rounded-lg border border-border">
       {stats.map((stat) => (
-        <li key={stat.label}>
+        <li key={stat.label} className="min-w-0">
           <Link
             href={stat.href}
             aria-label={`${stat.label}: ${stat.value}`}
-            className="card-interactive flex h-full min-w-0 items-center gap-4 rounded-xl border border-border bg-card p-3 shadow-sm sm:p-4"
+            className="flex h-full min-w-0 flex-col gap-0.5 px-3 py-3 transition-colors hover:bg-surface focus-visible:-outline-offset-2 sm:px-5"
           >
-            <span className="hidden size-10 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-accent-text ring-1 ring-border sm:flex">
-              <stat.icon className="size-5" aria-hidden="true" />
-            </span>
-            <span className="flex min-w-0 flex-col">
-              <span className="text-xs leading-4 font-medium text-muted-foreground">
-                {stat.label}
-              </span>
-              <span className="tabular text-lg font-semibold tracking-tight sm:text-2xl">
-                {stat.value}
-              </span>
+            <span className="truncate text-sm leading-5 text-muted-foreground">{stat.label}</span>
+            <span className="tabular text-xl leading-7 font-semibold tracking-tight sm:text-2xl sm:leading-8">
+              {stat.value}
             </span>
           </Link>
         </li>
@@ -204,17 +181,12 @@ function ActiveBanner({ analysis }: { analysis: AnalysisSummary }) {
   return (
     <Link
       href={`/app/analyses/${analysis.id}`}
-      className="card-interactive flex items-center gap-3 rounded-xl border border-border bg-accent-soft px-4 py-3"
+      className="flex items-center gap-3 rounded-lg border border-primary/40 bg-accent-soft px-4 py-3 transition-colors hover:border-primary"
     >
-      <span aria-hidden="true" className="relative flex size-2.5 shrink-0">
-        <span className="absolute inline-flex size-full animate-ping rounded-full bg-primary opacity-60" />
-        <span className="relative inline-flex size-2.5 rounded-full bg-primary" />
-      </span>
       <StatusBadge status={analysis.status} />
       <span className="min-w-0 flex-1 truncate text-sm font-medium">{analysis.title}</span>
-      <span className="hidden shrink-0 items-center gap-1 text-sm text-accent-text sm:flex">
+      <span className="hidden shrink-0 text-sm font-medium text-accent-text underline-offset-4 sm:inline">
         View progress
-        <ArrowRight className="size-4" aria-hidden="true" />
       </span>
     </Link>
   );
@@ -234,10 +206,9 @@ function SectionHeading({
       <h2 className="text-sm font-semibold">{title}</h2>
       <Link
         href={href}
-        className="inline-flex items-center gap-1 rounded-sm text-sm text-muted-foreground transition-colors hover:text-foreground"
+        className="rounded-sm text-sm text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
       >
         {linkLabel}
-        <ArrowRight className="size-3.5" aria-hidden="true" />
       </Link>
     </div>
   );
@@ -245,12 +216,12 @@ function SectionHeading({
 
 function DatasetPreviewList({ datasets }: { datasets: readonly DatasetSummary[] }) {
   return (
-    <ul className="divide-y divide-border rounded-xl border border-border bg-card shadow-sm">
+    <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
       {datasets.map((dataset) => (
         <li key={dataset.id}>
           <Link
             href={`/app/datasets/${dataset.id}`}
-            className="flex items-center gap-3 px-4 py-3 transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-muted/60"
+            className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-surface focus-visible:-outline-offset-2"
           >
             <Database className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
             <div className="min-w-0 flex-1">
@@ -322,19 +293,16 @@ export function DashboardView() {
         <StatTiles
           stats={[
             {
-              icon: Database,
               label: "Datasets",
               value: formatInteger(datasets.data.total),
               href: "/app/datasets",
             },
             {
-              icon: MessagesSquare,
               label: "Analyses",
               value: formatInteger(analyses.data.total),
               href: "/app/analyses",
             },
             {
-              icon: FileText,
               label: "Reports",
               value: reports.data ? formatInteger(reports.data.total) : "—",
               href: "/app/analyses",
@@ -405,14 +373,10 @@ export function DashboardView() {
             Ask questions of your data and get reports you can trace back to the computation.
           </p>
         </div>
-        <Button asChild className="group w-fit">
+        <Button asChild className="w-fit">
           <Link href="/app/analyses/new">
-            <Sparkles aria-hidden="true" />
+            <Plus aria-hidden="true" />
             New analysis
-            <ArrowRight
-              aria-hidden="true"
-              className="transition-transform group-hover:translate-x-0.5"
-            />
           </Link>
         </Button>
       </header>

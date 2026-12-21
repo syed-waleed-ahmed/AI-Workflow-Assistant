@@ -31,18 +31,13 @@ export function AnalysisList({
 }: AnalysisListProps) {
   const now = useNow(30_000);
   return (
-    <ul
-      className={cn(
-        "divide-y divide-border rounded-xl border border-border bg-card shadow-sm",
-        className,
-      )}
-    >
+    <ul className={cn("divide-y divide-border rounded-lg border border-border bg-card", className)}>
       {items.map((analysis) => {
         const actions = renderActions?.(analysis);
         return (
           <li
             key={analysis.id}
-            className="relative flex items-center gap-3 px-4 py-3 transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-muted/60"
+            className="relative flex items-center gap-3 px-4 py-3 transition-colors first:rounded-t-lg last:rounded-b-lg hover:bg-surface"
           >
             <div className="min-w-0 flex-1 space-y-1">
               <p className="truncate text-sm font-medium">
