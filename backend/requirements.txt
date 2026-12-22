@@ -1,15 +1,15 @@
 # Runtime dependencies. Pinned to the versions the test suite runs against.
-fastapi==0.165.2
-uvicorn[standard]==0.56.0
-python-multipart==0.0.34
+fastapi==0.168.4
+uvicorn[standard]==0.58.0
+python-multipart==0.0.37
 pydantic==2.14.4
 pydantic-settings==2.16.4
 
 # Persistence
 SQLAlchemy==2.1.10
 alembic==1.20.1
-psycopg[binary]==3.3.9
-boto3==1.44.20
+psycopg[binary]==3.3.10
+boto3==1.45.6
 
 # Security
 argon2-cffi==25.1.0
@@ -19,16 +19,16 @@ defusedxml==0.7.1
 # Data
 pandas==3.1.2
 numpy==2.4.6
-pyarrow==26.0.1
+pyarrow==27.0.0
 openpyxl==3.1.5
 xlrd==2.0.2
 charset-normalizer==3.5.3
 
 # Agent
-langchain-core==1.9.2
-langgraph==1.2.25
+langchain-core==1.9.6
+langgraph==1.3.5
 langchain-groq==1.2.1
 
 # Reports and operations
 fpdf2==2.9.0
-sentry-sdk==3.0.2
+sentry-sdk==3.1.0
