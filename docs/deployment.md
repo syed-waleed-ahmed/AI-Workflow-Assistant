@@ -44,7 +44,7 @@ Options that were evaluated and not chosen:
 
 | Provider | Limit | Effect |
 | --- | --- | --- |
-| Groq | 8,000 tokens/minute, 200,000 tokens/day, 1,000 requests/day for this model | An analysis uses about 13,000–17,000 tokens, so it takes 45–90 s (part of it waiting for the per-minute allowance) and the **whole deployment** can run roughly 12–15 analyses a day. When the allowance is spent, users see a clear "usage limit reached" message. |
+| Groq (limits checked 2026-12-22) | 10 requests/minute, 100 requests/day, 8,000 tokens/minute and 200,000 tokens/day for this model | An analysis uses about 13,000–17,000 tokens, so it takes 45–90 s (part of it waiting for the per-minute allowance) and the **whole deployment** can run roughly 12–15 analyses a day. The request limit allows about as many: an analysis makes one planning call, up to 5 agent rounds, one report call and at most one correction. When the allowance is spent, users see a clear "usage limit reached" message. |
 | Render | 512 MB RAM, 0.1 CPU, sleeps after 15 minutes without traffic, about a minute to wake, 750 instance-hours a month, ephemeral disk | The first request after a quiet period is slow; the frontend shows a "waking up the server" state. Upload and row limits are lowered (below). Nothing durable is written to the instance's disk. |
 | Supabase | 500 MB database, 1 GB file storage, 50 MB per file, project paused after a week without database activity | The daily health-check workflow queries the database, which prevents pausing. |
 | Vercel | Hobby plan is for non-commercial use; 120 s proxy timeout | Fine for a personal deployment. A commercial launch needs the Pro plan. |
