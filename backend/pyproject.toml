@@ -1,6 +1,6 @@
 [project]
 name = "ai-workflow-assistant-backend"
-version = "1.2.0"
+version = "1.2.1"
 description = "AI data analysis platform: FastAPI backend with a LangGraph analysis agent."
 requires-python = ">=3.11"
 license = "MIT"
