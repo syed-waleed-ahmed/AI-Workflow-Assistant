@@ -79,8 +79,9 @@ structured reporting and numeric grounding were added around it.
 
 ## Run it locally
 
-You need Python 3.11+, Node.js 20+ and a free [Groq API key](https://console.groq.com/keys).
-Local development uses SQLite and stores files on disk, so there is nothing else to install.
+You need Python 3.11+, Node.js 22 (22.22.2 or newer) and a free
+[Groq API key](https://console.groq.com/keys). Local development uses SQLite and stores files
+on disk, so there is nothing else to install.
 
 ### Backend
 
