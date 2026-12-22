@@ -19,6 +19,11 @@ a minute while the API wakes up.
 
 ![Analysis workspace with a completed, verified report](docs/screenshots/analysis.png)
 
+[![Play the demo video: a finished report with all its figures verified](docs/screenshots/demo-video.jpg)](https://www.syedwaleedahmed.me/work/ai-workflow-assistant/#demo)
+
+The app as a [silent video of 39 seconds](https://www.syedwaleedahmed.me/work/ai-workflow-assistant/#demo), recorded on a local copy:
+from the uploaded sheet and the question to the report and the evidence for one figure.
+
 | Live progress | Report | Dataset profile | Phone |
 | --- | --- | --- | --- |
 | ![Analysis in progress](docs/screenshots/analysis-running.png) | ![Report page](docs/screenshots/report-dark.png) | ![Dataset workspace](docs/screenshots/dataset.png) | ![Report on a phone](docs/screenshots/mobile-report.png) |
