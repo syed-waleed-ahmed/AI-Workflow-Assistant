@@ -26,6 +26,7 @@ jobs:
     name: Readiness
     if: vars.BACKEND_URL != ''
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: API is ready (database, storage, model key)
         run: |
@@ -44,6 +45,7 @@ jobs:
     if: vars.BACKEND_URL != '' && github.event_name == 'workflow_dispatch'
     needs: health
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
