@@ -23,7 +23,7 @@ a minute while the API wakes up.
 | --- | --- | --- | --- |
 | ![Analysis in progress](docs/screenshots/analysis-running.png) | ![Report page](docs/screenshots/report-dark.png) | ![Dataset workspace](docs/screenshots/dataset.png) | ![Report on a phone](docs/screenshots/mobile-report.png) |
 
-All screenshots are from a real run on the bundled sample dataset. [Full report page](docs/screenshots/report.png).
+All screenshots are from a real run on the bundled sample dataset, on the live site on 2026-12-22. [Full report page](docs/screenshots/report.png).
 
 ## What it does
 
@@ -152,7 +152,7 @@ in [docs/deployment.md](docs/deployment.md).
 
 ```bash
 cd backend && pytest            # 375 tests; the model is scripted, nothing calls Groq
-cd frontend && npm run test     # 139 tests (Vitest, Testing Library, axe)
+cd frontend && npm run test     # 138 tests (Vitest, Testing Library, axe)
 ```
 
 The backend suite covers the tools against hand-computed values, the expression and filter
