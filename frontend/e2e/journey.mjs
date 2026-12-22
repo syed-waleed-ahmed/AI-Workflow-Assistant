@@ -45,7 +45,9 @@ const browser = await puppeteer.launch({
   args: ["--no-first-run"],
 });
 const page = await browser.newPage();
-await page.setViewport({ width: 1440, height: 900 });
+// The README uses these screenshots, and a high-density screen draws a 1x image soft.
+const DESKTOP = { width: 1440, height: 900, deviceScaleFactor: 2 };
+await page.setViewport(DESKTOP);
 page.on("console", (m) => {
   if (m.type() === "error") problems.push(`console: ${m.text().slice(0, 300)}`);
 });
@@ -391,7 +393,7 @@ try {
     await shot("23-mobile-nav", false);
     await page.keyboard.press("Escape");
   }
-  await page.setViewport({ width: 1440, height: 900 });
+  await page.setViewport(DESKTOP);
 
   // ---------------------------------------------------------------- sign out and back in
   await page.goto(`${BASE}/app`, { waitUntil: "networkidle0" });
