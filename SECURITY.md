@@ -158,6 +158,12 @@ is read from the right for `TRUSTED_PROXY_HOPS` entries.
 CI runs `pip-audit` on the backend requirements and `npm audit` on the frontend's production
 dependencies. Backend dependencies are pinned to exact versions.
 
+One advisory without a published fix is accepted: `GHSA-rr9w-vmjp-9cg9` (CVE-2026-137940),
+where integer division or modulo in `PIL.ImageMath` can raise a hardware exception in Pillow
+13.0.0 and earlier. Pillow comes in as a transitive dependency, and the backend never calls
+`ImageMath`, so the code path is unreachable. CI ignores that one ID and fails on every other
+advisory; the exception goes when Pillow ships a fix, which Dependabot will propose.
+
 ## What is sent to the model provider
 
 The analysis sends Groq: column names and types, per-column summary statistics, a few example

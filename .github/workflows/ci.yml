@@ -45,8 +45,13 @@ jobs:
           files: backend/coverage.xml
           disable_search: true
           fail_ci_if_error: false
+      # One accepted advisory, reviewed in SECURITY.md (Dependencies): Pillow's
+      # ImageMath, unfixed and never called here. Every other advisory fails CI.
       - name: Dependency audit
-        run: pip-audit -r requirements.txt
+        run: >-
+          pip-audit -r requirements.txt
+          --ignore-vuln GHSA-rr9w-vmjp-9cg9
+          --ignore-vuln CVE-2026-137940
 
   backend-postgres:
     name: Backend (PostgreSQL)
