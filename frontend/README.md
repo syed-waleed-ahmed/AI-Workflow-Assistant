@@ -4,7 +4,8 @@ Next.js (App Router) client for the AI Workflow Assistant API in `../backend`.
 
 ## Run it
 
-Needs Node.js 22, version 22.22.2 or newer: the test tools (jsdom, Vitest) require it.
+Needs Node.js 22, version 22.22.2 or newer: the test tools (jsdom, Vitest) require it, and CI
+runs on 22. They also take 24.15 and 26, so `engines` in `package.json` allows those too.
 
 ```bash
 npm install
