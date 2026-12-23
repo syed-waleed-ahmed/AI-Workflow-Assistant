@@ -15,10 +15,11 @@ npm run dev                  # http://localhost:3000, expects the API on http://
 The browser only talks to this origin. `next.config.ts` rewrites `/api/*` to `BACKEND_URL`, so
 the session cookies set by the API are first-party.
 
-| Variable                     | Purpose                                                                                                                                               |
-| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `BACKEND_URL`                | Where `/api/*` is proxied to. Default `http://localhost:8000`.                                                                                        |
-| `NEXT_PUBLIC_API_DIRECT_URL` | Optional. When set, dataset uploads go straight to this origin with a short-lived upload ticket instead of through the proxy (hosts limit body size). |
+| Variable                     | Purpose                                                                                                                                                                                           |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `BACKEND_URL`                | Where `/api/*` is proxied to. Default `http://localhost:8000`.                                                                                                                                    |
+| `NEXT_PUBLIC_API_DIRECT_URL` | Optional. When set, dataset uploads go straight to this origin with a short-lived upload ticket instead of through the proxy (hosts limit body size).                                             |
+| `PROXY_SHARED_SECRET`        | Optional. The same value as the API's `PROXY_SHARED_SECRET`. When set, the sign-in and registration requests this app forwards carry the visitor's address, for the API's per-address rate limit. |
 
 ## Scripts
 
