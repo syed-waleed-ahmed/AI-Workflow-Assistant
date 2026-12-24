@@ -38,7 +38,7 @@ ignore_missing_imports = true
 # the modules that do the numerical work. Those modules are covered by value-level tests
 # instead; every other module is checked in strict mode.
 [[tool.mypy.overrides]]
-module = ["app.tools.*", "app.utils.file_validation", "app.utils.dataframe_utils"]
+module = ["app.tools.*", "app.utils.column_types", "app.utils.file_validation", "app.utils.dataframe_utils"]
 disable_error_code = ["arg-type", "call-overload", "assignment", "attr-defined", "operator", "index", "union-attr", "return-value", "misc", "comparison-overlap", "no-any-return", "no-untyped-call"]
 
 [tool.pytest.ini_options]

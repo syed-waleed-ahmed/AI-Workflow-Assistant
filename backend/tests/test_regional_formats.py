@@ -1,0 +1,208 @@
+"""Numbers and dates as the rest of the world writes them.
+
+The report's number check compares what the model states with what the tools computed. It cannot
+notice that a file was misread, so a wrong separator or day order has to be caught here.
+"""
+
+from __future__ import annotations
+
+import pandas as pd
+import pytest
+
+from app.utils.file_validation import ParsedFile, parse_upload
+from tests.conftest import make_xlsx
+
+
+def parse(content: str | bytes, name: str = "t.csv") -> ParsedFile:
+    raw = content.encode() if isinstance(content, str) else content
+    return parse_upload(name, raw, sheet=None, max_rows=5000, max_columns=20, max_cells=50_000)
+
+
+def column(values: list[str], *, delimiter: str = ";", name: str = "value") -> ParsedFile:
+    quote = '"' if delimiter == "," else ""
+    lines = [f"id{delimiter}{name}"]
+    lines += [f"r{index}{delimiter}{quote}{value}{quote}" for index, value in enumerate(values)]
+    return parse("\n".join(lines) + "\n")
+
+
+def notes_about(parsed: ParsedFile, name: str = "value") -> str:
+    return " ".join(note for note in parsed.notes if f"'{name}'" in note)
+
+
+# ---------------------------------------------------------------- numbers
+
+
+@pytest.mark.parametrize(
+    ("values", "expected"),
+    [
+        (["12,50", "8,90", "100,00"], [12.5, 8.9, 100.0]),
+        (["1.234,56", "2.500,00", "12.000,10"], [1234.56, 2500.0, 12000.1]),
+        (["1.250.000", "980.000", "2.100.500"], [1250000, 980000, 2100500]),
+        (["€ 12,50", "€ 1.008,90", "€ 100"], [12.5, 1008.9, 100.0]),
+        (["1 234,56", "2\u00a0500,00", "12\u202f000,10"], [1234.56, 2500.0, 12000.1]),
+        (["45,5%", "8%", "12,25%"], [45.5, 8.0, 12.25]),
+        (["(300,25)", "25,00", "-1,5"], [-300.25, 25.0, -1.5]),
+        (["0,125", "0,250", "0,500"], [0.125, 0.25, 0.5]),
+    ],
+)
+def test_decimal_commas(values, expected):
+    parsed = column(values)
+    assert parsed.frame["value"].tolist() == expected
+    assert "decimal comma" in notes_about(parsed)
+
+
+def test_decimal_commas_in_a_comma_separated_file():
+    parsed = column(["12,50", "1.008,90", "100,00"], delimiter=",")
+    assert parsed.frame["value"].tolist() == [12.5, 1008.9, 100.0]
+
+
+@pytest.mark.parametrize(
+    ("values", "expected"),
+    [
+        (["$1,234.56", "$2,500.00", "$80.00"], [1234.56, 2500.0, 80.0]),
+        (["1,250", "3,400", "12,000"], [1250, 3400, 12000]),
+        (["1,250,000", "980,000", "15"], [1250000, 980000, 15]),
+        (["₹1,00,000.50", "₹12,50,000.00", "₹900.00"], [100000.5, 1250000.0, 900.0]),
+    ],
+)
+def test_decimal_points_are_read_as_before(values, expected):
+    parsed = column(values, delimiter=",")
+    assert parsed.frame["value"].tolist() == expected
+    assert "decimal comma" not in notes_about(parsed)
+
+
+def test_thousands_points_are_recognised_from_another_column():
+    """ "1.250" alone could be either; a second column with "12,50" settles it."""
+    parsed = parse("sku;stock;price\na;1.250;12,50\nb;3.400;8,90\nc;12.000;100,00\n")
+    assert parsed.frame["stock"].tolist() == [1250, 3400, 12000]
+    assert parsed.frame["price"].tolist() == [12.5, 8.9, 100.0]
+
+
+def test_thousands_points_next_to_small_numbers():
+    parsed = parse("sku;stock;price\na;950;12,50\nb;3.400;8,90\nc;12;100,00\n")
+    assert parsed.frame["stock"].tolist() == [950, 3400, 12]
+
+
+def test_an_undecidable_column_is_read_like_the_delimiter_suggests_and_says_so():
+    """Spreadsheets write semicolons where the comma is the decimal separator."""
+    parsed = column(["1.250", "3.400", "12.000"])
+    assert parsed.frame["value"].tolist() == [1250, 3400, 12000]
+    assert "thousands" in notes_about(parsed)
+
+
+def test_decimal_points_in_a_semicolon_file_stay_decimal_points():
+    parsed = parse("sku;weight;length\na;1.250;12.5\nb;3.400;8.75\nc;2.125;100.0\n")
+    assert parsed.frame["weight"].tolist() == [1.25, 3.4, 2.125]
+    assert parsed.frame["length"].tolist() == [12.5, 8.75, 100.0]
+
+
+def test_three_decimals_in_a_comma_separated_file_stay_decimals():
+    frame = parse("sku,weight\na,1.250\nb,3.400\n").frame
+    assert frame["weight"].tolist() == [1.25, 3.4]
+
+
+def test_a_column_that_mixes_both_notations_is_not_guessed():
+    parsed = column(["12,50", "8.90", "100,00", "7.25"])
+    assert not pd.api.types.is_numeric_dtype(parsed.frame["value"])
+    assert "mixes" in notes_about(parsed)
+
+
+def test_missing_cells_stay_missing():
+    parsed = column(["12,50", "", "NULL", "100,00"])
+    values = parsed.frame["value"]
+    assert values.isna().tolist() == [False, True, True, False] and values.sum() == 112.5
+
+
+def test_text_numbers_in_a_workbook():
+    frame = pd.DataFrame({"sku": ["a", "b"], "price": ["12,50", "1.008,90"], "stock": [5, 7]})
+    parsed = parse(make_xlsx({"Sheet1": frame}), "t.xlsx")
+    assert parsed.frame["price"].tolist() == [12.5, 1008.9] and parsed.frame["stock"].tolist() == [5, 7]
+
+
+def test_numbers_beyond_64_bits_do_not_change_sign():
+    parsed = column(["123,456,789,012,345,678,901", "1,000"], delimiter=",")
+    assert parsed.frame["value"].tolist() == pytest.approx([1.2345678901234568e20, 1000])
+
+
+@pytest.mark.parametrize("values", [["1.2.3", "2.0.1", "3.1.4"], ["10.0.0.1", "10.0.0.2", "192.168.1.1"]])
+def test_versions_and_addresses_stay_text(values):
+    frame = column(values).frame
+    assert not pd.api.types.is_numeric_dtype(frame["value"])
+    assert not pd.api.types.is_datetime64_any_dtype(frame["value"])
+
+
+# ---------------------------------------------------------------- dates
+
+DAYS = pd.date_range("2026-01-01", periods=90, freq="D")
+
+
+@pytest.mark.parametrize(
+    "written",
+    ["%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y", "%d/%m/%y", "%d.%m.%y", "%d/%m/%Y %H:%M", "%d.%m.%Y %H:%M:%S"],
+)
+@pytest.mark.parametrize("start", [0, 14])
+def test_day_first_dates(written, start):
+    """Three months of days. Before, 33 of 90 landed in another month."""
+    days = DAYS[start:]
+    parsed = column([day.strftime(written) for day in days])
+    assert parsed.frame["value"].tolist() == days.tolist()
+    assert "day first" in notes_about(parsed)
+
+
+@pytest.mark.parametrize("written", ["%m/%d/%Y", "%m-%d-%Y", "%m/%d/%y", "%m/%d/%Y %I:%M %p"])
+def test_month_first_dates(written):
+    parsed = column([day.strftime(written) for day in DAYS], delimiter=",")
+    assert parsed.frame["value"].tolist() == DAYS.tolist()
+    assert "month first" in notes_about(parsed)
+
+
+@pytest.mark.parametrize("written", ["%Y-%m-%d", "%Y/%m/%d", "%d %b %Y", "%B %d, %Y", "%Y-%m-%dT%H:%M:%S"])
+def test_dates_that_need_no_guess_carry_no_order_note(written):
+    parsed = column([day.strftime(written) for day in DAYS], delimiter=",")
+    assert parsed.frame["value"].tolist() == DAYS.tolist()
+    assert "first" not in notes_about(parsed)
+
+
+def test_one_late_day_decides_the_whole_column():
+    parsed = column(["05/03/2026", "06/03/2026", "07/03/2026", "13/03/2026"], delimiter=",")
+    assert parsed.frame["value"].dt.month.tolist() == [3, 3, 3, 3]
+
+
+def test_undecidable_dates_are_read_month_first_and_say_so():
+    parsed = column(["05/03/2026", "06/03/2026", "07/03/2026"], delimiter=",")
+    assert parsed.frame["value"].dt.month.tolist() == [5, 6, 7]
+    assert "2026-03-05" in notes_about(parsed)
+
+
+def test_undecidable_dates_follow_the_decimal_comma():
+    parsed = parse("date;price\n05/03/2026;12,50\n06/03/2026;8,90\n")
+    assert parsed.frame["date"].dt.month.tolist() == [3, 3]
+
+
+def test_undecidable_dates_follow_another_date_column():
+    parsed = parse("ordered,shipped\n05/03/2026,13/03/2026\n06/03/2026,14/03/2026\n")
+    assert parsed.frame["ordered"].dt.month.tolist() == [3, 3]
+
+
+def test_a_column_that_mixes_both_orders_is_not_guessed():
+    parsed = column(["25/03/2026", "03/25/2026", "26/03/2026", "03/26/2026"], delimiter=",")
+    assert not pd.api.types.is_datetime64_any_dtype(parsed.frame["value"])
+    assert "mixes" in notes_about(parsed)
+
+
+def test_impossible_dates_are_left_empty_and_counted():
+    days = [day.strftime("%d/%m/%Y") for day in DAYS]
+    days[10] = "31/02/2026"
+    parsed = column(days)
+    expected = [pd.NaT if index == 10 else day for index, day in enumerate(DAYS)]
+    pd.testing.assert_series_equal(parsed.frame["value"], pd.Series(expected, name="value"), check_dtype=False)
+    assert "1 value could not be parsed" in notes_about(parsed)
+
+
+def test_an_impossible_time_is_left_empty_instead_of_becoming_midnight():
+    days = [day.strftime("%d/%m/%Y 10:30") for day in DAYS]
+    days[10] = "11/01/2026 25:99"
+    parsed = column(days)
+    values = parsed.frame["value"]
+    assert values.isna().sum() == 1 and pd.isna(values[10])
+    assert values[11] == pd.Timestamp("2026-01-12 10:30")

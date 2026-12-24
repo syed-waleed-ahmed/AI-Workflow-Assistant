@@ -12,16 +12,16 @@ import csv
 import io
 import re
 import unicodedata
-import warnings
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import PurePosixPath, PureWindowsPath
-from typing import Literal
+from typing import Any, Literal
 
 import pandas as pd
 from charset_normalizer import from_bytes
 
 from app.core.exceptions import PayloadTooLargeError, UnprocessableError
+from app.utils.column_types import infer_types
 
 FileFormat = Literal["csv", "xlsx", "xls"]
 
@@ -42,8 +42,6 @@ MAX_COLUMN_NAME_CHARS = 100
 # Markers treated as missing. pandas' default list also contains "NA" and "None", which are
 # legitimate values in real data ("NA" = North America), so the list is spelled out instead.
 NA_VALUES = ["", "NULL", "null", "NaN", "nan", "N/A", "n/a", "#N/A", "#NA", "<NA>"]
-_CURRENCY = re.compile(r"[$€£¥₹,\s]")
-_NUMERIC_TEXT = re.compile(r"^\(?-?\d[\d.]*%?\)?$")
 
 
 @dataclass
@@ -143,7 +141,12 @@ def _sniff_delimiter(text: str) -> str:
         return ","
 
 
-def _read_csv(content: bytes, max_rows: int, notes: list[str]) -> pd.DataFrame:
+def _read_csv(content: bytes, max_rows: int, notes: list[str]) -> tuple[pd.DataFrame, str, pd.DataFrame]:
+    """The table, its delimiter, and the original text of the columns read as decimals.
+
+    pandas takes "1.250" for 1.25. In a file with decimal commas that is 1250, so the text is kept
+    for the type inference to decide. Comma-separated files do not need it.
+    """
     text, encoding = _decode(content)
     delimiter = _sniff_delimiter(text)
     if encoding != "utf-8":
@@ -151,7 +154,8 @@ def _read_csv(content: bytes, max_rows: int, notes: list[str]) -> pd.DataFrame:
     if delimiter != ",":
         names = {";": "semicolon", "\t": "tab", "|": "pipe"}
         notes.append(f"Detected {names.get(delimiter, delimiter)}-separated values.")
-    try:
+
+    def read(**options: Any) -> pd.DataFrame:
         return pd.read_csv(
             io.StringIO(text),
             sep=delimiter,
@@ -160,7 +164,17 @@ def _read_csv(content: bytes, max_rows: int, notes: list[str]) -> pd.DataFrame:
             skip_blank_lines=True,
             keep_default_na=False,
             na_values=NA_VALUES,
+            **options,
         )
+
+    try:
+        frame = read()
+        decimals = [position for position, dtype in enumerate(frame.dtypes) if pd.api.types.is_float_dtype(dtype)]
+        written = frame[[]]
+        if delimiter != "," and decimals:
+            written = read(dtype="string", usecols=decimals)
+            written.columns = frame.columns[decimals]
+        return frame, delimiter, written
     except pd.errors.EmptyDataError as exc:
         raise UnprocessableError("The file contains no data.", code="empty_file") from exc
     except (pd.errors.ParserError, ValueError) as exc:
@@ -212,89 +226,6 @@ def _clean_column_names(frame: pd.DataFrame) -> pd.DataFrame:
     return frame
 
 
-def _numeric_from_text(series: pd.Series) -> pd.Series | None:
-    """Parse text such as "$1,200.50", "45%" or "(300)" as numbers when nearly all values fit."""
-    values = series.dropna().astype("string").str.strip()
-    values = values[values != ""]
-    if values.empty:
-        return None
-    stripped = values.str.replace(_CURRENCY, "", regex=True)
-    if stripped.str.match(_NUMERIC_TEXT).mean() < 0.95:
-        return None
-    negative = stripped.str.startswith("(") & stripped.str.endswith(")")
-    core = stripped.str.strip("()").str.rstrip("%")
-    parsed = pd.to_numeric(core, errors="coerce").astype("float64")
-    parsed = parsed.where(~negative.to_numpy(dtype=bool), -parsed)
-    if parsed.notna().mean() < 0.95:
-        return None
-    parsed = parsed.reindex(series.index)
-    if parsed.notna().all() and (parsed % 1 == 0).all():
-        return parsed.astype("int64")
-    return parsed
-
-
-def _datetime_from_text(series: pd.Series) -> pd.Series | None:
-    values = series.dropna().astype("string").str.strip()
-    values = values[values != ""]
-    if len(values) < 2:
-        return None
-    sample = values.head(200)
-    # Bare numbers are not dates even though pandas would happily parse them as timestamps.
-    if sample.str.fullmatch(r"[-+]?[\d.,]+").mean() > 0.2 or sample.str.len().median() < 6:
-        return None
-    for options in ({"format": "ISO8601"}, {}, {"format": "mixed"}, {"format": "mixed", "dayfirst": True}):
-        try:
-            with warnings.catch_warnings():
-                # pandas warns when it falls back to per-element parsing; that fallback is intended.
-                warnings.simplefilter("ignore", UserWarning)
-                if pd.to_datetime(sample, errors="coerce", **options).notna().mean() < 0.95:  # type: ignore[call-overload]
-                    continue
-                parsed = pd.to_datetime(values, errors="coerce", **options)  # type: ignore[call-overload]
-        except (ValueError, TypeError, OverflowError):
-            continue
-        if parsed.notna().mean() >= 0.95:
-            return parsed.reindex(series.index)
-    return None
-
-
-def infer_types(frame: pd.DataFrame, notes: list[str]) -> pd.DataFrame:
-    """Convert text columns that are really numbers or dates, and normalise everything else."""
-    for name in list(frame.columns):
-        series = frame[name]
-        if pd.api.types.is_datetime64_any_dtype(series):
-            if getattr(series.dt, "tz", None) is not None:
-                frame[name] = series.dt.tz_convert("UTC").dt.tz_localize(None)
-            continue
-        if pd.api.types.is_numeric_dtype(series) or pd.api.types.is_bool_dtype(series):
-            continue
-
-        before = int(series.notna().sum())
-        numeric = _numeric_from_text(series)
-        if numeric is not None:
-            lost = before - int(numeric.notna().sum())
-            frame[name] = numeric
-            notes.append(
-                f"Column '{name}' was read as numbers"
-                + (f"; {lost} values could not be parsed and were left empty." if lost else ".")
-            )
-            continue
-        dates = _datetime_from_text(series)
-        if dates is not None:
-            lost = before - int(dates.notna().sum())
-            if getattr(dates.dt, "tz", None) is not None:
-                dates = dates.dt.tz_convert("UTC").dt.tz_localize(None)
-            frame[name] = dates
-            notes.append(
-                f"Column '{name}' was read as dates"
-                + (f"; {lost} values could not be parsed and were left empty." if lost else ".")
-            )
-            continue
-        # Mixed-type object columns cannot be stored in Parquet; keep them as text.
-        text = series.astype("string").str.strip()
-        frame[name] = text.where(text != "", pd.NA)
-    return frame
-
-
 def parse_upload(
     filename: str,
     content: bytes,
@@ -312,8 +243,9 @@ def parse_upload(
     file_format = detect_format(filename, content)
     notes: list[str] = []
     sheet_name: str | None = None
+    delimiter, written = ",", pd.DataFrame()
     if file_format == "csv":
-        frame = _read_csv(content, max_rows, notes)
+        frame, delimiter, written = _read_csv(content, max_rows, notes)
     else:
         frame, sheet_name = _read_excel(content, file_format, sheet, max_rows)
 
@@ -323,7 +255,9 @@ def parse_upload(
             "Upload a filtered or aggregated extract.",
             code="too_many_rows",
         )
-    frame = frame.dropna(axis=0, how="all").dropna(axis=1, how="all").reset_index(drop=True)
+    frame = frame.dropna(axis=0, how="all").dropna(axis=1, how="all")
+    written = written.reindex(frame.index).reset_index(drop=True)
+    frame = frame.reset_index(drop=True)
     if frame.empty or frame.shape[1] == 0:
         raise UnprocessableError("The file contains no data rows.", code="empty_file")
     if frame.shape[1] > max_columns:
@@ -335,5 +269,8 @@ def parse_upload(
             f"This dataset has more than {max_cells:,} cells, which is the current limit.", code="too_many_cells"
         )
 
-    frame = infer_types(_clean_column_names(frame), notes)
+    originals = list(frame.columns)
+    frame = _clean_column_names(frame)
+    texts = {new: written[old] for old, new in zip(originals, frame.columns, strict=True) if old in written}
+    frame = infer_types(frame, notes, delimiter=delimiter, written=texts)
     return ParsedFile(frame=frame, file_format=file_format, sheet_name=sheet_name, notes=notes)
