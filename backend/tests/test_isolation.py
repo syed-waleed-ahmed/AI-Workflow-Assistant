@@ -56,8 +56,10 @@ def test_other_user_gets_404_on_every_resource_route(alice_resources, bob):
     for method, path, body, params in cross_user_requests(alice_resources):
         response = bob.request(method, path, json=body, params=params)
         assert response.status_code == 404, f"{method} {path} returned {response.status_code}"
-        payload = response.text
-        assert "8200" not in payload and "revenue" not in payload.lower(), f"{method} {path} leaked data"
+        error = response.json()["error"]
+        error.pop("request_id")  # random hex digits, which may contain any figure by chance
+        payload = str(error).lower()
+        assert "8200" not in payload and "revenue" not in payload, f"{method} {path} leaked data"
 
 
 def test_not_found_is_indistinguishable_from_forbidden(alice_resources, bob):
