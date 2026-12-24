@@ -73,6 +73,12 @@ def safe_display_name(filename: str | None) -> str:
     return cleaned[:200] or "dataset"
 
 
+def dataset_label(name: str) -> str:
+    """A dataset name typed by its owner. A slash belongs to the text ("Sales 2024/2025"), not to a path."""
+    text = unicodedata.normalize("NFKC", name).strip().lstrip("./\\")
+    return safe_display_name(re.sub(r"[/\\]", "_", text))
+
+
 def detect_format(filename: str, content: bytes) -> FileFormat:
     """Decide the file format from the extension and confirm it against the file's bytes."""
     suffix = PurePosixPath(safe_display_name(filename).lower()).suffix

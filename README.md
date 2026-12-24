@@ -165,8 +165,8 @@ the reading and asks you to check it. A column that mixes notations is kept as t
 ## Tests
 
 ```bash
-cd backend && pytest            # 440 tests; the model is scripted, nothing calls Groq
-cd frontend && npm run test     # 138 tests (Vitest, Testing Library, axe)
+cd backend && pytest            # 500 tests; the model is scripted, nothing calls Groq
+cd frontend && npm run test     # 139 tests (Vitest, Testing Library, axe)
 ```
 
 The backend suite covers the tools against hand-computed values, the expression and filter

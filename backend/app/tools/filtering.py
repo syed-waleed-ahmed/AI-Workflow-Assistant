@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 
 from app.tools.expressions import evaluate_expression
 from app.tools.types import ToolInputError, ToolResult
-from app.utils.dataframe_utils import frame_to_table, pct, require_columns
+from app.utils.dataframe_utils import date_span, frame_to_table, pct, require_columns
 
 FilterOp = Literal[
     "eq", "ne", "gt", "gte", "lt", "lte", "in", "not_in", "between",
@@ -31,7 +31,8 @@ class Filter(BaseModel):
     op: FilterOp
     value: FilterValue = Field(
         default=None,
-        description="Comparison value. A list for in/not_in, [low, high] for between. Omit for is_null/not_null.",
+        description="Comparison value. A list for in/not_in, [low, high] for between. Omit for is_null/not_null. "
+        "A date such as 2025-03-31 means the whole day, 2025-03 the whole month.",
     )
 
 
@@ -46,8 +47,6 @@ class Derived(BaseModel):
 def _coerce(series: pd.Series, value: Any, column: str) -> Any:
     """Convert a filter value to the column's type, with a readable error when it does not fit."""
     try:
-        if pd.api.types.is_datetime64_any_dtype(series):
-            return pd.Timestamp(value)
         if pd.api.types.is_bool_dtype(series):
             if isinstance(value, str):
                 return value.strip().lower() in ("true", "1", "yes")
@@ -57,6 +56,45 @@ def _coerce(series: pd.Series, value: Any, column: str) -> Any:
     except (ValueError, TypeError) as exc:
         raise ToolInputError(f"Value {value!r} does not match the type of column '{column}' ({series.dtype}).") from exc
     return str(value).strip().casefold()
+
+
+def is_text(series: pd.Series) -> bool:
+    """Whether a column is compared as text, ignoring case and surrounding whitespace."""
+    return not (
+        pd.api.types.is_numeric_dtype(series)
+        or pd.api.types.is_datetime64_any_dtype(series)
+        or pd.api.types.is_bool_dtype(series)
+    )
+
+
+def _date_mask(series: pd.Series, condition: Filter) -> pd.Series:
+    """Compare a date column with dates that may stand for a whole day, month, quarter or year.
+
+    Comparing with midnight instead would drop the last day of every range as soon as the column
+    has times of day.
+    """
+    op, value = condition.op, condition.value
+
+    def _span(item: Any) -> tuple[pd.Timestamp, pd.Timestamp]:
+        try:
+            return date_span(item)
+        except (ValueError, TypeError, OverflowError) as exc:
+            raise ToolInputError(
+                f"Value {item!r} does not match the type of column '{condition.column}' (date). "
+                "Use a date such as 2025-03-31."
+            ) from exc
+
+    if op == "between" and isinstance(value, list):
+        low, high = value
+        return (series >= _span(low)[0]) & (series <= _span(high)[1])
+    if op in ("eq", "ne", "in", "not_in"):
+        inside = pd.Series(False, index=series.index)
+        for item in value if isinstance(value, list) else [value]:
+            first, last = _span(item)
+            inside |= (series >= first) & (series <= last)
+        return inside if op in ("eq", "in") else ~inside & series.notna()
+    first, last = _span(value)
+    return {"gt": series > last, "gte": series >= first, "lt": series < first, "lte": series <= last}[op]
 
 
 def _mask(df: pd.DataFrame, condition: Filter) -> pd.Series:
@@ -71,27 +109,26 @@ def _mask(df: pd.DataFrame, condition: Filter) -> pd.Series:
     if value is None:
         raise ToolInputError(f"Filter '{op}' on '{condition.column}' needs a value.")
 
-    is_text = not (
-        pd.api.types.is_numeric_dtype(series)
-        or pd.api.types.is_datetime64_any_dtype(series)
-        or pd.api.types.is_bool_dtype(series)
-    )
-    # Text comparisons ignore case and surrounding whitespace.
-    left = series.astype("string").str.strip().str.casefold() if is_text else series
+    if op == "between" and (not isinstance(value, list) or len(value) != 2):
+        raise ToolInputError("Filter 'between' needs a value of [low, high].")
+    if op not in ("in", "not_in", "between") and isinstance(value, list):
+        raise ToolInputError(f"Filter '{op}' takes a single value, not a list.")
+    text_search = op in ("contains", "starts_with", "ends_with")
+    if pd.api.types.is_datetime64_any_dtype(series) and not text_search:
+        return _date_mask(series, condition)
+
+    textual = is_text(series)
+    left = series.astype("string").str.strip().str.casefold() if textual else series
 
     if op in ("in", "not_in"):
         values = value if isinstance(value, list) else [value]
         mask = left.isin([_coerce(series, item, condition.column) for item in values])
         return ~mask & series.notna() if op == "not_in" else mask
     if op == "between":
-        if not isinstance(value, list) or len(value) != 2:
-            raise ToolInputError("Filter 'between' needs a value of [low, high].")
-        low, high = (_coerce(series, item, condition.column) for item in value)
+        low, high = (_coerce(series, item, condition.column) for item in value)  # type: ignore[union-attr]
         return (left >= low) & (left <= high)
-    if isinstance(value, list):
-        raise ToolInputError(f"Filter '{op}' takes a single value, not a list.")
 
-    if op in ("contains", "starts_with", "ends_with"):
+    if text_search:
         text = series.astype("string").str.casefold()
         needle = str(value).casefold()
         if op == "contains":
@@ -105,7 +142,7 @@ def _mask(df: pd.DataFrame, condition: Filter) -> pd.Series:
         return (left == target).fillna(False).astype(bool)
     if op == "ne":
         return ((left != target) & series.notna()).fillna(False).astype(bool)
-    if is_text:
+    if textual:
         raise ToolInputError(f"Filter '{op}' is only supported on numeric and date columns.")
     comparisons = {"gt": left > target, "gte": left >= target, "lt": left < target, "lte": left <= target}
     return comparisons[op].fillna(False).astype(bool)

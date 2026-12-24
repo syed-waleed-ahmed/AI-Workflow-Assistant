@@ -34,9 +34,6 @@ def evaluate_expression(df: pd.DataFrame, expression: str) -> pd.Series:
 
     Column names that are not valid identifiers are written in backticks: ``\\`Unit Price\\` * Qty``.
     """
-    if not expression or len(expression) > MAX_EXPRESSION_CHARS:
-        raise ToolInputError(f"Expression must be 1-{MAX_EXPRESSION_CHARS} characters long.")
-
     placeholders: dict[str, str] = {}
 
     def _swap(match: re.Match[str]) -> str:
@@ -44,7 +41,10 @@ def evaluate_expression(df: pd.DataFrame, expression: str) -> pd.Series:
         placeholders[token] = match.group(1)
         return token
 
+    # Column names may be long; the limit is about the formula around them.
     source = _BACKTICK.sub(_swap, expression)
+    if not source or len(source) > MAX_EXPRESSION_CHARS:
+        raise ToolInputError(f"Expression must be 1-{MAX_EXPRESSION_CHARS} characters long.")
     try:
         tree = ast.parse(source, mode="eval")
     except SyntaxError as exc:

@@ -9,14 +9,17 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Iterable
 from typing import Any
 
 from pydantic import BaseModel, Field
 
 from app.schemas.report import EvidenceRecord
 from app.tools.types import Scalar, ToolResult
+from app.utils.dataframe_utils import plain_number
 
 MAX_TEXT_CELL_CHARS = 60
+MAX_KEY_CHARS = 160
 _CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f  ]+")
 
 
@@ -27,13 +30,44 @@ def sanitize_text(value: str, limit: int = MAX_TEXT_CELL_CHARS) -> str:
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
+def _shorten_middle(text: str, limit: int) -> str:
+    if len(text) <= limit:
+        return text
+    tail = (limit - 1) // 2
+    return text[: limit - 1 - tail] + "…" + text[-tail:]
+
+
+def column_labels(names: Iterable[str]) -> list[str]:
+    """Column names as the model sees them: harmless, at most 60 characters and all different.
+
+    Long names are shortened in the middle, because the end is often what tells them apart
+    ("How satisfied are you with the price?", "… with the delivery?"). `toolkit.resolve_names`
+    turns a label back into its column.
+    """
+    names = [str(name) for name in names]
+    harmless = [sanitize_text(name, len(name) + 1) for name in names]
+    # A name that needs no change is shown as it is, so another column's label must not equal it.
+    taken = {name for name, text in zip(names, harmless, strict=True) if name == text and len(name) <= 60}
+    labels: list[str] = []
+    for name, text in zip(names, harmless, strict=True):
+        label, number = _shorten_middle(text, MAX_TEXT_CELL_CHARS), 2
+        if label != name:
+            while label in taken:
+                suffix = f" ({number})"
+                label = _shorten_middle(text, MAX_TEXT_CELL_CHARS - len(suffix)) + suffix
+                number += 1
+            taken.add(label)
+        labels.append(label)
+    return labels
+
+
 def _cell(value: Scalar) -> str:
     if value is None:
         return ""
     if isinstance(value, bool):
         return "true" if value else "false"
     if isinstance(value, int | float):
-        return repr(value)
+        return plain_number(value)
     text = sanitize_text(str(value))
     return f'"{text}"' if "," in text else text
 
@@ -58,12 +92,13 @@ class Evidence(BaseModel):
         result = self.result
         lines = [header, sanitize_text(result.summary, 400)]
         if result.scalars:
-            lines.append("values: " + "; ".join(f"{key}={_cell(value)}" for key, value in result.scalars.items()))
+            pairs = (f"{sanitize_text(key, MAX_KEY_CHARS)}={_cell(value)}" for key, value in result.scalars.items())
+            lines.append("values: " + "; ".join(pairs))
         if result.table and max_rows > 0:
             table = result.table
             shown = table.rows[:max_rows]
             lines.append(f"table ({len(shown)} of {table.total_rows} rows):")
-            lines.append(",".join(sanitize_text(column) for column in table.columns))
+            lines.append(",".join(column_labels(table.columns)))
             lines.extend(",".join(_cell(value) for value in row) for row in shown)
         for note in result.notes[:3]:
             lines.append("note: " + sanitize_text(note, 300))
