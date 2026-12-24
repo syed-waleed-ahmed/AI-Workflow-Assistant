@@ -47,6 +47,7 @@ backend/
   migrations/          Alembic migrations
   tests/               pytest suite
   scripts/smoke_test.py  end-to-end check against a running deployment
+  scripts/check_accuracy.py  figures from files in ten notations against plain Python
 frontend/              Next.js application (layout in frontend/README.md)
 docs/                  this document, the deployment guide, OpenAPI schema, screenshots
 data/                  sample datasets for the command line
@@ -103,8 +104,12 @@ Indexes cover the queries that exist: listings by `(user_id, created_at)`, the j
   compression ratio).
 - CSV encoding and delimiter are detected. The list of missing-value markers is explicit,
   because pandas' default treats `NA` as missing and would silently drop a region coded "NA".
-- Text columns that are really numbers (`$1,200.50`, `45%`, `(300)`) or dates are converted,
-  and each conversion is recorded as a note the user can see.
+- Text columns that are really numbers (`$1,200.50`, `1.200,50 €`, `45%`, `(300)`) or dates are
+  converted, and each conversion is recorded as a note the user can see. Decimal commas and the
+  order of day and month are decided for a whole column, never cell by cell
+  (`app/utils/column_types.py`): from the values that allow only one reading, then from the other
+  columns, then by convention, with a note that asks the user to check. This matters because the
+  number check compares a report with the computed values, so it cannot notice a misread file.
 - Row, column and cell limits are enforced during parsing.
 
 The result is stored as **Parquet** in object storage under an application-generated key

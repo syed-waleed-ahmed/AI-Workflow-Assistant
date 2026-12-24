@@ -33,7 +33,8 @@ All screenshots are from a real run on the bundled sample dataset, on the live s
 ## What it does
 
 - **Datasets.** Upload CSV, TSV, XLSX or XLS. Files are validated, typed (numbers written as
-  `$1,200.50` or `45%`, dates, categories), profiled for quality, and stored privately.
+  `$1,200.50`, `1.200,50 €` or `45%`, day-first and month-first dates, categories), profiled for
+  quality, and stored privately.
 - **Analysis.** A LangGraph agent plans the work, calls deterministic analytical tools, and
   writes a structured report. Progress is shown live as it happens.
 - **Verification.** Each figure in a report is traced to a tool result. Figures that cannot be
@@ -154,16 +155,27 @@ Multi-sheet workbooks ask which sheet to import. Formulas and macros are never e
 stored values are read. Limits are configurable, and the reasons for the free-tier values are
 in [docs/deployment.md](docs/deployment.md).
 
+**Numbers and dates.** Decimal points and decimal commas are both read, and so are dates with the
+day or the month first. The notation is decided per column from all of its values (`25/03/2026`
+can only be day first), then from the other columns of the file. When nothing in the file settles
+it, a semicolon-separated file is read with decimal commas and day-first dates, any other file with
+decimal points and month-first dates, and an import note on the dataset page shows an example of
+the reading and asks you to check it. A column that mixes notations is kept as text.
+
 ## Tests
 
 ```bash
-cd backend && pytest            # 375 tests; the model is scripted, nothing calls Groq
+cd backend && pytest            # 440 tests; the model is scripted, nothing calls Groq
 cd frontend && npm run test     # 138 tests (Vitest, Testing Library, axe)
 ```
 
 The backend suite covers the tools against hand-computed values, the expression and filter
 sandboxes, upload validation, numeric grounding, the full agent workflow, the HTTP API, tenant
-isolation on every resource route, and exports. Two further tests call the real Groq API and
+isolation on every resource route, and exports. One group checks accuracy from file to figure:
+`python -m scripts.check_accuracy` (in `backend/`) writes the bundled 2,400 orders in ten notations,
+such as US, Italian, German and French files and Excel workbooks, and compares 51 figures per
+notation with answers computed in plain Python. All 510 match. It does not measure which tool the
+model picks for a question, or its wording. Two further tests call the real Groq API and
 run only on request: `LIVE_GROQ_API_KEY=... pytest -m live`.
 
 Two scripts check a running deployment, local or hosted. Each makes throwaway accounts and
@@ -214,6 +226,8 @@ what is not implemented.
   are skipped. A figure still unmatched after at most one correction round is flagged in the
   report, not removed. The sentence around a figure is the model's. Each claim links to its
   evidence so you can check.
+- **Some files do not say how they are written.** `05/03/2026` alone can be March or May, and
+  `1.250` can be 1250 or 1.25. The import notes name every column where the app had to assume.
 - **No password reset or email verification.** There is no email provider.
 - **One dataset per analysis.** Joining datasets is not supported.
 - **Data transformations are per-question.** Filters and calculated columns apply within an
