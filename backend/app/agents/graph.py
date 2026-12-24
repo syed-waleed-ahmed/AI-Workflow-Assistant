@@ -155,7 +155,7 @@ def build_graph(deps: RunDeps) -> Any:
             )  # fmt: skip
         deps.tool_calls += 1
         try:
-            call = toolkit.parse_call(name, raw_args)
+            call = toolkit.resolve_names(toolkit.parse_call(name, raw_args), deps.frame)
         except ToolInputError as exc:
             return Evidence(id=evidence_id, tool=name, label=name, arguments=raw_args, ok=False, error=str(exc))
 

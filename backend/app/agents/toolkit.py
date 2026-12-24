@@ -7,6 +7,7 @@ one DataFrame the analysis was authorised for, so the model cannot reach any oth
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, Literal
@@ -15,6 +16,7 @@ import pandas as pd
 from langchain_core.utils.function_calling import convert_to_openai_tool
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
+from app.agents.evidence import column_labels, sanitize_text
 from app.tools import (
     aggregation,
     column_statistics,
@@ -340,8 +342,116 @@ def parse_call(name: str, raw_args: dict[str, Any]) -> ParsedCall:
     return ParsedCall(name=name, args=args, label=spec.label(args))
 
 
+# Arguments that name columns; every field ending in "_column" does too.
+_COLUMN_FIELDS = {"column", "columns", "rows", "value", "group_by", "sort_by"}
+# Arguments that name a value, with the argument that names its column.
+_VALUE_FIELDS = {"group_a": "group_column", "group_b": "group_column", "success_value": "numerator_column"}
+_BACKTICKED = re.compile(r"`([^`]+)`")
+# Only a value with one of these can be a changed copy of what the file holds.
+_CHANGED_VALUE = re.compile(r"…|\.\.\.$|[‹›' ]")
+
+
+def _text_values(df: pd.DataFrame, column: str) -> list[str] | None:
+    """The different values of a text column, or None for any other column."""
+    if column not in df.columns or not filtering.is_text(df[column]):
+        return None
+    return [str(value).strip() for value in df[column].dropna().unique()]
+
+
+def _original_value(value: Any, known: list[str] | None) -> Any:
+    """The value of the file behind a value the model was shown shortened or cleaned."""
+    if known is None or not isinstance(value, str) or not _CHANGED_VALUE.search(value):
+        return value
+    wanted = value.strip().casefold()
+    if any(item.casefold() == wanted for item in known):
+        return value
+    start = re.sub(r"(…|\.\.\.)$", "", wanted)
+    matches = []
+    for item in known:
+        shown = sanitize_text(item, len(item) + 1).casefold()
+        if shown == wanted or (start and start != wanted and shown.startswith(start.rstrip())):
+            matches.append(item)
+    return matches[0] if len(matches) == 1 else value
+
+
+def resolve_names(call: ParsedCall, df: pd.DataFrame) -> ParsedCall:
+    """Replace the names the model was shown by the names in the file.
+
+    Prompts show long or odd column names and values shortened and cleaned (see `column_labels`),
+    and the model can only repeat what it saw. A real name always means itself.
+    """
+    names = [str(name) for name in df.columns]
+    data = call.args.model_dump()
+    derived = data.get("derived") or []
+    real = {*names, *(item["name"].strip() for item in derived)}
+    shown = dict(zip(column_labels(names), names, strict=True))
+
+    def _column(name: Any) -> Any:
+        return name if not isinstance(name, str) or name in real else shown.get(name.strip(), name)
+
+    for field, value in data.items():
+        if field in _COLUMN_FIELDS or field.endswith("_column"):
+            data[field] = [_column(item) for item in value] if isinstance(value, list) else _column(value)
+    for item in derived:
+        item["expression"] = _BACKTICKED.sub(lambda match: f"`{_column(match.group(1))}`", item["expression"])
+    for item in data.get("filters") or []:
+        item["column"] = _column(item["column"])
+        if item["op"] in ("eq", "ne", "in", "not_in"):
+            known = _text_values(df, item["column"])
+            value = item["value"]
+            item["value"] = (
+                [_original_value(part, known) for part in value]
+                if isinstance(value, list)
+                else _original_value(value, known)
+            )
+    for field, column_field in _VALUE_FIELDS.items():
+        if data.get(field) is not None:
+            data[field] = _original_value(data[field], _text_values(df, data[column_field]))
+
+    metrics = data.get("metrics") or []
+    sort_by = data.get("sort_by")
+    if metrics and sort_by:
+        # `aggregate` sorts by one of its own output columns, whose names contain the column's.
+        columns = [(metric["agg"], metric["column"]) for metric in metrics]
+        columns += [("share_pct", column) for agg, column in columns if agg == "sum"]
+        outputs = {f"{prefix}_{column}": f"{prefix}_{_column(column)}" for prefix, column in columns}
+        result_names = [*(data.get("group_by") or []), "rows", *dict.fromkeys(outputs.values())]
+        outputs = {**dict(zip(column_labels(result_names), result_names, strict=True)), **outputs}
+        if sort_by not in result_names:
+            data["sort_by"] = outputs.get(sort_by, sort_by)
+    for metric in metrics:
+        metric["column"] = _column(metric["column"])
+
+    args = type(call.args).model_validate(data)
+    return ParsedCall(name=call.name, args=args, label=TOOLS[call.name].label(args))
+
+
+def _absent_values(args: BaseModel, df: pd.DataFrame) -> list[str]:
+    """Say which filter values do not occur at all, so that a typo is not reported as a finding."""
+    notes: list[str] = []
+    for condition in getattr(args, "filters", None) or []:
+        known = _text_values(df, condition.column) if condition.op in ("eq", "ne", "in", "not_in") else None
+        if known is None or condition.value is None:
+            continue
+        present = {item.casefold() for item in known}
+        wanted = condition.value if isinstance(condition.value, list) else [condition.value]
+        absent = [str(item) for item in wanted if str(item).strip().casefold() not in present]
+        if absent:
+            listed = ", ".join(f"'{item}'" for item in absent)
+            notes.append(f"{listed} {'does' if len(absent) == 1 else 'do'} not occur in '{condition.column}'.")
+    return notes
+
+
 def execute(call: ParsedCall, df: pd.DataFrame) -> ToolResult:
     """Run a validated call against the analysis's DataFrame."""
     spec = TOOLS[call.name]
     kwargs = {field: getattr(call.args, field) for field in type(call.args).model_fields}
-    return spec.function(df, **kwargs)
+    absent = _absent_values(call.args, df)
+    try:
+        result = spec.function(df, **kwargs)
+    except ToolInputError as exc:
+        if absent:
+            raise ToolInputError(" ".join([str(exc), *absent])) from exc
+        raise
+    result.notes = [*absent, *result.notes]
+    return result

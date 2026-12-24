@@ -24,7 +24,7 @@ from app.models import Dataset
 from app.services.storage_service import ObjectNotFoundError, StorageError, get_storage
 from app.tools.dataset_overview import profile_dataframe
 from app.utils.dataframe_utils import frame_to_table
-from app.utils.file_validation import parse_upload, safe_display_name
+from app.utils.file_validation import dataset_label, parse_upload, safe_display_name
 
 logger = logging.getLogger(__name__)
 
@@ -148,7 +148,7 @@ def create_dataset(
         raise ServiceUnavailableError("File storage is temporarily unavailable. Please try again.") from exc
 
     stem = display_name.rsplit(".", 1)[0] or display_name
-    label = safe_display_name(name) if name and name.strip() else stem
+    label = dataset_label(name) if name and name.strip() else stem
     if parsed.sheet_name and not (name and name.strip()):
         label = f"{stem} — {parsed.sheet_name}"
     dataset = Dataset(
@@ -204,7 +204,7 @@ def preview(dataset: Dataset, limit: int, offset: int) -> dict[str, Any]:
 
 
 def rename_dataset(db: Session, dataset: Dataset, name: str) -> Dataset:
-    dataset.name = safe_display_name(name)[:200]
+    dataset.name = dataset_label(name)
     db.commit()
     return dataset
 

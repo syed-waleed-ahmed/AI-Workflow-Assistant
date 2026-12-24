@@ -15,10 +15,16 @@ export function formatInteger(value: number): string {
   return integerFormat.format(value);
 }
 
-/** Full-precision display (up to four decimals) for tooltips and tables. */
+const tinyFormat = new Intl.NumberFormat(LOCALE, { maximumSignificantDigits: 4 });
+
+/**
+ * Full-precision display for tooltips and tables: up to four decimals, or four significant digits
+ * for a number that four decimals would turn into zero.
+ */
 export function formatNumber(value: number): string {
   if (!Number.isFinite(value)) return String(value);
-  return fullFormat.format(value);
+  const magnitude = Math.abs(value);
+  return (magnitude !== 0 && magnitude < 0.001 ? tinyFormat : fullFormat).format(value);
 }
 
 const readableFormat = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 2 });
@@ -40,7 +46,7 @@ export function formatReadable(value: number): string {
 export function formatCompact(value: number): string {
   if (!Number.isFinite(value)) return String(value);
   const magnitude = Math.abs(value);
-  if (magnitude !== 0 && magnitude < 1) return fullFormat.format(Number(value.toPrecision(2)));
+  if (magnitude !== 0 && magnitude < 1) return formatNumber(Number(value.toPrecision(2)));
   if (magnitude < 1000) return fullFormat.format(Number(value.toFixed(2)));
   return compactFormat.format(value);
 }

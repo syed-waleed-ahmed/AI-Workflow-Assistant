@@ -25,7 +25,43 @@ def clean_number(value: float | int, digits: int = 4) -> int | float | None:
         return None
     if number.is_integer() and abs(number) < 1e15:
         return int(number)
+    if 1e-8 <= abs(number) < 1e-3:
+        # Four decimals would turn a small rate or concentration into 0. Anything below the lower
+        # bound is what floating-point arithmetic leaves over, not a measurement.
+        return float(f"{number:.4g}")
     return round(number, digits)
+
+
+def plain_number(value: float | int) -> str:
+    """A number without an exponent: 0.00001235 rather than 1.235e-05."""
+    if isinstance(value, float) and 0 < abs(value) < 1e-3:
+        return np.format_float_positional(value, trim="-")
+    return repr(value)
+
+
+def date_span(value: Any) -> tuple[pd.Timestamp, pd.Timestamp]:
+    """The first and last moment that a date names. Raises `ValueError` when it is not a date.
+
+    `2025-03-31` is the whole day, `2025-03` the whole month, `2025Q1` the quarter and `2025` the
+    year. A value with a time of day is exactly that moment.
+    """
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    text = str(value).strip()
+    period = pd.Period(text)
+    if period is pd.NaT:
+        raise ValueError(f"{text!r} is not a date")
+    if period.freqstr.split("-")[0] not in ("Y", "Q", "M", "D"):
+        moment = pd.Timestamp(text)
+        if moment.tz is not None:
+            # Uploaded columns with a time zone are converted to UTC as well.
+            moment = moment.tz_convert("UTC").tz_localize(None)
+        return moment, moment
+    start, end = period.asfreq("D", "start"), period.asfreq("D", "end")
+    return (
+        pd.Timestamp(start.year, start.month, start.day),
+        pd.Timestamp(end.year, end.month, end.day, 23, 59, 59, 999999),
+    )
 
 
 def to_scalar(value: Any, digits: int = 4) -> Scalar:

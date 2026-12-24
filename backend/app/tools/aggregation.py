@@ -20,6 +20,8 @@ from app.utils.dataframe_utils import (
 
 Agg = Literal["sum", "mean", "median", "min", "max", "count", "nunique", "std"]
 NUMERIC_ONLY_AGGS = {"sum", "mean", "median", "std"}
+# Any column has these; the others need a number wherever the result is drawn or compared.
+COUNT_AGGS = {"count", "nunique"}
 MAX_GROUP_COLUMNS = 3
 MAX_METRICS = 6
 
@@ -65,6 +67,8 @@ def aggregate(
     for metric in metrics:
         if metric.agg in NUMERIC_ONLY_AGGS:
             require_numeric(data, metric.column)
+    if group_by and data.empty:
+        raise ToolInputError(f"No rows match{describe_filters(filters)}, so there is nothing to group.")
 
     names = [_metric_name(metric) for metric in metrics]
     if len(set(names)) != len(names):
@@ -102,26 +106,30 @@ def aggregate(
     chart_frame["group"] = _group_label(chart_frame, group_by)
     # Metrics share one axis, so only chart those on a similar scale to the first: a total in the
     # millions next to an average in the hundreds would flatten the smaller one to nothing.
+    # The latest date or the first name of a group is a result, but nothing to draw.
     labels = {name: f"{metric.agg} of {metric.column}" for name, metric in zip(names, metrics, strict=True)}
-    reference = float(shown[names[0]].abs().max() or 0)
-    charted = [names[0]]
-    for name in names[1:3]:
-        peak = float(shown[name].abs().max() or 0)
-        if reference and peak and 0.1 <= peak / reference <= 10:
-            charted.append(name)
-    title = ", ".join(labels[name] for name in charted)
-    chart = Chart(
-        type="bar",
-        title=f"{title[0].upper()}{title[1:]} by {' / '.join(group_by)}",
-        x_key="group",
-        x_label=" / ".join(group_by),
-        y_label=labels[charted[0]] if len(charted) == 1 else "",
-        series=[ChartSeries(key=name, label=labels[name]) for name in charted],
-        data=[
-            {"group": record["group"], **{name: to_scalar(record[name]) for name in charted}}
-            for record in chart_frame.to_dict("records")
-        ],
-    )
+    drawable = [name for name in names if pd.api.types.is_numeric_dtype(shown[name])]
+    chart: Chart | None = None
+    if drawable:
+        reference = float(shown[drawable[0]].abs().max() or 0)
+        charted = [drawable[0]]
+        for name in drawable[1:3]:
+            peak = float(shown[name].abs().max() or 0)
+            if reference and peak and 0.1 <= peak / reference <= 10:
+                charted.append(name)
+        title = ", ".join(labels[name] for name in charted)
+        chart = Chart(
+            type="bar",
+            title=f"{title[0].upper()}{title[1:]} by {' / '.join(group_by)}",
+            x_key="group",
+            x_label=" / ".join(group_by),
+            y_label=labels[charted[0]] if len(charted) == 1 else "",
+            series=[ChartSeries(key=name, label=labels[name]) for name in charted],
+            data=[
+                {"group": record["group"], **{name: to_scalar(record[name]) for name in charted}}
+                for record in chart_frame.to_dict("records")
+            ],
+        )
 
     notes: list[str] = []
     if group_count > len(shown):
@@ -153,8 +161,10 @@ def pivot(
     require_columns(data, [rows, columns, value])
     if rows == columns:
         raise ToolInputError("'rows' and 'columns' must be different columns.")
-    if agg in NUMERIC_ONLY_AGGS:
+    if agg not in COUNT_AGGS:
         require_numeric(data, value)
+    if data.empty:
+        raise ToolInputError(f"No rows match{describe_filters(filters)}, so there is nothing to tabulate.")
 
     table = pd.pivot_table(data, index=rows, columns=columns, values=value, aggfunc=agg, observed=True)
     # Keep the largest row and column groups so the result stays readable.

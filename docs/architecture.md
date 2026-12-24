@@ -156,6 +156,12 @@ The model never sees a file path or dataset id: the executor binds every call to
 DataFrame the analysis was authorised for. Charts and tables in a report are taken from tool
 results on the server; the model only chooses which charts to show.
 
+**Names and dates in a tool call.** Prompts show long column names shortened to 60 characters,
+and each one is different, so the model can tell twenty survey questions apart. Before a call
+runs, `toolkit.resolve_names` turns the names and values the model was shown back into those of
+the file. A filter value that does not occur in its column is mentioned in the result. In a
+filter or a comparison, a date without a time means the whole day, `2025-03` the whole month.
+
 **The evidence ledger.** Every tool call becomes an evidence record (`E1`, `E2`, …). The
 report cites these ids, and the stored report includes the records as its methodology
 section, so each figure can be traced to the computation that produced it.

@@ -34,6 +34,12 @@ describe("formatting", () => {
     expect(formatCell(250.2222)).toBe("250.2222");
   });
 
+  it("does not show a small number as zero", () => {
+    expect(formatCell(0.00001235)).toBe("0.00001235");
+    expect(formatNumber(-0.00004)).toBe("-0.00004");
+    expect(formatCompact(0.00001235)).toBe("0.000012");
+  });
+
   it("formats sizes, durations and relative times", () => {
     expect(formatBytes(512)).toBe("512 B");
     expect(formatBytes(20 * 1024 * 1024)).toBe("20.0 MB");

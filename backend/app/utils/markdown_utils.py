@@ -4,12 +4,15 @@ from __future__ import annotations
 
 from app.schemas.report import ReportContent
 from app.tools.types import Scalar, Table
+from app.utils.dataframe_utils import plain_number
 
 
 def _escape_cell(value: Scalar) -> str:
     if value is None:
         return ""
-    if isinstance(value, float):
+    if isinstance(value, float) and 0 < abs(value) < 1e-3:
+        text = plain_number(value)
+    elif isinstance(value, float):
         text = f"{value:,.4f}".rstrip("0").rstrip(".")
     elif isinstance(value, int) and not isinstance(value, bool):
         text = f"{value:,}"

@@ -13,6 +13,7 @@ from fpdf import FPDF
 from fpdf.enums import XPos, YPos
 from fpdf.fonts import FontFace
 from openpyxl import Workbook
+from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.styles import Font
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -21,10 +22,12 @@ from app.core.exceptions import NotFoundError, UnprocessableError
 from app.models import Report
 from app.schemas.report import EvidenceRecord, ReportContent, ReportOut, ReportSummary
 from app.tools.types import Chart, Scalar, Table
+from app.utils.dataframe_utils import plain_number
 from app.utils.markdown_utils import report_to_markdown
 
 _FONT_DIR = Path(__file__).resolve().parent.parent / "assets" / "fonts"
 # A cell beginning with one of these is interpreted as a formula by spreadsheet applications.
+MAX_PDF_BARS = 40
 _FORMULA_TRIGGERS = ("=", "+", "-", "@", "\t", "\r")
 _INK = (24, 24, 27)
 _MUTED = (113, 113, 122)
@@ -89,6 +92,13 @@ def neutralise_formula(value: Scalar) -> Scalar:
     return value
 
 
+def excel_cell(value: Scalar) -> Scalar:
+    """A value that a workbook accepts: it refuses the control characters some exports contain."""
+    if isinstance(value, str):
+        value = ILLEGAL_CHARACTERS_RE.sub("", value)
+    return neutralise_formula(value)
+
+
 def _slug(title: str) -> str:
     slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:60]
     return slug or "report"
@@ -137,7 +147,7 @@ def _to_xlsx(content: ReportContent) -> bytes:
     rows += [[], ["Recommendation", "Rationale", "Priority"]]
     rows += [[r.action, r.rationale, r.priority] for r in content.recommendations]
     for row in rows:
-        summary.append([neutralise_formula(value) for value in row])
+        summary.append([excel_cell(value) for value in row])
     for cell in summary["A"]:
         cell.font = bold
     summary.column_dimensions["A"].width = 28
@@ -147,14 +157,14 @@ def _to_xlsx(content: ReportContent) -> bytes:
         if record.table is None:
             continue
         sheet = workbook.create_sheet(title=record.id)
-        sheet.append([neutralise_formula(f"{record.id} — {record.label}")])
-        sheet.append([neutralise_formula(record.summary)])
+        sheet.append([excel_cell(f"{record.id} — {record.label}")])
+        sheet.append([excel_cell(record.summary)])
         sheet.append([])
-        sheet.append([neutralise_formula(column) for column in record.table.columns])
+        sheet.append([excel_cell(column) for column in record.table.columns])
         for cell in sheet[4]:
             cell.font = bold
         for row in record.table.rows:
-            sheet.append([neutralise_formula(value) for value in row])
+            sheet.append([excel_cell(value) for value in row])
     buffer = io.BytesIO()
     workbook.save(buffer)
     return buffer.getvalue()
@@ -220,7 +230,8 @@ class _ReportPDF(FPDF):
     def chart(self, chart: Chart) -> None:
         """Draw bar and line charts with vector primitives (no plotting library on the server)."""
         keys = [series.key for series in chart.series][:6]
-        points = chart.data[:40]
+        # A line may have hundreds of points; bars become too thin to read.
+        points = chart.data if chart.type == "line" else chart.data[:MAX_PDF_BARS]
         values = [float(p[k]) for p in points for k in keys if isinstance(p.get(k), int | float)]  # type: ignore[arg-type]
         if chart.type not in ("bar", "line", "histogram", "pie") or not keys or not values:
             return
@@ -289,11 +300,17 @@ class _ReportPDF(FPDF):
                 self.set_x(self.get_x() + 3.5)
                 self.cell(self.get_string_width(series.label[:28]) + 5, 5, series.label[:28])
             self.ln(6)
+        if len(points) < len(chart.data):
+            self.paragraph(
+                f"Showing the first {len(points)} of {len(chart.data)} bars.", style="I", size=8, colour=_MUTED
+            )
         self.ln(2)
 
 
 def _compact(value: float) -> str:
     magnitude = abs(value)
+    if 0 < magnitude < 0.01:
+        return plain_number(float(f"{value:.2g}"))
     if magnitude >= 1e9:
         return f"{value / 1e9:.1f}B"
     if magnitude >= 1e6:
@@ -310,6 +327,8 @@ def _format_cell(value: Scalar) -> str:
         return "yes" if value else "no"
     if isinstance(value, int):
         return f"{value:,}"
+    if isinstance(value, float) and 0 < abs(value) < 0.01:
+        return plain_number(float(f"{value:.3g}"))
     if isinstance(value, float):
         return f"{value:,.2f}"
     return str(value)[:60]

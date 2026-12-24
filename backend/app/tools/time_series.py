@@ -7,11 +7,12 @@ from typing import Literal
 import numpy as np
 import pandas as pd
 
-from app.tools.aggregation import NUMERIC_ONLY_AGGS, Agg
+from app.tools.aggregation import COUNT_AGGS, NUMERIC_ONLY_AGGS, Agg
 from app.tools.filtering import Derived, Filter, apply_filters, describe_filters, prepare
 from app.tools.types import Chart, ChartSeries, Table, ToolInputError, ToolResult
 from app.utils.dataframe_utils import (
     clean_number,
+    date_span,
     frame_to_table,
     require_columns,
     require_datetime,
@@ -25,6 +26,8 @@ MAX_PERIODS = 400
 MAX_SERIES_GROUPS = 6
 MIN_FORECAST_PERIODS = 8
 MIN_FORECAST_R2 = 0.5
+# Without rows these are zero; an average or a maximum of nothing is undefined.
+ZERO_WHEN_EMPTY = {"sum", *COUNT_AGGS}
 
 
 def _period_label(period: pd.Period, freq: Freq) -> str:
@@ -36,7 +39,7 @@ def _period_label(period: pd.Period, freq: Freq) -> str:
 def _resample(data: pd.DataFrame, date_column: str, value_column: str, agg: Agg, freq: Freq) -> pd.Series:
     """Aggregate `value_column` per period, with empty periods filled in so gaps are visible."""
     dates = require_datetime(data, date_column)
-    if agg in NUMERIC_ONLY_AGGS:
+    if agg not in COUNT_AGGS:
         require_numeric(data, value_column)
     valid = data[dates.notna()]
     if valid.empty:
@@ -48,9 +51,25 @@ def _resample(data: pd.DataFrame, date_column: str, value_column: str, agg: Agg,
         raise ToolInputError(
             f"That produces {len(full_index)} periods; use a coarser frequency (max {MAX_PERIODS} periods)."
         )
-    # A period with no rows contributes nothing to a sum or count, but has no defined average.
-    fill = 0 if agg in ("sum", "count", "nunique") else np.nan
+    fill = 0 if agg in ZERO_WHEN_EMPTY else np.nan
     return series.reindex(full_index, fill_value=fill).astype("float64")
+
+
+def _date_unit(days: pd.DatetimeIndex) -> Freq:
+    """The unit that one date stands for in this data.
+
+    Monthly figures usually carry a single date, such as the first of the month. That date means
+    the whole month, not a month that stopped after one day.
+    """
+    month_ends = bool(days.is_month_end.all())
+    boundary = month_ends or bool((days.day == 1).all())
+    if len(days) < 2 or (len(days) == 2 and not boundary):
+        return "D"
+    if month_ends or days.day.nunique() == 1:
+        if days.month.nunique() == 1:
+            return "Y"
+        return "Q" if (days.month % 3).nunique() == 1 else "M"
+    return "W" if days.dayofweek.nunique() == 1 else "D"
 
 
 def _partial_period_notes(dates: pd.Series, index: pd.PeriodIndex, freq: Freq) -> list[str]:
@@ -67,14 +86,17 @@ def _partial_period_notes(dates: pd.Series, index: pd.PeriodIndex, freq: Freq) -
     notes: list[str] = []
     first, last = index[0], index[-1]
     earliest, latest = valid.min().normalize(), valid.max().normalize()
+    unit = _date_unit(pd.DatetimeIndex(valid.dt.normalize().unique()))
+    covered_from = earliest.to_period(unit).start_time.normalize()
+    covered_to = latest.to_period(unit).end_time.normalize()
     length_days = max((first.end_time.normalize() - first.start_time.normalize()).days + 1, 1)
-    if (earliest - first.start_time.normalize()).days > 0.2 * length_days:
+    if (covered_from - first.start_time.normalize()).days > 0.2 * length_days:
         notes.append(
             f"The first {FREQ_NAMES[freq]} ({_period_label(first, freq)}) is incomplete: data starts on "
             f"{earliest:%Y-%m-%d}. Its value understates a full period."
         )
     length_days = max((last.end_time.normalize() - last.start_time.normalize()).days + 1, 1)
-    if (last.end_time.normalize() - latest).days > 0.2 * length_days:
+    if (last.end_time.normalize() - covered_to).days > 0.2 * length_days:
         notes.append(
             f"The last {FREQ_NAMES[freq]} ({_period_label(last, freq)}) is incomplete: data ends on "
             f"{latest:%Y-%m-%d}. Its value understates a full period."
@@ -144,7 +166,8 @@ def time_series(
 
     notes: list[str] = _partial_period_notes(data[date_column], series.index, freq)
     scalars: dict[str, object] = {"periods": len(values), "first_period": labels[0], "last_period": labels[-1]}
-    valid = values[~np.isnan(values)]
+    present = np.flatnonzero(~np.isnan(values))
+    valid = values[present]
     if len(valid):
         first, last = float(valid[0]), float(valid[-1])
         best, worst = int(np.nanargmax(values)), int(np.nanargmin(values))
@@ -161,10 +184,10 @@ def time_series(
             }
         )
         if len(valid) >= 2 and first > 0 and last > 0:
-            # Compound growth rate per period between the first and last observation.
-            scalars["compound_growth_pct_per_period"] = round(
-                100.0 * ((last / first) ** (1.0 / (len(valid) - 1)) - 1.0), 2
-            )
+            # Compound growth rate per period between the first and last observation. Periods without
+            # data in between still count: the growth took that long.
+            elapsed = int(present[-1] - present[0])
+            scalars["compound_growth_pct_per_period"] = round(100.0 * ((last / first) ** (1.0 / elapsed) - 1.0), 2)
 
     trend = _linear_trend(values)
     direction = "undetermined (fewer than 3 periods)"
@@ -238,8 +261,9 @@ def _grouped_series(
     filters: list[Filter] | None,
 ) -> ToolResult:
     require_columns(data, [group_by])
-    if agg in NUMERIC_ONLY_AGGS:
+    if agg not in COUNT_AGGS:
         require_numeric(data, value_column)
+    if agg in NUMERIC_ONLY_AGGS:
         sizes = data.groupby(group_by, observed=True)[value_column].sum().abs()
     else:
         sizes = data.groupby(group_by, observed=True).size()
@@ -253,6 +277,10 @@ def _grouped_series(
     wide = pd.DataFrame(columns)
     full_index = pd.period_range(wide.index.min(), wide.index.max(), freq=freq)
     wide = wide.reindex(full_index)
+    if agg in ZERO_WHEN_EMPTY:
+        # A group that starts late or stops early had no sales in the other periods. Taking its own
+        # first and last period instead would report a discontinued product as growing.
+        wide = wide.fillna(0)
     frame = wide.reset_index(drop=True)
     frame.insert(0, "period", [_period_label(period, freq) for period in full_index])
 
@@ -264,14 +292,19 @@ def _grouped_series(
         "first_period": first_label,
         "last_period": last_label,
     }
-    for name in columns:
-        valid = wide[name].dropna()
-        if len(valid) >= 2:
-            change = _pct_change(float(valid.iloc[-1]), float(valid.iloc[0]))
-            scalars[f"change_pct_first_to_last_period[{name}]"] = change
-            scalars[f"first_period_value[{name}]"] = clean_number(valid.iloc[0])
-            scalars[f"last_period_value[{name}]"] = clean_number(valid.iloc[-1])
-            growth_rows.append(f"{name}: {change}%")
+    for name in columns if len(frame) >= 2 else ():
+        start, end = float(wide[name].iloc[0]), float(wide[name].iloc[-1])
+        empty = [label for label, value in ((first_label, start), (last_label, end)) if np.isnan(value)]
+        if empty:
+            growth_rows.append(f"{name}: no data in {' and '.join(empty)}")
+            continue
+        change = _pct_change(end, start)
+        scalars[f"change_pct_first_to_last_period[{name}]"] = change
+        scalars[f"first_period_value[{name}]"] = clean_number(start)
+        scalars[f"last_period_value[{name}]"] = clean_number(end)
+        growth_rows.append(
+            f"{name}: from {clean_number(start)} to {clean_number(end)}" if change is None else f"{name}: {change}%"
+        )
 
     notes = _partial_period_notes(data[date_column], full_index, freq)
     if len(sizes) > len(groups):
@@ -324,23 +357,24 @@ def compare_periods(
     data = apply_filters(df, filters)
     dates = require_datetime(data, date_column)
     require_columns(data, [value_column] + ([group_by] if group_by else []))
-    if agg in NUMERIC_ONLY_AGGS:
+    if agg not in COUNT_AGGS:
         require_numeric(data, value_column)
     try:
+        # A boundary may name a whole month (2025-03): a range starts at its first day and ends at
+        # its last one. End dates are inclusive of the whole day.
         ranges = [
-            (pd.Timestamp(period_a_start), pd.Timestamp(period_a_end)),
-            (pd.Timestamp(period_b_start), pd.Timestamp(period_b_end)),
+            (date_span(start)[0].normalize(), date_span(end)[1].normalize())
+            for start, end in ((period_a_start, period_a_end), (period_b_start, period_b_end))
         ]
-    except (ValueError, TypeError) as exc:
+    except (ValueError, TypeError, OverflowError) as exc:
         raise ToolInputError("Period boundaries must be dates such as 2025-01-31.") from exc
-    if any(pd.isna(start) or pd.isna(end) or start > end for start, end in ranges):
+    if any(start > end for start, end in ranges):
         raise ToolInputError("Each period needs a valid start date that is not after its end date.")
     (early_start, early_end), (late_start, late_end) = sorted(ranges, key=lambda item: item[0])
 
-    # End dates are inclusive of the whole day.
-    day = pd.Timedelta(days=1)
-    earlier = data[(dates >= early_start) & (dates < early_end + day)]
-    later = data[(dates >= late_start) & (dates < late_end + day)]
+    days = dates.dt.normalize()
+    earlier = data[(days >= early_start) & (days <= early_end)]
+    later = data[(days >= late_start) & (days <= late_end)]
     early_label = f"{early_start:%Y-%m-%d} to {early_end:%Y-%m-%d}"
     late_label = f"{late_start:%Y-%m-%d} to {late_end:%Y-%m-%d}"
     notes = [f"Earlier period: {early_label} ({len(earlier)} rows). Later period: {late_label} ({len(later)} rows)."]
@@ -379,7 +413,11 @@ def compare_periods(
 
     early_series = earlier.groupby(group_by, observed=True)[value_column].agg(agg).rename("earlier")
     late_series = later.groupby(group_by, observed=True)[value_column].agg(agg).rename("later")
-    table = pd.concat([early_series, late_series], axis=1).reset_index()
+    table = pd.concat([early_series, late_series], axis=1)
+    if agg in ZERO_WHEN_EMPTY:
+        # Without rows in one of the periods a group sold nothing there; it is not unknown.
+        table = table.fillna(0)
+    table = table.rename_axis(group_by).reset_index()
     table["absolute_change"] = table["later"] - table["earlier"]
     table["change_pct"] = [
         _pct_change(float(late), float(early)) if pd.notna(early) and pd.notna(late) else None
