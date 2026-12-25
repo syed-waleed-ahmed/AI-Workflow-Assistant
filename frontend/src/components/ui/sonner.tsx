@@ -12,8 +12,8 @@ function Toaster(props: ToasterProps) {
       closeButton
       toastOptions={{
         classNames: {
-          toast: "!rounded-lg !border-border !bg-popover !text-foreground !shadow-md",
-          description: "!text-muted-foreground",
+          toast: "rounded-lg! border-border! bg-popover! text-foreground! shadow-md!",
+          description: "text-muted-foreground!",
         },
       }}
       {...props}
