@@ -1,7 +1,6 @@
-import { ChevronLeft } from "lucide-react";
-import Link from "next/link";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { BackLink } from "./links";
 
 interface PageHeaderProps {
   title: ReactNode;
@@ -14,16 +13,7 @@ interface PageHeaderProps {
 export function PageHeader({ title, description, back, actions }: PageHeaderProps) {
   return (
     <header className="flex flex-col gap-3">
-      {back ? (
-        <Link
-          href={back.href}
-          data-print="hide"
-          className="inline-flex w-fit items-center gap-1 rounded-sm text-sm text-muted-foreground transition-colors hover:text-foreground"
-        >
-          <ChevronLeft className="size-4" aria-hidden="true" />
-          {back.label}
-        </Link>
-      ) : null}
+      {back ? <BackLink href={back.href}>{back.label}</BackLink> : null}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 space-y-1">
           <h1 className="text-xl leading-7 font-semibold tracking-tight wrap-break-word">

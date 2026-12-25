@@ -28,10 +28,11 @@ export function useUsage() {
   return useQuery({ queryKey: queryKeys.usage, queryFn: usersApi.usage });
 }
 
-export function useLogin() {
+/** Starts a session with an empty cache, so nothing of an earlier account shows. */
+function useSessionStart<Credentials>(request: (credentials: Credentials) => Promise<User>) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: authApi.login,
+    mutationFn: request,
     onSuccess: (user) => {
       queryClient.clear();
       queryClient.setQueryData<User>(queryKeys.me, user);
@@ -39,15 +40,12 @@ export function useLogin() {
   });
 }
 
+export function useLogin() {
+  return useSessionStart(authApi.login);
+}
+
 export function useRegister() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: authApi.register,
-    onSuccess: (user) => {
-      queryClient.clear();
-      queryClient.setQueryData<User>(queryKeys.me, user);
-    },
-  });
+  return useSessionStart(authApi.register);
 }
 
 export function useLogout() {

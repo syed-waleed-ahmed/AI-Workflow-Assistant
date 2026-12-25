@@ -1,15 +1,14 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { RegisterForm } from "@/components/auth/register-form";
+import { firstValue, type SearchParams } from "@/lib/search-params";
 
 export const metadata: Metadata = { title: "Create an account" };
 
-type SearchParams = Promise<Record<string, string | string[] | undefined>>;
-
+/** Reads the query string at request time; everything around it is prerendered. */
 async function RegisterFormWithParams({ searchParams }: { searchParams: SearchParams }) {
-  const params = await searchParams;
-  const next = Array.isArray(params.next) ? params.next[0] : params.next;
-  return <RegisterForm nextPath={next ?? null} />;
+  const { next } = await searchParams;
+  return <RegisterForm nextPath={firstValue(next)} />;
 }
 
 export default function RegisterPage({ searchParams }: { searchParams: SearchParams }) {

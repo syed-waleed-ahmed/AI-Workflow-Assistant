@@ -1,19 +1,14 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { LoginForm } from "@/components/auth/login-form";
+import { firstValue, type SearchParams } from "@/lib/search-params";
 
 export const metadata: Metadata = { title: "Sign in" };
-
-type SearchParams = Promise<Record<string, string | string[] | undefined>>;
-
-function first(value: string | string[] | undefined): string | null {
-  return (Array.isArray(value) ? value[0] : value) ?? null;
-}
 
 /** Reads the query string at request time; everything around it is prerendered. */
 async function LoginFormWithParams({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
-  return <LoginForm nextPath={first(params.next)} expired={params.expired !== undefined} />;
+  return <LoginForm nextPath={firstValue(params.next)} expired={params.expired !== undefined} />;
 }
 
 export default function LoginPage({ searchParams }: { searchParams: SearchParams }) {
