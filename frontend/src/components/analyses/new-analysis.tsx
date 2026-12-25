@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label";
 import { LoadingRegion, Skeleton } from "@/components/ui/skeleton";
 import { formatInteger } from "@/lib/format";
 import { useDatasets, useDatasetSuggestions, useUsage } from "@/lib/query/hooks";
+import { dailyLimitReached } from "@/lib/usage";
 import { QuestionComposer } from "./question-composer";
 import { useStartAnalysis } from "./use-start-analysis";
 
@@ -28,9 +29,7 @@ export function NewAnalysis({ initialDatasetId }: { initialDatasetId?: string | 
   const items = datasets.data?.items ?? [];
   const dataset = items.find((item) => item.id === selected) ?? items[0];
   const suggestions = useDatasetSuggestions(dataset?.id);
-  const limitReached = usage.data
-    ? usage.data.analyses_today >= usage.data.daily_analysis_limit
-    : false;
+  const limitReached = dailyLimitReached(usage.data);
   const requestedMissing =
     Boolean(initialDatasetId) &&
     datasets.isSuccess &&

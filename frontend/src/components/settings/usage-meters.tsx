@@ -6,7 +6,7 @@ import { LoadingRegion, Skeleton } from "@/components/ui/skeleton";
 import type { Usage } from "@/lib/api/types";
 import { formatBytes, formatInteger } from "@/lib/format";
 import { useUsage } from "@/lib/query/hooks";
-import { cn } from "@/lib/utils";
+import { dailyLimitReached, usageLevel } from "@/lib/usage";
 
 interface MeterProps {
   label: string;
@@ -18,8 +18,7 @@ interface MeterProps {
 }
 
 function Meter({ label, used, limit, format = formatInteger, hint }: MeterProps) {
-  const percent = limit > 0 ? (used / limit) * 100 : 0;
-  const tone = percent >= 100 ? "danger" : percent >= 80 ? "warning" : "primary";
+  const { percent, tone } = usageLevel(used, limit);
   const readout = `${format(used)} of ${format(limit)}`;
   return (
     <div className="space-y-1.5">
@@ -33,16 +32,15 @@ function Meter({ label, used, limit, format = formatInteger, hint }: MeterProps)
   );
 }
 
-export function UsageMetersContent({ usage, className }: { usage: Usage; className?: string }) {
-  const limitReached = usage.analyses_today >= usage.daily_analysis_limit;
+function Meters({ usage }: { usage: Usage }) {
   return (
-    <div className={cn("grid gap-5 sm:grid-cols-3", className)}>
+    <div className="grid max-w-md gap-5">
       <Meter
         label="Analyses (last 24 hours)"
         used={usage.analyses_today}
         limit={usage.daily_analysis_limit}
         hint={
-          limitReached
+          dailyLimitReached(usage)
             ? "Daily limit reached. Each question, including follow-ups, counts as one."
             : undefined
         }
@@ -59,11 +57,11 @@ export function UsageMetersContent({ usage, className }: { usage: Usage; classNa
 }
 
 /** Live usage against the account limits reported by the API. */
-export function UsageMeters({ className }: { className?: string }) {
+export function UsageMeters() {
   const usage = useUsage();
   if (usage.isPending) {
     return (
-      <LoadingRegion label="Loading usage" className={cn("grid gap-5 sm:grid-cols-3", className)}>
+      <LoadingRegion label="Loading usage" className="grid max-w-md gap-5">
         <Skeleton className="h-10" />
         <Skeleton className="h-10" />
         <Skeleton className="h-10" />
@@ -81,5 +79,5 @@ export function UsageMeters({ className }: { className?: string }) {
       />
     );
   }
-  return <UsageMetersContent usage={usage.data} className={className} />;
+  return <Meters usage={usage.data} />;
 }

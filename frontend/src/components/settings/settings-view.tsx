@@ -9,7 +9,6 @@ import { Field, fieldDescribedBy, PasswordInput } from "@/components/common/form
 import { TextLink } from "@/components/common/links";
 import { PageContainer, PageHeader } from "@/components/common/page-header";
 import { ErrorState, InlineError } from "@/components/common/states";
-import { UsageMeters } from "@/components/dashboard/usage-meters";
 import { THEME_OPTIONS } from "@/components/layout/theme-toggle";
 import { Button } from "@/components/ui/button";
 import {
@@ -44,6 +43,7 @@ import {
   type DeleteAccountValues,
   type ProfileValues,
 } from "@/lib/validation";
+import { UsageMeters } from "./usage-meters";
 
 /**
  * One ruled row of the settings page: what the setting is on the left, its controls on the right.
@@ -391,7 +391,7 @@ export function SettingsView() {
         title="Usage"
         description="Your account limits. Analyses are counted over the last 24 hours."
       >
-        <UsageMeters className="max-w-md sm:grid-cols-1" />
+        <UsageMeters />
         <UsageTotals />
       </SettingsSection>
 

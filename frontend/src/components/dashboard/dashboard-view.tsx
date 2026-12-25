@@ -29,6 +29,7 @@ import {
   useReports,
   useUsage,
 } from "@/lib/query/hooks";
+import { dailyLimitReached } from "@/lib/usage";
 
 const ONBOARDING_STEPS = [
   {
@@ -272,9 +273,6 @@ export function DashboardView() {
   } else if (datasets.data && analyses.data) {
     const isNewUser = datasets.data.total === 0 && analyses.data.total === 0;
     const active = analyses.data.items.find((item) => isActiveStatus(item.status));
-    const limitReached = usage.data
-      ? usage.data.analyses_today >= usage.data.daily_analysis_limit
-      : false;
 
     body = isNewUser ? (
       <Onboarding />
@@ -303,7 +301,7 @@ export function DashboardView() {
         {active ? <ActiveBanner analysis={active} /> : null}
 
         {datasets.data.total > 0 ? (
-          <QuickStart datasets={datasets.data.items} limitReached={limitReached} />
+          <QuickStart datasets={datasets.data.items} limitReached={dailyLimitReached(usage.data)} />
         ) : (
           <EmptyState
             icon={Database}

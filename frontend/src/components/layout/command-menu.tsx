@@ -1,16 +1,6 @@
 "use client";
 
-import {
-  Database,
-  LayoutDashboard,
-  LogOut,
-  MessagesSquare,
-  Plus,
-  Search,
-  Settings,
-  Upload,
-  type LucideIcon,
-} from "lucide-react";
+import { Database, LogOut, MessagesSquare, Plus, Search, Upload } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { useEffect, useState, type ReactNode } from "react";
@@ -30,15 +20,9 @@ import { formatInteger } from "@/lib/format";
 import { useAnalyses, useDatasets } from "@/lib/query/hooks";
 import { useBrowserValue } from "@/lib/use-browser-value";
 import { cn } from "@/lib/utils";
+import { NAV_ITEMS } from "./nav-items";
 import { THEME_OPTIONS } from "./theme-toggle";
 import { useSignOut } from "./use-sign-out";
-
-const PAGES: { href: string; label: string; icon: LucideIcon }[] = [
-  { href: "/app", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/app/datasets", label: "Datasets", icon: Database },
-  { href: "/app/analyses", label: "Analyses", icon: MessagesSquare },
-  { href: "/app/settings", label: "Settings", icon: Settings },
-];
 
 /** "⌘" on Apple platforms, "Ctrl" elsewhere. Only known in the browser. */
 function useModifierLabel(): string {
@@ -205,7 +189,7 @@ export function CommandMenu({ className }: { className?: string }) {
             </CommandItem>
           </Section>
           <Section heading="Go to" flat={flat}>
-            {PAGES.map((page) => (
+            {NAV_ITEMS.map((page) => (
               <CommandItem
                 key={page.href}
                 value={page.label}
