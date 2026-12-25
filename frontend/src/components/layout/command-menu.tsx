@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { StatusBadge } from "@/components/analyses/status-badge";
 import { UploadDialog } from "@/components/datasets/upload-dialog";
@@ -29,6 +29,7 @@ import {
 } from "@/components/ui/command";
 import { formatInteger } from "@/lib/format";
 import { useAnalyses, useDatasets } from "@/lib/query/hooks";
+import { useBrowserValue } from "@/lib/use-browser-value";
 import { cn } from "@/lib/utils";
 import { THEME_OPTIONS } from "./theme-toggle";
 import { useSignOut } from "./use-sign-out";
@@ -40,14 +41,11 @@ const PAGES: { href: string; label: string; icon: LucideIcon }[] = [
   { href: "/app/settings", label: "Settings", icon: Settings },
 ];
 
-const noopSubscribe = () => () => undefined;
-
 /** "⌘" on Apple platforms, "Ctrl" elsewhere. Only known in the browser. */
 function useModifierLabel(): string {
-  return useSyncExternalStore(
-    noopSubscribe,
+  return useBrowserValue(
     () => (/Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘" : "Ctrl"),
-    () => "Ctrl",
+    "Ctrl",
   );
 }
 

@@ -3,7 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
 import { useTheme } from "next-themes";
-import { useState, useSyncExternalStore, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { Field, fieldDescribedBy, PasswordInput } from "@/components/common/form-field";
@@ -33,6 +33,7 @@ import {
   useUpdateProfile,
   useUsage,
 } from "@/lib/query/hooks";
+import { useHydrated } from "@/lib/use-browser-value";
 import { cn } from "@/lib/utils";
 import {
   changePasswordSchema,
@@ -212,17 +213,11 @@ function PasswordForm() {
   );
 }
 
-const subscribeNoop = () => () => undefined;
-
 function ThemePicker() {
   const { theme, setTheme } = useTheme();
   // The stored preference is only known in the browser; avoid a server/client mismatch.
-  const mounted = useSyncExternalStore(
-    subscribeNoop,
-    () => true,
-    () => false,
-  );
-  const current = mounted ? (theme ?? "system") : null;
+  const hydrated = useHydrated();
+  const current = hydrated ? (theme ?? "system") : null;
   return (
     <fieldset>
       <legend className="sr-only">Theme</legend>
