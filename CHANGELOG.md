@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.2.7] - 2026-12-25
+
 ### Fixed
 
 - A rate per group, such as the conversion rate per team, lost the names of the groups in its table when the column itself is called `group`.
@@ -170,7 +172,8 @@ First release: the command-line demo became a web application for several users.
 - A check of the figures in a report against the computations behind them, with links from the claims to their evidence.
 - Export as Markdown, PDF, Excel or CSV, accounts, follow-up questions, light and dark themes, and phone layouts.
 
-[Unreleased]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v1.2.6...HEAD
+[Unreleased]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v1.2.7...HEAD
+[1.2.7]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v1.2.6...v1.2.7
 [1.2.6]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v1.2.5...v1.2.6
 [1.2.5]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v1.2.4...v1.2.5
 [1.2.4]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v1.2.3...v1.2.4

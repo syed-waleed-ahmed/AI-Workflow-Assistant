@@ -3,7 +3,7 @@
   "info": {
     "title": "AI Workflow Assistant API",
     "summary": "Upload datasets, run AI-planned analyses computed with pandas, and export verified reports.",
-    "version": "1.2.6"
+    "version": "1.2.7"
   },
   "paths": {
     "/health": {
