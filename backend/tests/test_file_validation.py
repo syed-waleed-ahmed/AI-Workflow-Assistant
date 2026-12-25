@@ -52,10 +52,85 @@ def test_delimiter_is_detected(delimiter, label):
     assert any(label in note for note in parsed.notes)
 
 
-def test_non_utf8_encoding_is_decoded():
-    content = "ville,ventes\nMünchen,10\nZürich,20\nKöln,30\n".encode("cp1252")
-    frame = parse("e.csv", content).frame
-    assert frame["ville"].tolist() == ["München", "Zürich", "Köln"]
+@pytest.mark.parametrize(
+    "rows",
+    [
+        ["0,10,1.5,", "1,20,2.5,", "2,30,3.5,"],
+        ["0,10,1.5,", "1,20,2.5", "2,30,3.5"],
+        ["0,10,1.5,,", "1,20,2.5,,", "2,30,3.5"],
+        ["0,10,1.5, ", "", "1,20,2.5, ", "2,30,3.5,"],
+    ],
+)
+@pytest.mark.parametrize("newline", ["\n", "\r\n", "\r"])
+def test_empty_values_after_the_last_column_do_not_move_the_others(rows, newline):
+    """pandas would take the first column for row labels, and every value would get the wrong name."""
+    frame = parse("t.csv", newline.join(["id,units,price", *rows]).encode()).frame
+    assert frame.to_dict("list") == {"id": [0, 1, 2], "units": [10, 20, 30], "price": [1.5, 2.5, 3.5]}
+
+
+@pytest.mark.parametrize("delimiter", [";", "\t", "|"])
+@pytest.mark.parametrize("copies", [1, 30])
+def test_separators_after_the_last_column_do_not_hide_the_delimiter(delimiter, copies):
+    rows = ["region;price;units", *["North;1.250;3;", "South;12,50;4;"] * copies]
+    frame = parse("t.csv", "\n".join(rows).replace(";", delimiter).encode()).frame
+    assert frame["region"].tolist() == ["North", "South"] * copies
+    assert frame["price"].tolist() == [1250.0, 12.5] * copies and frame["units"].tolist() == [3, 4] * copies
+
+
+def test_a_row_of_nothing_but_separators_is_read_quickly():
+    frame = parse("t.csv", b"region;units\nNorth;3" + b";" * 300_000 + b"\nSouth;4\n").frame
+    assert frame.to_dict("list") == {"region": ["North", "South"], "units": [3, 4]}
+
+
+def test_a_very_long_cell_in_the_first_row_is_read():
+    """Python's csv module refuses cells of more than 131,072 characters by default."""
+    frame = parse("t.csv", b"id,note\n1," + b"x" * 200_000 + b"\n2,y\n").frame
+    assert frame["id"].tolist() == [1, 2] and len(frame["note"][0]) == 200_000
+
+
+def test_empty_last_columns_do_not_hide_the_delimiter():
+    frame = parse("t.csv", b"\nid;name;note\n1;a;\n2;;\n3;c;x\n").frame
+    assert list(frame.columns) == ["id", "name", "note"] and frame["id"].tolist() == [1, 2, 3]
+
+
+def test_a_value_without_a_name_is_refused_with_the_way_out():
+    with pytest.raises(UnprocessableError) as error:
+        parse("sales.csv", b"region,price\nNorth,12,50\nSouth,8,90\n")
+    assert "more values than the first row has column names" in error.value.message
+    assert "quotes" in error.value.message
+
+
+def encoded(names: list[str], encoding: str) -> bytes:
+    return ("name,revenue\n" + "".join(f"{name},{i}\n" for i, name in enumerate(names))).encode(encoding)
+
+
+@pytest.mark.parametrize(
+    ("encoding", "names"),
+    [
+        ("cp1252", ["München", "Zürich", "Köln"]),
+        ("cp1252", ["España", "Muñoz", "Logroño", "México", "Perú"]),
+        ("cp1252", ["São Paulo", "Maranhão", "Brasília", "Ceará"]),
+        ("cp1252", ["Forlì", "Cefalù", "Nicolò", "Roma"]),
+        ("cp1252", ["Orléans", "Besançon", "Nîmes", "Évreux", "Bœuf"]),
+        ("cp1252", ["Umeå", "Skåne", "Västerås", "Malmö"]),
+        ("cp1252", ["København", "Næstved", "Århus"]),
+        ("cp1252", ["Jyväskylä", "Hämeenlinna", "Töölö"]),
+        ("cp1252", ["Volume (m³)", "£100", "25 °C", "€5"]),
+        ("cp1252", ["España", "Malmö", "København", "Besançon", "São Paulo", "Forlì"]),
+        ("cp1250", ["Łódź", "Gdańsk", "Poznań", "Wrocław", "Kraków"]),
+        ("cp1250", ["Plzeň", "Děčín", "Třebíč", "Dvořák", "Praha"]),
+        ("cp1250", ["Győr", "Kőszeg", "Szűcs", "Kovács", "Gyöngyös"]),
+        ("cp1254", ["İstanbul", "Eskişehir", "Muğla", "Diyarbakır"]),
+        ("cp1251", ["Москва", "Казань", "Самара", "Омск"]),
+        ("cp1253", ["Αθήνα", "Θεσσαλονίκη", "Πάτρα", "Ηράκλειο"]),
+    ],
+)
+@pytest.mark.parametrize("copies", [1, 40])
+def test_names_keep_their_letters_in_every_windows_encoding(encoding, names, copies):
+    """Excel saves "CSV (Comma delimited)" in the code page of the computer, and says nowhere which."""
+    parsed = parse("e.csv", encoded(names * copies, encoding))
+    assert parsed.frame["name"].tolist() == names * copies
+    assert f"Text encoding detected as {encoding}." in parsed.notes
 
 
 def test_utf8_bom_is_stripped():
@@ -100,6 +175,10 @@ def test_empty_rows_and_columns_are_dropped():
         (b"\n\n\n", "empty_file"),
         (b"a,b\n1,2\n3,4,5,6\n", "malformed_file"),
         (b'a,b\n"unterminated,2\n', "malformed_file"),
+        # The rows have a value without a name, so nobody can tell which names belong to which values.
+        (b"region,price\nNorth,12,50\nSouth,8,90\n", "malformed_file"),
+        (b"region,price\nNorth,12,50\nSouth,9\n", "malformed_file"),
+        (b"region,price\nNorth,12,\nSouth,8,90\n", "malformed_file"),
     ],
 )
 def test_bad_csv_is_rejected_with_a_reason(content, code):

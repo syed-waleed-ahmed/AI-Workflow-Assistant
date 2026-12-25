@@ -36,6 +36,11 @@ _WRITTEN_WITH: dict[DecimalMark, str] = {
 _TIME = r"\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:\s?[AaPp][Mm])?"
 _DAY_AND_MONTH = rf"(\d{{1,2}})([/.-])(\d{{1,2}})([/.-])(\d{{4}}|\d{{2}})(?:[ T]+({_TIME}))?"
 _STARTS_WITH_DAY_AND_MONTH = r"\d{1,2}[/.-]\d{1,2}[/.-]\d{2}"
+# How Excel shows a month: "Jan-23". The day comes first in its other short form, "23-Jan".
+_MONTH_AND_YEAR = (
+    r"(?i:(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?"
+    r"|sep(?:t(?:ember)?)?|oct(?:ober)?|(?:nov|dec)(?:ember)?))(?:-|\s?['\u2019])(\d{2})"
+)
 
 
 def _settle(votes: Mapping[Any, int]) -> tuple[Any, bool]:
@@ -175,10 +180,24 @@ def _time_of_day(times: pd.Series) -> dict[Hashable, pd.Timedelta]:
     return dict(zip(written, stamps - pd.Timestamp("2000-01-01"), strict=True))
 
 
+def _written(series: pd.Series) -> pd.Series:
+    values = series.dropna().astype("string").str.strip()
+    return values[values != ""]
+
+
+def _months(series: pd.Series) -> pd.Series | None:
+    """Months such as Jan-23. pandas would take the year for a day, in the year 1."""
+    values = _written(series)
+    if len(values) < 2 or values.str.fullmatch(_MONTH_AND_YEAR).mean() < MIN_SHARE:
+        return None
+    parts = values.str.extract(f"^{_MONTH_AND_YEAR}$")
+    parsed = pd.to_datetime(parts[0].str[:3] + "-" + parts[1], format="%b-%y", errors="coerce")
+    return parsed.reindex(series.index)
+
+
 def _other_dates(series: pd.Series) -> pd.Series | None:
     """Dates with one possible reading, such as 2026-03-05 or 5 Mar 2026."""
-    values = series.dropna().astype("string").str.strip()
-    values = values[values != ""]
+    values = _written(series)
     if len(values) < 2:
         return None
     if values.str.match(_STARTS_WITH_DAY_AND_MONTH).mean() > 1 - MIN_SHARE:
@@ -186,6 +205,9 @@ def _other_dates(series: pd.Series) -> pd.Series | None:
     sample = values.head(200)
     # Bare numbers are not dates even though pandas would happily parse them as timestamps.
     if sample.str.fullmatch(r"[-+]?[\d.,]+").mean() > 0.2 or sample.str.len().median() < 6:
+        return None
+    # pandas gives a time of day the date of today.
+    if sample.str.fullmatch(_TIME).mean() > 1 - MIN_SHARE:
         return None
     for options in ({"format": "ISO8601"}, {}, {"format": "mixed"}):
         try:
@@ -195,6 +217,9 @@ def _other_dates(series: pd.Series) -> pd.Series | None:
                 if pd.to_datetime(sample, errors="coerce", **options).notna().mean() < MIN_SHARE:
                     continue
                 parsed = pd.to_datetime(values, errors="coerce", **options)
+            if options.get("format") != "ISO8601":
+                # The year 1 is what pandas fills in for "January" or "5 March".
+                parsed = parsed.where(parsed.dt.year != 1)
         except (ValueError, TypeError, OverflowError):
             continue
         if parsed.notna().mean() >= MIN_SHARE:
@@ -277,6 +302,13 @@ def infer_types(
         if not _is_text(series):
             continue
         if name not in number_columns and name not in date_columns:
+            months = _months(series)
+            if months is not None:
+                frame[name] = months
+                first = months.first_valid_index()
+                shown = f"'{str(series[first]).strip()}' is {months[first]:%B %Y}"
+                notes.append(f"Column '{name}' was read as months ({shown}){_lost(series, months)}.")
+                continue
             others = _other_dates(series)
             if others is not None:
                 frame[name] = _naive(others)

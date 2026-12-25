@@ -18,10 +18,10 @@ from pathlib import PurePosixPath, PureWindowsPath
 from typing import Any, Literal
 
 import pandas as pd
-from charset_normalizer import from_bytes
 
 from app.core.exceptions import PayloadTooLargeError, UnprocessableError
 from app.utils.column_types import infer_types
+from app.utils.text_encoding import decode_text
 
 FileFormat = Literal["csv", "xlsx", "xls"]
 
@@ -42,6 +42,8 @@ MAX_COLUMN_NAME_CHARS = 100
 # Markers treated as missing. pandas' default list also contains "NA" and "None", which are
 # legitimate values in real data ("NA" = North America), so the list is spelled out instead.
 NA_VALUES = ["", "NULL", "null", "NaN", "nan", "N/A", "n/a", "#N/A", "#NA", "<NA>"]
+# pandas has no limit for the length of a cell; the size of an upload is limited elsewhere.
+csv.field_size_limit(2**31 - 1)
 
 
 @dataclass
@@ -123,28 +125,41 @@ def _check_xlsx_archive(content: bytes) -> None:
         raise UnprocessableError("This workbook is corrupted and cannot be read.", code="invalid_file") from exc
 
 
-def _decode(content: bytes) -> tuple[str, str]:
-    """Decode CSV bytes: UTF-8 first, then the best statistical guess, then Latin-1."""
-    for encoding in ("utf-8-sig",):
-        try:
-            return content.decode(encoding), "utf-8"
-        except UnicodeDecodeError:
-            pass
-    guess = from_bytes(content[:200_000]).best()
-    if guess is not None:
-        try:
-            return content.decode(guess.encoding), guess.encoding
-        except (UnicodeDecodeError, LookupError):
-            pass
-    return content.decode("latin-1"), "latin-1"
-
-
 def _sniff_delimiter(text: str) -> str:
-    sample = "\n".join(text.splitlines()[:50])
+    header, *rows = [line for line in text.splitlines()[:50] if line.strip()] or [""]
+    lines = [header]
+    for row in rows:
+        # Separators after the last column would make the rows look different from the header.
+        last = row[-1]
+        if last in ",;\t|":
+            extra = min(row.count(last) - header.count(last), len(row) - len(row.rstrip(last)))
+            row = row[: len(row) - max(extra, 0)]
+        lines.append(row)
     try:
-        return csv.Sniffer().sniff(sample, delimiters=",;\t|").delimiter
+        return csv.Sniffer().sniff("\n".join(lines), delimiters=",;\t|").delimiter
     except csv.Error:
         return ","
+
+
+def _named_columns(text: str, delimiter: str) -> int | None:
+    """How many columns to read when the first data row is longer than the header, else None.
+
+    pandas takes the first columns of such a table for row labels, so every value gets the wrong
+    name. Values without a name are ignored where they are empty, and refused where they are not:
+    "North,12,50" may be a decimal comma as well as a missing name.
+    """
+    lines = csv.reader(io.StringIO(text, newline=None), delimiter=delimiter)
+    rows = (row for row in lines if len(row) > 1 or (row and row[0].strip()))
+    named, first = len(next(rows, [])), next(rows, [])
+    if len(first) <= named:
+        return None
+    if any(cell.strip() for row in (first, *rows) for cell in row[named:]):
+        raise UnprocessableError(
+            "The file has rows with more values than the first row has column names. Give every column a name, "
+            "and put quotes around numbers that contain the separator.",
+            code="malformed_file",
+        )
+    return named
 
 
 def _read_csv(content: bytes, max_rows: int, notes: list[str]) -> tuple[pd.DataFrame, str, pd.DataFrame]:
@@ -153,7 +168,7 @@ def _read_csv(content: bytes, max_rows: int, notes: list[str]) -> tuple[pd.DataF
     pandas takes "1.250" for 1.25. In a file with decimal commas that is 1250, so the text is kept
     for the type inference to decide. Comma-separated files do not need it.
     """
-    text, encoding = _decode(content)
+    text, encoding = decode_text(content)
     delimiter = _sniff_delimiter(text)
     if encoding != "utf-8":
         notes.append(f"Text encoding detected as {encoding}.")
@@ -165,6 +180,7 @@ def _read_csv(content: bytes, max_rows: int, notes: list[str]) -> tuple[pd.DataF
         return pd.read_csv(
             io.StringIO(text),
             sep=delimiter,
+            index_col=False,
             nrows=max_rows + 1,
             on_bad_lines="error",
             skip_blank_lines=True,
@@ -174,7 +190,8 @@ def _read_csv(content: bytes, max_rows: int, notes: list[str]) -> tuple[pd.DataF
         )
 
     try:
-        frame = read()
+        named = _named_columns(text, delimiter)
+        frame = read() if named is None else read(usecols=range(named))
         decimals = [position for position, dtype in enumerate(frame.dtypes) if pd.api.types.is_float_dtype(dtype)]
         written = frame[[]]
         if delimiter != "," and decimals:
@@ -183,7 +200,7 @@ def _read_csv(content: bytes, max_rows: int, notes: list[str]) -> tuple[pd.DataF
         return frame, delimiter, written
     except pd.errors.EmptyDataError as exc:
         raise UnprocessableError("The file contains no data.", code="empty_file") from exc
-    except (pd.errors.ParserError, ValueError) as exc:
+    except (pd.errors.ParserError, csv.Error, ValueError) as exc:
         detail = str(exc).split("\n")[0][:200]
         raise UnprocessableError(f"The file could not be parsed as a table: {detail}", code="malformed_file") from exc
 
