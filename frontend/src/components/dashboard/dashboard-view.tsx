@@ -4,7 +4,6 @@ import { Database, MessagesSquare, Plus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { toast } from "sonner";
 import { AnalysisList } from "@/components/analyses/analysis-list";
 import { QuestionComposer } from "@/components/analyses/question-composer";
 import { StatusBadge } from "@/components/analyses/status-badge";
@@ -76,7 +75,6 @@ function Onboarding() {
       </ol>
       <DatasetUploader
         onUploaded={(dataset) => {
-          toast.success(`Uploaded “${dataset.name}”`);
           router.push(`/app/analyses/new?dataset=${dataset.id}`);
         }}
       />
@@ -91,7 +89,6 @@ function QuickStart({
   datasets: readonly DatasetSummary[];
   limitReached: boolean;
 }) {
-  const router = useRouter();
   const [selected, setSelected] = useState<string>(datasets[0]?.id ?? "");
   const [uploadOpen, setUploadOpen] = useState(false);
   const datasetId = datasets.some((dataset) => dataset.id === selected)
@@ -137,14 +134,7 @@ function QuickStart({
           suggestions={limitReached ? [] : (suggestions.data?.questions ?? []).slice(0, 3)}
         />
       </CardContent>
-      <UploadDialog
-        open={uploadOpen}
-        onOpenChange={setUploadOpen}
-        onUploaded={(dataset) => {
-          toast.success(`Uploaded “${dataset.name}”`);
-          router.push(`/app/datasets/${dataset.id}`);
-        }}
-      />
+      <UploadDialog open={uploadOpen} onOpenChange={setUploadOpen} />
     </Card>
   );
 }

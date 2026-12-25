@@ -2,6 +2,7 @@
 
 import { FileSpreadsheet, FlaskConical, Upload } from "lucide-react";
 import { useId, useRef, useState, type DragEvent } from "react";
+import { toast } from "sonner";
 import { InlineError } from "@/components/common/states";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
@@ -65,6 +66,7 @@ export function DatasetUploader({ onUploaded, onBusyChange }: DatasetUploaderPro
         onProgress: (fraction) => setPhase({ kind: "uploading", file, fraction }),
       });
       setPhase({ kind: "idle" });
+      toast.success(`Uploaded “${dataset.name}”`);
       onUploaded(dataset);
     } catch (cause) {
       const sheets = sheetChoices(cause);

@@ -14,8 +14,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { PageContainer, PageHeader } from "@/components/common/page-header";
+import { ResourceError } from "@/components/common/resource-error";
 import { ErrorState } from "@/components/common/states";
 import { ReportExportMenu } from "@/components/reports/report-export-menu";
 import { ReportView } from "@/components/reports/report-view";
@@ -27,7 +27,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { LoadingRegion, Skeleton } from "@/components/ui/skeleton";
-import { ApiError, errorMessage } from "@/lib/api/client";
+import { errorMessage } from "@/lib/api/client";
 import { downloadReportExport } from "@/lib/api/download";
 import type { Analysis, AnalysisEvent, AnalysisMessage, AnalysisStatus } from "@/lib/api/types";
 import { isActiveStatus } from "@/lib/api/types";
@@ -37,11 +37,11 @@ import {
   useAnalysisEvents,
   useCancelAnalysis,
   useDatasetSuggestions,
-  useDeleteAnalysis,
   useFollowUp,
   useReport,
 } from "@/lib/query/hooks";
 import { ActivityTimeline } from "./activity-timeline";
+import { DeleteAnalysisDialog } from "./delete-analysis-dialog";
 import { QuestionComposer } from "./question-composer";
 import { StatusBadge } from "./status-badge";
 
@@ -239,7 +239,6 @@ function Conversation({ analysis }: { analysis: Analysis }) {
   const eventsQuery = useAnalysisEvents(analysis.id);
   const followUp = useFollowUp(analysis.id);
   const cancel = useCancelAnalysis(analysis.id);
-  const remove = useDeleteAnalysis();
   const suggestions = useDatasetSuggestions(analysis.dataset_id ?? undefined);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const bottomRef = useRef<HTMLDivElement | null>(null);
@@ -384,25 +383,11 @@ function Conversation({ analysis }: { analysis: Analysis }) {
         </div>
       </div>
 
-      <ConfirmDialog
-        open={confirmDelete}
-        onOpenChange={setConfirmDelete}
-        title="Delete this analysis?"
-        description="The conversation and every report it produced will be permanently deleted. The dataset is kept."
-        confirmLabel="Delete analysis"
-        pending={remove.isPending}
-        onConfirm={() =>
-          remove.mutate(analysis.id, {
-            onSuccess: () => {
-              toast.success("Analysis deleted");
-              router.push("/app/analyses");
-            },
-            onError: (error) => {
-              toast.error(errorMessage(error, "The analysis could not be deleted."));
-              setConfirmDelete(false);
-            },
-          })
-        }
+      <DeleteAnalysisDialog
+        analysisId={confirmDelete ? analysis.id : null}
+        subject="The conversation"
+        onClose={() => setConfirmDelete(false)}
+        onDeleted={() => router.push("/app/analyses")}
       />
     </div>
   );
@@ -414,21 +399,12 @@ export function AnalysisWorkspace({ analysisId }: { analysisId: string }) {
 
   if (analysis.isPending) return <WorkspaceSkeleton />;
   if (analysis.isError) {
-    const notFound = analysis.error instanceof ApiError && analysis.error.status === 404;
     return (
-      <PageContainer>
-        <ErrorState
-          error={analysis.error}
-          title={notFound ? "Analysis not found" : "The analysis could not be loaded"}
-          onRetry={notFound ? undefined : () => void analysis.refetch()}
-          retrying={analysis.isFetching}
-          action={
-            <Button variant="outline" size="sm" asChild>
-              <Link href="/app/analyses">Back to analyses</Link>
-            </Button>
-          }
-        />
-      </PageContainer>
+      <ResourceError
+        query={analysis}
+        noun="analysis"
+        back={{ href: "/app/analyses", label: "Back to analyses" }}
+      />
     );
   }
   return <Conversation analysis={analysis.data} />;

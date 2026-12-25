@@ -1,16 +1,17 @@
 "use client";
 
-import { ChevronLeft, MessagesSquare, Trash2 } from "lucide-react";
+import { MessagesSquare, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
+import { BackLink } from "@/components/common/links";
 import { PageContainer } from "@/components/common/page-header";
-import { ErrorState } from "@/components/common/states";
+import { ResourceError } from "@/components/common/resource-error";
 import { Button } from "@/components/ui/button";
 import { LoadingRegion, Skeleton } from "@/components/ui/skeleton";
-import { ApiError, errorMessage } from "@/lib/api/client";
+import { errorMessage } from "@/lib/api/client";
 import { downloadReportExport } from "@/lib/api/download";
 import { useDeleteReport, useReport } from "@/lib/query/hooks";
 import { ReportExportMenu } from "./report-export-menu";
@@ -43,21 +44,12 @@ export function ReportPage({ reportId }: { reportId: string }) {
   }
 
   if (report.isError) {
-    const notFound = report.error instanceof ApiError && report.error.status === 404;
     return (
-      <PageContainer>
-        <ErrorState
-          error={report.error}
-          title={notFound ? "Report not found" : "The report could not be loaded"}
-          onRetry={notFound ? undefined : () => void report.refetch()}
-          retrying={report.isFetching}
-          action={
-            <Button variant="outline" size="sm" asChild>
-              <Link href="/app/analyses">Back to analyses</Link>
-            </Button>
-          }
-        />
-      </PageContainer>
+      <ResourceError
+        query={report}
+        noun="report"
+        back={{ href: "/app/analyses", label: "Back to analyses" }}
+      />
     );
   }
 
@@ -65,14 +57,7 @@ export function ReportPage({ reportId }: { reportId: string }) {
   const conversation = `/app/analyses/${data.analysis_id}`;
   return (
     <PageContainer>
-      <Link
-        href={conversation}
-        data-print="hide"
-        className="inline-flex w-fit items-center gap-1 rounded-sm text-sm text-muted-foreground transition-colors hover:text-foreground"
-      >
-        <ChevronLeft className="size-4" aria-hidden="true" />
-        Back to the analysis
-      </Link>
+      <BackLink href={conversation}>Back to the analysis</BackLink>
 
       <ReportView
         report={data.content}

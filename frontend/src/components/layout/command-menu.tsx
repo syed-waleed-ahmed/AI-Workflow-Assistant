@@ -14,7 +14,6 @@ import {
 import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { useEffect, useState, type ReactNode } from "react";
-import { toast } from "sonner";
 import { StatusBadge } from "@/components/analyses/status-badge";
 import { UploadDialog } from "@/components/datasets/upload-dialog";
 import {
@@ -242,14 +241,7 @@ export function CommandMenu({ className }: { className?: string }) {
         </CommandList>
       </CommandDialog>
 
-      <UploadDialog
-        open={uploadOpen}
-        onOpenChange={setUploadOpen}
-        onUploaded={(dataset) => {
-          toast.success(`Uploaded “${dataset.name}”`);
-          router.push(`/app/datasets/${dataset.id}`);
-        }}
-      />
+      <UploadDialog open={uploadOpen} onOpenChange={setUploadOpen} />
     </>
   );
 }

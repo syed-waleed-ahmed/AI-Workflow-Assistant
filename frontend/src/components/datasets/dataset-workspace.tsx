@@ -4,17 +4,16 @@ import { CircleCheck, Info, MessageSquare, MessagesSquare, Pencil, Trash2 } from
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import { toast } from "sonner";
 import { AnalysisList } from "@/components/analyses/analysis-list";
 import { useStartAnalysis } from "@/components/analyses/use-start-analysis";
-import { ConfirmDialog } from "@/components/common/confirm-dialog";
+import { TextLink } from "@/components/common/links";
 import { PageContainer, PageHeader } from "@/components/common/page-header";
+import { ResourceError } from "@/components/common/resource-error";
 import { ErrorState } from "@/components/common/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { LoadingRegion, Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ApiError, errorMessage } from "@/lib/api/client";
 import type { Dataset } from "@/lib/api/types";
 import {
   formatBytes,
@@ -23,16 +22,12 @@ import {
   formatInteger,
   formatPercent,
 } from "@/lib/format";
-import {
-  useAnalyses,
-  useDataset,
-  useDatasetSuggestions,
-  useDeleteDataset,
-} from "@/lib/query/hooks";
+import { useAnalyses, useDataset, useDatasetSuggestions } from "@/lib/query/hooks";
 import { cn } from "@/lib/utils";
 import { kindLabel, QualityBadge, SeverityBadge } from "./badges";
 import { ColumnProfiles } from "./column-profiles";
 import { DataPreview } from "./data-preview";
+import { DeleteDatasetDialog } from "./delete-dataset-dialog";
 import { RenameDatasetDialog } from "./rename-dialog";
 
 const FACT_CELL = "bg-background px-4 py-3";
@@ -212,13 +207,7 @@ function DatasetAnalyses({ datasetId }: { datasetId: string }) {
     return (
       <p className="text-sm text-muted-foreground">
         No analyses of this dataset yet.{" "}
-        <Link
-          href={`/app/analyses/new?dataset=${datasetId}`}
-          className="font-medium text-accent-text underline-offset-4 hover:underline"
-        >
-          Ask the first question
-        </Link>
-        .
+        <TextLink href={`/app/analyses/new?dataset=${datasetId}`}>Ask the first question</TextLink>.
       </p>
     );
   }
@@ -248,27 +237,17 @@ function WorkspaceSkeleton() {
 export function DatasetWorkspace({ datasetId }: { datasetId: string }) {
   const router = useRouter();
   const dataset = useDataset(datasetId);
-  const remove = useDeleteDataset();
   const [renameOpen, setRenameOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
 
   if (dataset.isPending) return <WorkspaceSkeleton />;
   if (dataset.isError) {
-    const notFound = dataset.error instanceof ApiError && dataset.error.status === 404;
     return (
-      <PageContainer>
-        <ErrorState
-          error={dataset.error}
-          title={notFound ? "Dataset not found" : "The dataset could not be loaded"}
-          onRetry={notFound ? undefined : () => void dataset.refetch()}
-          retrying={dataset.isFetching}
-          action={
-            <Button variant="outline" size="sm" asChild>
-              <Link href="/app/datasets">Back to datasets</Link>
-            </Button>
-          }
-        />
-      </PageContainer>
+      <ResourceError
+        query={dataset}
+        noun="dataset"
+        back={{ href: "/app/datasets", label: "Back to datasets" }}
+      />
     );
   }
 
@@ -375,25 +354,10 @@ export function DatasetWorkspace({ datasetId }: { datasetId: string }) {
       </Tabs>
 
       <RenameDatasetDialog dataset={data} open={renameOpen} onOpenChange={setRenameOpen} />
-      <ConfirmDialog
-        open={deleteOpen}
-        onOpenChange={setDeleteOpen}
-        title={`Delete “${data.name}”?`}
-        description="The stored file and its profile will be permanently deleted. Existing analyses and reports are kept, but you will not be able to ask follow-up questions on them."
-        confirmLabel="Delete dataset"
-        pending={remove.isPending}
-        onConfirm={() =>
-          remove.mutate(data.id, {
-            onSuccess: () => {
-              toast.success(`Deleted “${data.name}”`);
-              router.push("/app/datasets");
-            },
-            onError: (error) => {
-              toast.error(errorMessage(error, "The dataset could not be deleted."));
-              setDeleteOpen(false);
-            },
-          })
-        }
+      <DeleteDatasetDialog
+        dataset={deleteOpen ? data : null}
+        onClose={() => setDeleteOpen(false)}
+        onDeleted={() => router.push("/app/datasets")}
       />
     </PageContainer>
   );

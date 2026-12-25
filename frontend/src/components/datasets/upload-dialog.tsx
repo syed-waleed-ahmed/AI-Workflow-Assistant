@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import {
   Dialog,
@@ -8,16 +9,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import type { Dataset } from "@/lib/api/types";
 import { DatasetUploader } from "./dataset-uploader";
 
 interface UploadDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onUploaded: (dataset: Dataset) => void;
 }
 
-export function UploadDialog({ open, onOpenChange, onUploaded }: UploadDialogProps) {
+/** Uploads a dataset and then opens it. The dialog stays open while a file is on its way. */
+export function UploadDialog({ open, onOpenChange }: UploadDialogProps) {
+  const router = useRouter();
   const [busy, setBusy] = useState(false);
   return (
     <Dialog open={open} onOpenChange={(next) => (busy ? undefined : onOpenChange(next))}>
@@ -35,7 +36,7 @@ export function UploadDialog({ open, onOpenChange, onUploaded }: UploadDialogPro
           onBusyChange={setBusy}
           onUploaded={(dataset) => {
             onOpenChange(false);
-            onUploaded(dataset);
+            router.push(`/app/datasets/${dataset.id}`);
           }}
         />
       </DialogContent>

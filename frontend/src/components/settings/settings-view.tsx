@@ -1,12 +1,12 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import Link from "next/link";
 import { useTheme } from "next-themes";
 import { useState, type ReactNode } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { Field, fieldDescribedBy, PasswordInput } from "@/components/common/form-field";
+import { TextLink } from "@/components/common/links";
 import { PageContainer, PageHeader } from "@/components/common/page-header";
 import { ErrorState, InlineError } from "@/components/common/states";
 import { UsageMeters } from "@/components/dashboard/usage-meters";
@@ -402,25 +402,12 @@ export function SettingsView() {
       >
         <ul className="max-w-prose space-y-2 text-sm leading-6 text-muted-foreground">
           <li>
-            On{" "}
-            <Link
-              href="/app/datasets"
-              className="font-medium text-accent-text underline-offset-4 hover:underline"
-            >
-              Datasets
-            </Link>
-            , delete an uploaded file and its profile. Reports already produced from it are kept.
+            On <TextLink href="/app/datasets">Datasets</TextLink>, delete an uploaded file and its
+            profile. Reports already produced from it are kept.
           </li>
           <li>
-            On{" "}
-            <Link
-              href="/app/analyses"
-              className="font-medium text-accent-text underline-offset-4 hover:underline"
-            >
-              Analyses
-            </Link>
-            , export a report as Markdown, PDF or Excel, or delete a conversation together with the
-            reports it produced.
+            On <TextLink href="/app/analyses">Analyses</TextLink>, export a report as Markdown, PDF
+            or Excel, or delete a conversation together with the reports it produced.
           </li>
         </ul>
       </SettingsSection>

@@ -1,10 +1,9 @@
 "use client";
 
 import { Database } from "lucide-react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { toast } from "sonner";
+import { TextLink } from "@/components/common/links";
 import { PageContainer, PageHeader } from "@/components/common/page-header";
 import { EmptyState, ErrorState, InlineError } from "@/components/common/states";
 import { QualityBadge } from "@/components/datasets/badges";
@@ -64,7 +63,6 @@ export function NewAnalysis({ initialDatasetId }: { initialDatasetId?: string | 
         />
         <DatasetUploader
           onUploaded={(uploaded) => {
-            toast.success(`Uploaded “${uploaded.name}”`);
             setSelected(uploaded.id);
             router.replace(`/app/analyses/new?dataset=${uploaded.id}`);
           }}
@@ -99,12 +97,7 @@ export function NewAnalysis({ initialDatasetId }: { initialDatasetId?: string | 
                 {formatInteger(dataset.row_count)} rows × {formatInteger(dataset.column_count)}{" "}
                 columns
                 <QualityBadge score={dataset.quality_score} />
-                <Link
-                  href={`/app/datasets/${dataset.id}`}
-                  className="font-medium text-accent-text underline-offset-4 hover:underline"
-                >
-                  View
-                </Link>
+                <TextLink href={`/app/datasets/${dataset.id}`}>View</TextLink>
               </p>
             </div>
           </div>
