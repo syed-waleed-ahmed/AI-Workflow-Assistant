@@ -58,7 +58,7 @@ export function DataPreview({ datasetId }: { datasetId: string }) {
       <TableScroll
         label="Data preview"
         className={cn(
-          "max-h-[32rem] transition-opacity",
+          "max-h-128 transition-opacity",
           preview.isPlaceholderData && "opacity-60",
         )}
         aria-busy={preview.isFetching}

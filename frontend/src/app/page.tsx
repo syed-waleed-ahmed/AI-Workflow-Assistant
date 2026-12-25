@@ -267,7 +267,7 @@ export default function LandingPage() {
               {STEPS.map((step, index) => (
                 <li
                   key={step.title}
-                  className="space-y-2 border-t border-border py-5 sm:pr-5 sm:even:border-l sm:even:pl-5 lg:[&:not(:first-child)]:border-l lg:[&:not(:first-child)]:pl-5"
+                  className="space-y-2 border-t border-border py-5 sm:pr-5 sm:even:border-l sm:even:pl-5 lg:not-first:border-l lg:not-first:pl-5"
                 >
                   <p className="flex items-baseline gap-3 text-base leading-6 font-semibold">
                     <span className="tabular text-accent-text">{index + 1}</span>

@@ -62,7 +62,7 @@ function Onboarding() {
         {ONBOARDING_STEPS.map((step, index) => (
           <li
             key={step.title}
-            className="flex gap-3 border-b border-border py-4 last:border-b-0 md:border-b-0 md:px-5 md:first:pl-0 md:[&:not(:first-child)]:border-l"
+            className="flex gap-3 border-b border-border py-4 last:border-b-0 md:border-b-0 md:px-5 md:first:pl-0 md:not-first:border-l"
           >
             <span className="tabular text-sm leading-5 font-semibold text-accent-text">
               {index + 1}
