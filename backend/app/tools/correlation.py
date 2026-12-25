@@ -156,6 +156,33 @@ def correlation(
     )
 
 
+class _TTest(NamedTuple):
+    t_statistic: float
+    degrees_of_freedom: float
+    p_value: float
+    cohens_d: float
+
+
+def _welch_t_test(a: pd.Series, b: pd.Series) -> _TTest | None:
+    """Welch's t-test and the effect size of two samples with at least two values each.
+
+    None when neither sample varies: the test is not defined then.
+    """
+    var_a, var_b = float(a.var()), float(b.var())
+    # Squared standard errors of the two means.
+    error_a, error_b = var_a / len(a), var_b / len(b)
+    standard_error = math.sqrt(error_a + error_b)
+    if standard_error == 0:
+        return None
+    difference = float(a.mean()) - float(b.mean())
+    t_statistic = difference / standard_error
+    # Welch-Satterthwaite. The squares of tiny variances can underflow to zero.
+    denominator = error_a**2 / (len(a) - 1) + error_b**2 / (len(b) - 1)
+    degrees = (error_a + error_b) ** 2 / denominator if denominator else float(len(a) + len(b) - 2)
+    pooled_deviation = math.sqrt((var_a + var_b) / 2.0)
+    return _TTest(t_statistic, degrees, t_test_p_value(t_statistic, degrees), difference / pooled_deviation)
+
+
 def compare_groups(
     df: pd.DataFrame,
     value_column: str,
@@ -203,36 +230,19 @@ def compare_groups(
     verdict = "not testable"
     if len(a) < 2 or len(b) < 2:
         notes.append("Each group needs at least 2 values for a significance test.")
+    elif (test := _welch_t_test(a, b)) is None:
+        notes.append("Both groups have zero variance, so a t-test is not defined.")
     else:
-        var_a, var_b = float(a.var()), float(b.var())
-        standard_error = math.sqrt(var_a / len(a) + var_b / len(b))
-        if standard_error == 0:
-            notes.append("Both groups have zero variance, so a t-test is not defined.")
-        else:
-            t_statistic = (mean_a - mean_b) / standard_error
-            numerator = (var_a / len(a) + var_b / len(b)) ** 2
-            denominator = (var_a / len(a)) ** 2 / (len(a) - 1) + (var_b / len(b)) ** 2 / (len(b) - 1)
-            dof = numerator / denominator if denominator else float(len(a) + len(b) - 2)
-            p_value = t_test_p_value(t_statistic, dof)
-            pooled = math.sqrt((var_a + var_b) / 2.0)
-            scalars.update(
-                {
-                    "t_statistic": round(t_statistic, 3),
-                    "degrees_of_freedom": round(dof, 1),
-                    "p_value": round(p_value, 4),
-                    "cohens_d": round((mean_a - mean_b) / pooled, 3) if pooled else None,
-                }
+        scalars["t_statistic"] = round(test.t_statistic, 3)
+        scalars["degrees_of_freedom"] = round(test.degrees_of_freedom, 1)
+        scalars["p_value"] = round(test.p_value, 4)
+        scalars["cohens_d"] = round(test.cohens_d, 3)
+        verdict = f"{'' if test.p_value < 0.05 else 'not '}statistically significant at the 5% level"
+        if min(len(a), len(b)) < 10:
+            notes.append(
+                f"Small samples (n = {len(a)} and {len(b)}): the test has little power and "
+                "assumes roughly normal data, so treat the result as indicative only."
             )
-            verdict = (
-                "statistically significant at the 5% level"
-                if p_value < 0.05
-                else "not statistically significant at the 5% level"
-            )
-            if min(len(a), len(b)) < 10:
-                notes.append(
-                    f"Small samples (n = {len(a)} and {len(b)}): the test has little power and "
-                    "assumes roughly normal data, so treat the result as indicative only."
-                )
     scalars["verdict"] = verdict
     return ToolResult(
         summary=(
