@@ -81,3 +81,24 @@ export function UsageMeters() {
   }
   return <Meters usage={usage.data} />;
 }
+
+/** What the account holds, next to what it has used. */
+export function UsageTotals() {
+  const usage = useUsage();
+  if (!usage.data) return null;
+  const facts = [
+    { label: "Analyses run in total", value: formatInteger(usage.data.analyses_total) },
+    { label: "Reports stored", value: formatInteger(usage.data.reports) },
+    { label: "Datasets stored", value: formatInteger(usage.data.datasets) },
+  ];
+  return (
+    <dl className="mt-5 grid gap-4 border-t border-border pt-4 sm:grid-cols-3">
+      {facts.map((fact) => (
+        <div key={fact.label}>
+          <dt className="text-sm text-muted-foreground">{fact.label}</dt>
+          <dd className="tabular text-lg font-semibold">{fact.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
