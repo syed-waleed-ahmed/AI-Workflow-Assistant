@@ -1,34 +1,40 @@
 # AI Workflow Assistant
 
+An AI data analyst for spreadsheets: upload a CSV or Excel file, ask a question in plain language,
+and get a report with key metrics, charts, findings and recommendations. The language model plans
+the analysis and writes the text; it never does the arithmetic. **The figures in the factual
+sections are checked against the pandas computations behind them, and any that cannot be traced
+are flagged.**
+
 [![Live app](https://img.shields.io/badge/live-ai--workflow--assistant--app.vercel.app-2ea44f)](https://ai-workflow-assistant-app.vercel.app)
 [![CI](https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/actions/workflows/ci.yml/badge.svg)](https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/actions/workflows/ci.yml)
 [![Coverage](https://codecov.io/gh/syed-waleed-ahmed/AI-Workflow-Assistant/graph/badge.svg)](https://codecov.io/gh/syed-waleed-ahmed/AI-Workflow-Assistant)
 [![Production health check](https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/actions/workflows/health-check.yml/badge.svg)](https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/actions/workflows/health-check.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-An AI data analyst for your spreadsheets. Upload a CSV or Excel file, ask a question in plain
-language, and get a report with key metrics, charts, findings and recommendations — in which
-**the figures in the factual sections are checked against the pandas computations behind them,
-and any that cannot be traced are flagged**.
-
-The language model plans the analysis and writes the narrative. It never does the arithmetic.
-
-**Live:** <https://ai-workflow-assistant-app.vercel.app> — create an account and try the bundled
-sample dataset. It runs on free tiers, so the first request after a quiet spell can take about
-a minute while the API wakes up.
+[Live demo](https://ai-workflow-assistant-app.vercel.app) ·
+[Architecture](docs/architecture.md) ·
+[Deployment](docs/deployment.md) ·
+[Contributing](CONTRIBUTING.md)
 
 ![Analysis workspace with a completed, verified report](docs/screenshots/analysis.png)
 
-[![Play the demo video: a finished report with all its figures verified](docs/screenshots/demo-video.jpg)](https://www.syedwaleedahmed.me/work/ai-workflow-assistant/#demo)
+## Contents
 
-The app as a [silent video of 39 seconds](https://www.syedwaleedahmed.me/work/ai-workflow-assistant/#demo), recorded on a local copy:
-from the uploaded sheet and the question to the report and the evidence for one figure.
-
-| Live progress | Report | Dataset profile | Phone |
-| --- | --- | --- | --- |
-| ![Analysis in progress](docs/screenshots/analysis-running.png) | ![Report page](docs/screenshots/report-dark.png) | ![Dataset workspace](docs/screenshots/dataset.png) | ![Report on a phone](docs/screenshots/mobile-report.png) |
-
-All screenshots are from a real run on the bundled sample dataset, on the live site on 2026-12-22. [Full report page](docs/screenshots/report.png).
+- [What it does](#what-it-does)
+- [Demo and screenshots](#demo-and-screenshots)
+- [How it works](#how-it-works)
+- [Tech stack](#tech-stack)
+- [Run it locally](#run-it-locally)
+- [Configuration](#configuration)
+- [Supported files and limits](#supported-files-and-limits)
+- [Tests](#tests)
+- [API](#api)
+- [Deployment](#deployment)
+- [Known limitations](#known-limitations)
+- [Contributing](#contributing)
+- [Security](#security)
+- [License](#license)
 
 ## What it does
 
@@ -56,6 +62,23 @@ All screenshots are from a real run on the bundled sample dataset, on the live s
 
 Filters are structured conditions and calculated columns are validated arithmetic. Nothing the
 model writes is ever executed as code.
+
+## Demo and screenshots
+
+Create an account on the [live app](https://ai-workflow-assistant-app.vercel.app) and try the
+bundled sample dataset. It runs on free tiers, so the first request after a quiet spell can take
+about a minute while the API wakes up.
+
+[![Play the demo video: a finished report with all its figures verified](docs/screenshots/demo-video.jpg)](https://www.syedwaleedahmed.me/work/ai-workflow-assistant/#demo)
+
+The app as a [silent video of 39 seconds](https://www.syedwaleedahmed.me/work/ai-workflow-assistant/#demo), recorded on a local copy:
+from the uploaded sheet and the question to the report and the evidence for one figure.
+
+| Live progress | Report | Dataset profile | Phone |
+| --- | --- | --- | --- |
+| ![Analysis in progress](docs/screenshots/analysis-running.png) | ![Report page](docs/screenshots/report-dark.png) | ![Dataset workspace](docs/screenshots/dataset.png) | ![Report on a phone](docs/screenshots/mobile-report.png) |
+
+All screenshots are from a real run on the bundled sample dataset, on the live site on 2026-12-22. [Full report page](docs/screenshots/report.png).
 
 ## How it works
 
@@ -170,8 +193,8 @@ header has names is refused, unless the extra values are empty.
 ## Tests
 
 ```bash
-cd backend && pytest            # 592 tests; the model is scripted, nothing calls Groq
-cd frontend && npm run test     # 139 tests (Vitest, Testing Library, axe)
+cd backend && pytest            # the model is scripted, nothing calls Groq
+cd frontend && npm run test     # Vitest, Testing Library, axe
 ```
 
 The backend suite covers the tools against hand-computed values, the expression and filter
@@ -186,9 +209,9 @@ run only on request: `LIVE_GROQ_API_KEY=... pytest -m live`.
 Two scripts check a running deployment, local or hosted. Each makes throwaway accounts and
 deletes them afterwards:
 
-- `backend/scripts/smoke_test.py --base-url <url>` walks the API journey (41 checks).
+- `backend/scripts/smoke_test.py --base-url <url>` walks the API journey.
 - `frontend/e2e/journey.mjs`, run as `BASE_URL=<url> npm run e2e`, drives the real UI in
-  Chrome or Edge (39 checks). It covers upload, a real analysis, the report, exports, both
+  Chrome or Edge. It covers upload, a real analysis, the report, exports, both
   themes, phone-width layout and sign-out/sign-in, and saves screenshots.
 
 ## API
@@ -214,13 +237,6 @@ The project deploys on free tiers: Vercel (frontend), Render (API), Supabase (Po
 file storage) and Groq (model). [docs/deployment.md](docs/deployment.md) has the step-by-step guide, the
 limits those tiers impose, and the upgrade path.
 
-## Security
-
-Passwords are hashed with Argon2id; sessions are HttpOnly cookies with CSRF protection; every
-query is scoped to the signed-in user; uploads are validated from their content; and the model
-cannot execute code. [SECURITY.md](SECURITY.md) covers the threat model, what is tested, and
-what is not implemented.
-
 ## Known limitations
 
 - **Free-tier capacity.** On Groq's free tier an analysis takes about a minute and the whole
@@ -238,17 +254,19 @@ what is not implemented.
 - **Data transformations are per-question.** Filters and calculated columns apply within an
   analysis; there is no persistent data-cleaning step or dataset versioning.
 
-## Project documents
+## Contributing
 
-- [Architecture](docs/architecture.md) — design and trade-offs
-- [Security](SECURITY.md) — threat model and controls
-- [Deployment](docs/deployment.md) — hosting, limits, upgrade path
-- [Contributing](CONTRIBUTING.md) — conventions and checks
-- [Code of Conduct](CODE_OF_CONDUCT.md) — expected behaviour and how to report a problem
+[CONTRIBUTING.md](CONTRIBUTING.md) has the conventions and the checks to run before a pull request.
+Questions, bug reports and feature requests go to the
+[issues](https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/issues). Everyone who takes part
+follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
-## Author
+## Security
 
-Created by Syed Waleed Ahmed.
+Passwords are hashed with Argon2id; sessions are HttpOnly cookies with CSRF protection; every
+query is scoped to the signed-in user; uploads are validated from their content; and the model
+cannot execute code. [SECURITY.md](SECURITY.md) covers the threat model, what is tested, and
+what is not implemented.
 
 ## License
 
