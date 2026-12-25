@@ -13,14 +13,15 @@ import tempfile
 from collections.abc import Callable, Iterator
 from typing import Any
 
-_TMP = tempfile.mkdtemp(prefix="awa-tests-")
+# Removed again when the test run ends.
+_STORAGE = tempfile.TemporaryDirectory(prefix="awa-tests-", ignore_cleanup_errors=True)
 os.environ.update(
     {
         "ENVIRONMENT": "test",
         # CI also runs the suite against PostgreSQL by setting TEST_DATABASE_URL.
         "DATABASE_URL": os.environ.get("TEST_DATABASE_URL", "sqlite://"),
         "STORAGE_BACKEND": "local",
-        "LOCAL_STORAGE_DIR": os.path.join(_TMP, "storage"),
+        "LOCAL_STORAGE_DIR": _STORAGE.name,
         "WORKER_ENABLED": "false",
         "SECRET_KEY": "test-secret-key-that-is-long-enough-for-signing",
         "GROQ_API_KEY": "",

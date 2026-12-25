@@ -12,8 +12,9 @@ from sqlalchemy import select
 from app.core import security
 from app.core.db import session_scope
 from app.models import Dataset
+from app.services.dataset_service import frame_cache
 from app.services.storage_service import ObjectNotFoundError, get_storage
-from tests.conftest import ApiClient, make_xlsx
+from tests.conftest import PASSWORD, ApiClient, make_xlsx
 
 
 def test_upload_csv_profiles_and_stores_parquet(alice, sales_csv):
@@ -67,8 +68,6 @@ def test_preview_is_paginated(alice, sales_csv):
 
 
 def test_preview_survives_a_cold_cache(alice, sales_csv):
-    from app.services.dataset_service import frame_cache
-
     dataset_id = alice.upload(sales_csv).json()["id"]
     frame_cache.clear()
     assert len(alice.get(f"/datasets/{dataset_id}/preview").json()["rows"]) == 12
@@ -160,7 +159,6 @@ def test_dataset_count_quota(alice, sales_csv, settings):
 
 def test_storage_quota(alice, sales_csv, settings):
     first = alice.upload(sales_csv, "1.csv").json()
-    object.__setattr__(settings, "user_storage_quota_mb", 0)
     settings.user_storage_quota_mb = 0
     blocked = alice.upload(sales_csv, "2.csv")
     assert blocked.status_code == 429 and blocked.json()["error"]["code"] == "storage_quota_exceeded"
@@ -226,8 +224,6 @@ def test_expired_upload_ticket_is_rejected(alice, sales_csv, monkeypatch):
 
 
 def test_ticket_of_a_deleted_user_is_rejected(alice, sales_csv):
-    from tests.conftest import PASSWORD
-
     ticket = alice.post("/datasets/upload-ticket").json()["ticket"]
     alice.post("/users/me/delete", json={"password": PASSWORD})
     assert direct_upload(ticket, sales_csv).status_code == 401

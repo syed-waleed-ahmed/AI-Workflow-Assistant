@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from app.agents.evidence import Evidence, EvidenceLedger, sanitize_text
+from app.agents.llm import estimate_tokens
 from app.agents.verification import (
     check_evidence_references,
     check_grounding,
@@ -210,8 +211,6 @@ def test_ledger_render_shrinks_to_fit_a_token_budget():
                 result=ToolResult(summary=f"result {index}", table=table),
             )
         )
-    from app.agents.llm import estimate_tokens
-
     full = ledger.render(100_000)
     small = ledger.render(250)
     assert estimate_tokens(small) <= 250 < estimate_tokens(full)

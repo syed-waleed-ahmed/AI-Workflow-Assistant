@@ -14,8 +14,15 @@ import pytest
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 
 from app.agents import toolkit
-from app.agents.graph import recursion_limit
-from app.agents.llm import DeadlineExceeded, LLMError, RunCancelled, RunControl
+from app.agents.graph import AGENT_MAX_TOKENS, REPORT_MAX_TOKENS, recursion_limit
+from app.agents.llm import (
+    DeadlineExceeded,
+    LLMError,
+    RunCancelled,
+    RunControl,
+    estimate_message_tokens,
+    estimate_tokens,
+)
 from app.agents.runner import run_analysis
 from app.agents.state import AnalysisFailed, Plan, RunDeps, RunLimits
 from app.tools.dataset_overview import profile_dataframe
@@ -405,8 +412,6 @@ def test_a_report_that_obeys_the_injection_is_caught_by_grounding():
 
 
 def test_requests_are_trimmed_to_the_provider_token_budget(big_frame):
-    from app.agents.llm import estimate_message_tokens
-
     calls = [
         ("filter_rows", {"limit": 50, "sort_by": "x", "filters": [{"column": "x", "op": "gt", "value": n}]})
         for n in range(8)
@@ -418,8 +423,6 @@ def test_requests_are_trimmed_to_the_provider_token_budget(big_frame):
     budget = 5000
     deps, _ = make_deps(big_frame, gateway, request_token_budget=budget)
     run_analysis(deps)
-    from app.agents.graph import AGENT_MAX_TOKENS, REPORT_MAX_TOKENS
-    from app.agents.llm import estimate_tokens
 
     untrimmed = sum(estimate_tokens(item.render(50)) for item in deps.ledger.items)
     assert untrimmed > budget, "the scenario must actually need trimming"

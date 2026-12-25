@@ -8,12 +8,14 @@ import logging
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
 from openpyxl import load_workbook
 
 from app import __version__
 from app.core.config import Settings
 from app.core.logging import JsonFormatter
 from app.exports.spreadsheet import neutralise_formula
+from app.main import app
 from app.workers.analysis_worker import worker
 from tests.conftest import DONE, batch, simple_draft
 
@@ -225,10 +227,6 @@ def test_errors_share_one_shape_and_carry_the_request_id(alice):
 
 
 def test_unhandled_errors_do_not_leak_internals(alice, monkeypatch):
-    from fastapi.testclient import TestClient
-
-    from app.main import app
-
     def explode(*_args, **_kwargs):
         raise RuntimeError("SELECT * FROM users WHERE password='hunter2' -- at /srv/app/secret.py")
 
@@ -298,6 +296,7 @@ PRODUCTION = {
     "s3_access_key_id": "key",
     "s3_secret_access_key": "secret",
     "s3_bucket": "datasets",
+    "proxy_shared_secret": "s" * 32,
 }
 
 
@@ -311,6 +310,7 @@ def test_production_settings_accept_a_complete_configuration():
     [
         ({"secret_key": "dev-only-secret-change-me"}, "SECRET_KEY"),
         ({"secret_key": "too-short"}, "SECRET_KEY"),
+        ({"proxy_shared_secret": "too-short"}, "PROXY_SHARED_SECRET"),
         ({"database_url": "sqlite:///./dev.db"}, "PostgreSQL"),
         ({"storage_backend": "local"}, "STORAGE_BACKEND"),
         ({"s3_bucket": None}, "s3_bucket"),

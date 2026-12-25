@@ -14,6 +14,7 @@ import os
 import time
 
 import pytest
+from langchain_core.messages import HumanMessage
 
 from app.agents import toolkit
 from app.agents.llm import GroqGateway, RunControl
@@ -38,8 +39,6 @@ def live_settings() -> Settings:
 
 
 def test_model_accepts_tool_schemas_and_structured_output(live_settings):
-    from langchain_core.messages import HumanMessage
-
     gateway = GroqGateway(live_settings)
     control = RunControl(deadline=time.monotonic() + 120)
     plan = gateway.structured(
