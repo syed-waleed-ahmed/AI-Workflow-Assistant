@@ -6,6 +6,7 @@ import pandas as pd
 import pytest
 
 from app.agents import toolkit
+from app.agents.column_names import resolve_names
 from app.agents.evidence import Evidence
 from app.agents.prompts import dataset_brief
 from app.exports.markdown import table_to_markdown
@@ -207,7 +208,7 @@ def _shown_names(frame: pd.DataFrame) -> list[str]:
 
 
 def _run(frame: pd.DataFrame, name: str, args: dict):
-    return toolkit.execute(toolkit.resolve_names(toolkit.parse_call(name, args), frame), frame)
+    return toolkit.execute(resolve_names(toolkit.parse_call(name, args), frame), frame)
 
 
 def test_every_column_is_shown_under_its_own_name_and_can_be_used(survey):

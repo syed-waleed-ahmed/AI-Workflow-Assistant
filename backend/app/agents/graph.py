@@ -30,6 +30,7 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, System
 from langgraph.graph import END, START, StateGraph
 
 from app.agents import prompts, toolkit
+from app.agents.column_names import resolve_names
 from app.agents.evidence import Evidence
 from app.agents.llm import LLMError, estimate_message_tokens, estimate_tokens
 from app.agents.state import AgentState, AnalysisFailed, Plan, RunDeps
@@ -273,7 +274,7 @@ class _Workflow:
             return failed("Tool-call limit reached for this analysis. Finish with the results you have.")
         deps.tool_calls += 1
         try:
-            call = toolkit.resolve_names(toolkit.parse_call(name, raw_args), deps.frame)
+            call = resolve_names(toolkit.parse_call(name, raw_args), deps.frame)
         except ToolInputError as exc:
             return failed(str(exc))
         arguments = call.args.model_dump(exclude_none=True, exclude_defaults=True)

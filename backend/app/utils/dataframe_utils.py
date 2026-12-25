@@ -133,6 +133,22 @@ def require_datetime(df: pd.DataFrame, column: str) -> pd.Series:
     return series
 
 
+def is_text(series: pd.Series) -> bool:
+    """Whether a column holds text (or a mix of types, which is treated as text)."""
+    return not (
+        pd.api.types.is_numeric_dtype(series)
+        or pd.api.types.is_datetime64_any_dtype(series)
+        or pd.api.types.is_bool_dtype(series)
+    )
+
+
+def text_values(df: pd.DataFrame, column: str) -> list[str] | None:
+    """The different values of a text column, or None for any other column."""
+    if column not in df.columns or not is_text(df[column]):
+        return None
+    return [str(value).strip() for value in df[column].dropna().unique()]
+
+
 def numeric_columns(df: pd.DataFrame) -> list[str]:
     return [
         str(column)

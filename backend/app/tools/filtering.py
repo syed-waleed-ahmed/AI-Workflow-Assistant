@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 
 from app.tools.expressions import evaluate_expression
 from app.tools.types import ToolInputError, ToolResult
-from app.utils.dataframe_utils import date_span, frame_to_table, pct, require_columns
+from app.utils.dataframe_utils import date_span, frame_to_table, is_text, pct, require_columns
 
 FilterOp = Literal[
     "eq", "ne", "gt", "gte", "lt", "lte", "in", "not_in", "between",
@@ -58,15 +58,6 @@ def _coerce(series: pd.Series, value: Any, column: str) -> Any:
     except (ValueError, TypeError) as exc:
         raise ToolInputError(f"Value {value!r} does not match the type of column '{column}' ({series.dtype}).") from exc
     return str(value).strip().casefold()
-
-
-def is_text(series: pd.Series) -> bool:
-    """Whether a column is compared as text, ignoring case and surrounding whitespace."""
-    return not (
-        pd.api.types.is_numeric_dtype(series)
-        or pd.api.types.is_datetime64_any_dtype(series)
-        or pd.api.types.is_bool_dtype(series)
-    )
 
 
 def _date_mask(series: pd.Series, condition: Filter) -> pd.Series:

@@ -42,7 +42,7 @@ def column_labels(names: Iterable[str]) -> list[str]:
     """Column names as the model sees them: harmless, at most 60 characters and all different.
 
     Long names are shortened in the middle, because the end is often what tells them apart
-    ("How satisfied are you with the price?", "… with the delivery?"). `toolkit.resolve_names`
+    ("How satisfied are you with the price?", "… with the delivery?"). `column_names`
     turns a label back into its column.
     """
     names = [str(name) for name in names]

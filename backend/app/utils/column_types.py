@@ -19,6 +19,8 @@ from typing import Any, Literal
 import numpy as np
 import pandas as pd
 
+from app.utils.dataframe_utils import is_text
+
 DecimalMark = Literal[".", ","]
 DateOrder = Literal["day", "month"]
 
@@ -230,14 +232,6 @@ def _other_dates(series: pd.Series) -> pd.Series | None:
 # ---------------------------------------------------------------- the whole table
 
 
-def _is_text(series: pd.Series) -> bool:
-    return not (
-        pd.api.types.is_datetime64_any_dtype(series)
-        or pd.api.types.is_numeric_dtype(series)
-        or pd.api.types.is_bool_dtype(series)
-    )
-
-
 def _naive(dates: pd.Series) -> pd.Series:
     """Dates without a time zone; those that have one are converted to UTC first."""
     if getattr(dates.dt, "tz", None) is not None:
@@ -271,7 +265,7 @@ def infer_types(
     date_columns: dict[str, _DateColumn] = {}
     for name in frame.columns:
         text = written.get(name, frame[name])
-        if not _is_text(text):
+        if not is_text(text):
             continue
         if numbers := _NumberColumn.read(text):
             number_columns[name] = numbers
@@ -300,7 +294,7 @@ def infer_types(
         if pd.api.types.is_datetime64_any_dtype(series):
             frame[name] = _naive(series)
             continue
-        if not _is_text(series):
+        if not is_text(series):
             continue
         if name not in number_columns and name not in date_columns:
             months = _months(series)
@@ -331,11 +325,11 @@ def _convert_numbers(
 ) -> pd.Series | None:
     own_mark, mixed = _settle(column.votes)
     if mixed:
-        if _is_text(series):
+        if is_text(series):
             notes.append(f"Column '{name}' mixes decimal commas and decimal points, so it was kept as text.")
         return None
     mark: DecimalMark = own_mark or usual_mark
-    if not _is_text(series) and mark == ".":
+    if not is_text(series) and mark == ".":
         return None  # the CSV reader was right
     parsed = column.convert(mark, series.index)
     if parsed is None:

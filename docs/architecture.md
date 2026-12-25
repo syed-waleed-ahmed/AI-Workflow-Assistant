@@ -165,8 +165,8 @@ results on the server; the model only chooses which charts to show.
 
 **Names and dates in a tool call.** Prompts show long column names shortened to 60 characters,
 and each one is different, so the model can tell twenty survey questions apart. Before a call
-runs, `toolkit.resolve_names` turns the names and values the model was shown back into those of
-the file. A filter value that does not occur in its column is mentioned in the result. In a
+runs, `app/agents/column_names.py` turns the names and values the model was shown back into those
+of the file. A filter value that does not occur in its column is mentioned in the result. In a
 filter or a comparison, a date without a time means the whole day, `2025-03` the whole month.
 
 **The evidence ledger.** Every tool call becomes an evidence record (`E1`, `E2`, …). The
