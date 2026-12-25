@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import logging
+from pathlib import Path
 
 import pytest
 from openpyxl import load_workbook
@@ -254,9 +255,9 @@ def test_malformed_json_is_a_validation_error(alice):
     assert response.status_code == 422 and response.json()["error"]["code"] == "validation_error"
 
 
-def test_openapi_schema_is_served(anon):
-    schema = anon.http.get("/openapi.json").json()
-    assert schema["info"]["title"] == "AI Workflow Assistant API" and "/api/v1/analyses" in schema["paths"]
+def test_served_openapi_schema_is_the_documented_one(anon):
+    documented = Path(__file__).parents[2] / "docs" / "openapi.json"
+    assert anon.http.get("/openapi.json").json() == json.loads(documented.read_text(encoding="utf-8"))
 
 
 # ---------------------------------------------------------------- logging
