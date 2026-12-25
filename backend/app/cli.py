@@ -20,9 +20,9 @@ from app.agents.runner import run_analysis
 from app.agents.state import AnalysisFailed, RunDeps, RunLimits
 from app.core.config import get_settings
 from app.core.exceptions import AppError
+from app.exports.markdown import report_to_markdown
 from app.tools.dataset_overview import profile_dataframe
 from app.utils.file_validation import SheetSelectionRequired, parse_upload
-from app.utils.markdown_utils import report_to_markdown
 
 
 def main(argv: list[str] | None = None) -> int:

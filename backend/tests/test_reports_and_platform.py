@@ -13,7 +13,7 @@ from openpyxl import load_workbook
 from app import __version__
 from app.core.config import Settings
 from app.core.logging import JsonFormatter
-from app.services.report_service import neutralise_formula
+from app.exports.spreadsheet import neutralise_formula
 from app.workers.analysis_worker import worker
 from tests.conftest import DONE, batch, simple_draft
 

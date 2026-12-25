@@ -39,11 +39,12 @@ backend/
     core/              settings, database, security primitives, logging, errors, rate limiter
     models/            SQLAlchemy models
     schemas/           Pydantic request/response and report schemas
-    services/          business logic: auth, datasets, analyses, reports, storage
+    services/          business logic: auth, usage, datasets, analyses, reports, storage
+    exports/           reports as Markdown, PDF, Excel and CSV files
     agents/            LangGraph workflow, model gateway, prompts, evidence, verification
     tools/             deterministic pandas analytics (no LLM calls)
     workers/           background job runner
-    utils/             upload validation, DataFrame helpers, Markdown rendering
+    utils/             upload validation, column types, DataFrame helpers
   migrations/          Alembic migrations
   tests/               pytest suite
   scripts/smoke_test.py  end-to-end check against a running deployment

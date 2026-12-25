@@ -8,7 +8,9 @@ import pytest
 from app.agents import toolkit
 from app.agents.evidence import Evidence
 from app.agents.prompts import dataset_brief
-from app.services.report_service import _compact, _format_cell, _ReportPDF, excel_cell
+from app.exports.markdown import table_to_markdown
+from app.exports.pdf import ReportPDF, axis_label, format_cell
+from app.exports.spreadsheet import excel_cell
 from app.tools import aggregation, time_series
 from app.tools.aggregation import Metric
 from app.tools.dataset_overview import profile_dataframe
@@ -16,7 +18,6 @@ from app.tools.filtering import Filter, apply_filters
 from app.tools.types import Chart, ChartSeries, ToolInputError
 from app.utils.dataframe_utils import clean_number
 from app.utils.file_validation import dataset_label
-from app.utils.markdown_utils import table_to_markdown
 
 # ---------------------------------------------------------------- dates that mean a whole day, month or year
 
@@ -298,7 +299,7 @@ def test_a_small_number_is_shown_without_an_exponent():
 # ---------------------------------------------------------------- exports
 
 
-class _Recorder(_ReportPDF):
+class _Recorder(ReportPDF):
     def __init__(self) -> None:
         super().__init__()
         self.segments = 0
@@ -356,6 +357,6 @@ def test_a_dataset_name_keeps_the_text_around_a_slash(typed, saved):
 
 
 def test_the_pdf_does_not_print_a_small_number_as_zero():
-    assert _format_cell(0.00001235) == "0.0000124" and _format_cell(0.004) == "0.004"
-    assert _format_cell(0.5) == "0.50" and _format_cell(0.0) == "0.00"
-    assert _compact(0.00001235) == "0.000012" and _compact(0.5) == "0.50"
+    assert format_cell(0.00001235) == "0.0000124" and format_cell(0.004) == "0.004"
+    assert format_cell(0.5) == "0.50" and format_cell(0.0) == "0.00"
+    assert axis_label(0.00001235) == "0.000012" and axis_label(0.5) == "0.50"
