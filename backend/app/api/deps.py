@@ -8,7 +8,7 @@ from typing import Annotated
 from fastapi import Depends, Query, Request, Response
 from sqlalchemy.orm import Session
 
-from app.core.config import Settings, get_settings
+from app.core.config import get_settings
 from app.core.db import get_db
 from app.core.exceptions import AuthenticationError, PermissionDeniedError
 from app.core.rate_limit import rate_limiter
@@ -23,7 +23,6 @@ PROXY_SECRET_HEADER = "x-awa-proxy-secret"  # noqa: S105 - a header name, not a 
 PROXY_CLIENT_IP_HEADER = "x-awa-client-ip"
 
 DbSession = Annotated[Session, Depends(get_db)]
-AppSettings = Annotated[Settings, Depends(get_settings)]
 
 
 def proxy_stamped_address(request: Request) -> str | None:
@@ -58,12 +57,22 @@ def client_ip(request: Request) -> str:
 
 def set_session_cookies(response: Response, token: str) -> None:
     settings = get_settings()
-    max_age = settings.session_ttl_hours * 3600
-    common = {"max_age": max_age, "secure": settings.is_production, "samesite": "lax", "path": "/"}
+
+    def set_cookie(name: str, value: str, *, httponly: bool) -> None:
+        response.set_cookie(
+            name,
+            value,
+            max_age=settings.session_ttl_hours * 3600,
+            path="/",
+            secure=settings.is_production,
+            httponly=httponly,
+            samesite="lax",
+        )
+
     # The session token is unreadable from JavaScript. The CSRF token must be readable so the
     # frontend can echo it in a header; an attacker's page on another origin cannot read it.
-    response.set_cookie(settings.session_cookie_name, token, httponly=True, **common)  # type: ignore[arg-type]
-    response.set_cookie(settings.csrf_cookie_name, new_token(), httponly=False, **common)  # type: ignore[arg-type]
+    set_cookie(settings.session_cookie_name, token, httponly=True)
+    set_cookie(settings.csrf_cookie_name, new_token(), httponly=False)
 
 
 def clear_session_cookies(response: Response) -> None:

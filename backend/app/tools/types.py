@@ -7,7 +7,7 @@ from a computation and never from model output.
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -58,6 +58,3 @@ class ToolResult(BaseModel):
 
 class ToolInputError(ValueError):
     """The tool arguments are invalid for this dataset. The message is shown to the model."""
-
-
-JsonDict = dict[str, Any]

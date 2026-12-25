@@ -148,10 +148,12 @@ def create_dataset(
         logger.exception("dataset upload could not be stored")
         raise ServiceUnavailableError("File storage is temporarily unavailable. Please try again.") from exc
 
-    stem = display_name.rsplit(".", 1)[0] or display_name
-    label = dataset_label(name) if name and name.strip() else stem
-    if parsed.sheet_name and not (name and name.strip()):
-        label = f"{stem} — {parsed.sheet_name}"
+    if name and name.strip():
+        label = dataset_label(name)
+    else:
+        label = display_name.rsplit(".", 1)[0] or display_name
+        if parsed.sheet_name:
+            label += f" — {parsed.sheet_name}"
     dataset = Dataset(
         id=dataset_id,
         user_id=user_id,

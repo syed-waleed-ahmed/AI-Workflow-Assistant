@@ -28,6 +28,13 @@ def _normalise_email(value: str) -> str:
     return email
 
 
+def _clean_name(value: str) -> str:
+    cleaned = " ".join(value.split())
+    if not cleaned:
+        raise ValueError("Enter your name.")
+    return cleaned
+
+
 class RegisterRequest(BaseModel):
     email: str
     password: str
@@ -35,14 +42,7 @@ class RegisterRequest(BaseModel):
 
     _email = field_validator("email")(_normalise_email)
     _password = field_validator("password")(_validate_password)
-
-    @field_validator("name")
-    @classmethod
-    def _name(cls, value: str) -> str:
-        cleaned = " ".join(value.split())
-        if not cleaned:
-            raise ValueError("Enter your name.")
-        return cleaned
+    _name = field_validator("name")(_clean_name)
 
 
 class LoginRequest(BaseModel):
@@ -64,13 +64,7 @@ class UserOut(BaseModel):
 class UpdateProfileRequest(BaseModel):
     name: str = Field(min_length=1, max_length=120)
 
-    @field_validator("name")
-    @classmethod
-    def _name(cls, value: str) -> str:
-        cleaned = " ".join(value.split())
-        if not cleaned:
-            raise ValueError("Enter your name.")
-        return cleaned
+    _name = field_validator("name")(_clean_name)
 
 
 class ChangePasswordRequest(BaseModel):

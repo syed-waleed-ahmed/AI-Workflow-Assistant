@@ -135,15 +135,12 @@ def cancel(db: Session, analysis: Analysis) -> Analysis:
     if analysis.status == AnalysisStatus.QUEUED.value:
         # Not picked up yet: cancel directly. The guard keeps this safe against a worker
         # claiming the job at the same moment.
-        result = db.execute(
+        db.execute(
             update(Analysis)
             .where(Analysis.id == analysis.id, Analysis.status == AnalysisStatus.QUEUED.value)
             .values(status=AnalysisStatus.CANCELLED.value, finished_at=utcnow(), error="Cancelled.")
         )
         db.commit()
-        if result.rowcount:  # type: ignore[attr-defined]
-            db.refresh(analysis)
-            return analysis
         db.refresh(analysis)
     if analysis.status == AnalysisStatus.RUNNING.value:
         analysis.cancel_requested = True
