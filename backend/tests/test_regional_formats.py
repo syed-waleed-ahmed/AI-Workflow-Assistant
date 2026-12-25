@@ -163,6 +163,58 @@ def test_dates_that_need_no_guess_carry_no_order_note(written):
     assert "first" not in notes_about(parsed)
 
 
+MONTHS = pd.date_range("2023-01-01", periods=24, freq="MS")
+
+
+@pytest.mark.parametrize("written", ["%b-%y", "%B-%y", "%b '%y", "%b'%y"])
+@pytest.mark.parametrize("name", ["t.csv", "t.xlsx"])
+def test_months_with_a_short_year_keep_their_year(written, name):
+    """Excel writes a month as "Jan-23". Read as a day, January 2023 and January 2024 became one month."""
+    labels = [month.strftime(written) for month in MONTHS]
+    if name == "t.xlsx":
+        parsed = parse(make_xlsx({"S": pd.DataFrame({"value": labels})}), name)
+    else:
+        parsed = column(labels, delimiter=",")
+    assert parsed.frame["value"].tolist() == MONTHS.tolist()
+    assert f"('{labels[0]}' is January 2023)" in notes_about(parsed)
+
+
+def test_months_with_a_short_year_from_the_last_century():
+    parsed = column(["Dec-98", "Dec-99", "Jan-00", "Jan-01"], delimiter=",")
+    assert parsed.frame["value"].dt.year.tolist() == [1998, 1999, 2000, 2001]
+
+
+def test_a_total_under_the_months_is_left_empty_and_counted():
+    labels = [month.strftime("%b-%y") for month in MONTHS]
+    parsed = column([*labels, "Total"], delimiter=",")
+    assert parsed.frame["value"].tolist()[:-1] == MONTHS.tolist() and pd.isna(parsed.frame["value"].iloc[-1])
+    assert "1 value could not be parsed" in notes_about(parsed)
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        ["January", "February", "March", "April"],
+        ["23-Jan", "24-Jan", "25-Jan", "26-Jan"],
+        ["January 5", "January 6", "March 7", "March 8"],
+        ["Mon 5 Jan", "Tue 6 Jan", "Wed 7 Jan"],
+        ["10:30:00", "11:45:00", "12:15:30"],
+        ["10:30 AM", "11:45 AM", "12:15 PM"],
+    ],
+)
+def test_labels_without_a_year_stay_text(values):
+    """pandas fills in the year 1, or today's date for a time of day."""
+    parsed = column(values, delimiter=",")
+    assert parsed.frame["value"].tolist() == values
+    assert not notes_about(parsed)
+
+
+def test_the_first_year_of_the_calendar_is_kept_when_it_is_written():
+    """Some systems export it for "no date"."""
+    parsed = column(["0001-01-01", "2026-03-05", "2026-03-06"], delimiter=",")
+    assert parsed.frame["value"].dt.year.tolist() == [1, 2026, 2026]
+
+
 def test_one_late_day_decides_the_whole_column():
     parsed = column(["05/03/2026", "06/03/2026", "07/03/2026", "13/03/2026"], delimiter=",")
     assert parsed.frame["value"].dt.month.tolist() == [3, 3, 3, 3]

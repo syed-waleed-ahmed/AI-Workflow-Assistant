@@ -160,12 +160,17 @@ day or the month first. The notation is decided per column from all of its value
 can only be day first), then from the other columns of the file. When nothing in the file settles
 it, a semicolon-separated file is read with decimal commas and day-first dates, any other file with
 decimal points and month-first dates, and an import note on the dataset page shows an example of
-the reading and asks you to check it. A column that mixes notations is kept as text.
+the reading and asks you to check it. A column that mixes notations is kept as text. `Jan-23`, as
+Excel shows a month, is January 2023. Labels without a year, such as `January`, stay text.
+
+A CSV file that is not UTF-8 is read in the Windows code page whose words are possible, so names
+such as España, Łódź and Αθήνα keep their letters. A file whose rows have more values than the
+header has names is refused, unless the extra values are empty.
 
 ## Tests
 
 ```bash
-cd backend && pytest            # 500 tests; the model is scripted, nothing calls Groq
+cd backend && pytest            # 592 tests; the model is scripted, nothing calls Groq
 cd frontend && npm run test     # 139 tests (Vitest, Testing Library, axe)
 ```
 

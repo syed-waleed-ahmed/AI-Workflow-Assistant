@@ -102,10 +102,16 @@ Indexes cover the queries that exist: listings by `(user_id, created_at)`, the j
 - The format is decided from the extension **and** confirmed against the file's leading bytes.
 - `.xlsx` archives are inspected before opening (entry count, total uncompressed size,
   compression ratio).
-- CSV encoding and delimiter are detected. The list of missing-value markers is explicit,
-  because pandas' default treats `NA` as missing and would silently drop a region coded "NA".
+- CSV encoding and delimiter are detected. A file that is not UTF-8 is read in the Windows code
+  page that turns its words into possible ones (`app/utils/text_encoding.py`): the code pages
+  differ in a few letters only, so statistics on a table with short names often picked the wrong
+  one. The list of missing-value markers is explicit, because pandas' default treats `NA` as
+  missing and would silently drop a region coded "NA".
+- Rows with more values than the header are read only if the extra values are empty. pandas would
+  take the first column for row labels, and every value would get the wrong name.
 - Text columns that are really numbers (`$1,200.50`, `1.200,50 €`, `45%`, `(300)`) or dates are
-  converted, and each conversion is recorded as a note the user can see. Decimal commas and the
+  converted, and each conversion is recorded as a note the user can see. `Jan-23` is a month, as
+  Excel writes it, and labels without a year (`January`, `10:30`) stay text. Decimal commas and the
   order of day and month are decided for a whole column, never cell by cell
   (`app/utils/column_types.py`): from the values that allow only one reading, then from the other
   columns, then by convention, with a note that asks the user to check. This matters because the
