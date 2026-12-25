@@ -270,12 +270,11 @@ def rate_metric(
     grouped = work.groupby(group_by, dropna=False, observed=True)[["numerator", "denominator"]].sum().reset_index()
     grouped[key] = [_rate(n, d) for n, d in zip(grouped["numerator"], grouped["denominator"], strict=True)]
     grouped = grouped.sort_values(key, ascending=False, na_position="last")
-    shown = grouped.head(30).copy()
-    shown["group"] = _group_label(shown, group_by)
+    shown = grouped.head(30)
     return ToolResult(
         summary=f"{description} by {' / '.join(group_by)}{describe_filters(filters)}. Overall: {overall}{unit}.",
         scalars={f"overall_{key}": overall, "groups": len(grouped)},
-        table=frame_to_table(shown.drop(columns=["group"]), max_rows=30, total_rows=len(grouped)),
+        table=frame_to_table(shown, max_rows=30, total_rows=len(grouped)),
         chart=Chart(
             type="bar",
             title=f"{description} by {' / '.join(group_by)}",
@@ -283,7 +282,10 @@ def rate_metric(
             x_label=" / ".join(group_by),
             y_label=label,
             series=[ChartSeries(key=key, label=label)],
-            data=[{"group": record["group"], key: to_scalar(record[key])} for record in shown.to_dict("records")],
+            data=[
+                {"group": group, key: to_scalar(rate)}
+                for group, rate in zip(_group_label(shown, group_by), shown[key], strict=True)
+            ],
         ),
     )
 

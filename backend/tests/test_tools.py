@@ -96,6 +96,13 @@ def test_rate_metric_ratio_of_sums(sales):
     assert result.scalars["ratio"] == pytest.approx(17350 / 124, abs=1e-4)
 
 
+def test_rate_metric_keeps_a_group_column_that_is_called_group(sales):
+    data = sales.rename(columns={"region": "group"})
+    result = aggregation.rate_metric(data, "status", success_value="won", group_by=["group"])
+    assert result.table.columns == ["group", "numerator", "denominator", "rate_pct"]
+    assert rows_by_first_column(result)["NA"]["rate_pct"] == 80.0
+
+
 def test_rate_metric_requires_exactly_one_mode(sales):
     with pytest.raises(ToolInputError, match="exactly one"):
         aggregation.rate_metric(sales, "revenue")
