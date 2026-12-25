@@ -109,7 +109,7 @@ def test_calculated_columns_do_not_mutate_the_shared_frame(frame):
     ["x' or '1'='1", "@pd.eval('1')", "`a`; drop", "__import__('os')", 'x"; import os; "', "${7*7}", "{{7*7}}"],
 )
 def test_filter_values_are_compared_as_data_never_evaluated(frame, value):
-    """The original tool passed model text to DataFrame.query(); filter values are now plain operands."""
+    """A filter value is a plain operand, whatever it looks like."""
     matched = filtering.apply_filters(frame, [Filter(column="name", op="eq", value=value)])
     assert len(matched) == 0
     contains = filtering.apply_filters(frame, [Filter(column="name", op="contains", value=value)])

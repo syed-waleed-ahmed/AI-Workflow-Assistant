@@ -34,7 +34,7 @@ this scale. The boundaries are drawn so each part can be moved out later (see
 backend/
   app/
     main.py            application factory, request middleware, CORS
-    cli.py             the original command-line interface, on the new engine
+    cli.py             command-line interface: one analysis of a local file
     api/               routes and request dependencies (auth, CSRF, rate limits, pagination)
     core/              settings, database, security primitives, logging, errors, rate limiter
     models/            SQLAlchemy models
@@ -47,8 +47,7 @@ backend/
     utils/             upload validation, column types, DataFrame helpers
   migrations/          Alembic migrations
   tests/               pytest suite
-  scripts/smoke_test.py  end-to-end check against a running deployment
-  scripts/check_accuracy.py  figures from files in ten notations against plain Python
+  scripts/             smoke test of a running deployment, accuracy check of the figures
 frontend/              Next.js application (layout in frontend/README.md)
 docs/                  this document, the deployment guide, OpenAPI schema, screenshots
 data/                  sample datasets for the command line
@@ -105,7 +104,7 @@ Indexes cover the queries that exist: listings by `(user_id, created_at)`, the j
   compression ratio).
 - CSV encoding and delimiter are detected. A file that is not UTF-8 is read in the Windows code
   page that turns its words into possible ones (`app/utils/text_encoding.py`): the code pages
-  differ in a few letters only, so statistics on a table with short names often picked the wrong
+  differ in a few letters only, so statistics on a table with short names often pick the wrong
   one. The list of missing-value markers is explicit, because pandas' default treats `NA` as
   missing and would silently drop a region coded "NA".
 - Rows with more values than the header are read only if the extra values are empty. pandas would
@@ -134,8 +133,8 @@ surface to test.
 
 ## The analysis agent
 
-The original project was a two-node LangGraph ReAct loop (`agent ⇄ tools`). That loop is still
-the core; four stages were added around it.
+The core is a ReAct loop (`agent ⇄ tools`): the model asks for computations and reads their
+results until it has enough. Four stages surround it.
 
 ```mermaid
 flowchart LR

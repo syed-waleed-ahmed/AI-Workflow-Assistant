@@ -68,9 +68,9 @@ flowchart LR
   ground --> done([verified report])
 ```
 
-The `agent ⇄ tools` loop is the ReAct agent this project started as; planning, verification,
-structured reporting and numeric grounding were added around it.
-[docs/architecture.md](docs/architecture.md) explains the design and the reasons behind it.
+The `agent ⇄ tools` loop is a ReAct agent; planning, verification, structured reporting and
+numeric grounding are stages around it. [docs/architecture.md](docs/architecture.md) explains the
+design and the reasons behind it.
 
 ## Tech stack
 
@@ -116,7 +116,7 @@ Open <http://localhost:3000>, create an account, and try the bundled sample data
 
 ### Command line
 
-The original interface still works, on the new engine, with no database or account:
+The same analysis runs from the command line, without a database or an account:
 
 ```bash
 cd backend

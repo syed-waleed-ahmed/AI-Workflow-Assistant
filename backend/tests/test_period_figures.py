@@ -1,4 +1,4 @@
-"""Figures for periods, groups and names that earlier versions reported wrongly."""
+"""Figures at the edges: partial periods, groups that come and go, long names, tiny numbers."""
 
 from __future__ import annotations
 
