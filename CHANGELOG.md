@@ -1,0 +1,178 @@
+# Changelog
+
+All notable changes to this project are documented here. The format is based on
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [1.2.6] - 2026-12-25
+
+Three kinds of CSV files were imported with wrong data and no warning. They are now read correctly or refused with a reason.
+
+### Fixed: wrong data after an upload
+
+- **Extra separators at the end of the rows** (#51). The first column disappeared and every value moved one column to the left. Empty extra values are now ignored. If they are not empty, as with an unquoted `12,50` in a comma-separated file, the upload is refused and the message says what to do.
+- **Months such as `Jan-23`** (#52), as Excel writes them. They were read as a day in the year 1, so January 2023 and January 2024 were added together. They are now January 2023 and January 2024, and an import note shows an example. Labels without a year, such as `January` or `10:30`, stay text.
+- **Accented letters in files saved by Excel on Windows** (#53). "España" became "Espańa", and a filter for the correct name found nothing. The encoding is now chosen by whether the words of the file are possible. In a test with 1,219 small tables in 31 languages, 996 had the right letters, compared with 411 before.
+
+### What to do
+
+- **Upload affected files again** and repeat their analyses. Datasets and reports from before this release keep their values. The preview on the dataset page shows whether a file is affected.
+
+## [1.2.5] - 2026-12-24
+
+Several questions got a wrong figure or no answer. They are now answered correctly.
+
+### Fixed: wrong figures
+
+- A filter up to `2025-03-31` compared with midnight and dropped that whole day when the column has times. A date now means the whole day and `2025-03` the whole month, in filters and when two periods are compared (#48).
+- A product that stopped selling was compared from its own first month to its own last month, and could be reported as growing. Periods without rows now count as zero for sums and counts. For an average, the summary says that there is no data.
+- Growth per period ignored the periods without data in between.
+- Data with one row per month, dated the first of the month, was called incomplete.
+- Numbers below 0.00005 were shown as 0 in reports, exports and on the website.
+
+### Fixed: questions that failed
+
+- Column names longer than 60 characters, as in survey files, looked the same to the model or could not be used. Every column now has its own label.
+- "Latest order per customer" failed because the tool tried to draw a chart of dates.
+- A filter value that does not occur, such as a misspelt country, is now named in the result.
+
+### Fixed: exports and names
+
+- The PDF cut line charts after 40 points without saying so. Lines are now complete, and bar charts say how many bars are shown.
+- The Excel export failed when the data contained a control character.
+- Renaming a dataset to `Sales 2024/2025` saved it as `2025`. It is now `Sales 2024_2025`.
+- Group names now get the same clean-up as cell values before they reach the prompt.
+
+### What to do
+
+- **Run affected analyses again.** Reports written before this release keep their figures. This concerns date filters on columns with times, and growth of products or groups that have months without rows.
+- A filter with an explicit time, such as `2025-03-31T00:00:00`, is still taken exactly.
+
+## [1.2.4] - 2026-12-24
+
+Files written with decimal commas or day-first dates are now read correctly.
+
+### Fixed
+
+- `12,50` was read as 1250, `1.250` in a semicolon-separated file as 1.25, and `05/03/2026` as 3 May even when other rows of the column could only be day first. No warning was shown, and the report's number check could not notice, because it compares the report with the computed values. The notation is now decided for a whole column, then from the other columns of the file (#46).
+- Dates such as `05.03.2026` are read as dates. They stayed text before.
+- When nothing in the file settles the notation, the import note on the dataset page shows an example of the reading and asks you to check it. A column that mixes notations stays text.
+- A number too large for 64 bits no longer turns negative, and a list such as `1,2,3` is no longer read as the number 123.
+
+### Added
+
+- `python -m scripts.check_accuracy` writes the bundled 2,400 orders in ten notations and compares 51 figures per notation with answers computed in plain Python. All 510 match; in 1.2.3, 248 did. It does not measure which tool the model picks for a question, or its wording.
+
+### What to do
+
+- **Upload affected files again.** Datasets uploaded before this release keep the values they were stored with. This concerns files with decimal commas or with the day before the month.
+- A semicolon-separated file in which every number has exactly three digits after a point, and no other column settles the notation, is now read with points for thousands (`1.250` is 1250). Check the import note.
+
+## [1.2.3] - 2026-12-23
+
+A maintenance release. The app's behaviour is unchanged.
+
+### Fixed
+
+- The frontend's `engines` field names the Node.js versions its tools support: 22.22.2 or newer in version 22, 24.15 or newer in version 24, and 26 or newer (#44). On any other version, npm now warns at installation.
+
+### Documentation
+
+- The docs state Groq's current free limits, read on 2026-12-22: 100 requests per day and model instead of 1,000. The estimate of 12 to 15 analyses a day stays (#42).
+- `SECURITY.md` gives the right number of routes the isolation tests cover, 14, and `frontend/README.md` lists the `PROXY_SHARED_SECRET` variable (#43).
+
+## [1.2.2] - 2026-12-22
+
+A maintenance release: current dependencies on both sides. The analysis engine, its tools and the API's behaviour are unchanged.
+
+### Changed
+
+- The backend moves to FastAPI 0.168.4, uvicorn 0.58.0, pyarrow 27.0.0, LangGraph 1.3.5 and Sentry 3.1.0, and the frontend to Next.js 16.5.3, ESLint 10 and current UI packages (#39). A full journey through the app passed on them: 39 checks, no console errors.
+- The frontend's test tools need Node.js 22.22.2 or newer, which the README now says (#40).
+- The README's screenshots are at double density (#38), and it links to a [silent video of 39 seconds](https://www.syedwaleedahmed.me/work/ai-workflow-assistant/#demo) of the app (#41).
+
+### CI
+
+- Each job has a time limit, and the checks also run once a week (#36, #37).
+
+## [1.2.1] - 2026-12-22
+
+Documentation and CI only. The analysis engine, its tools and the API's behaviour are unchanged.
+
+### Changed
+
+- The diagrams in the README and `docs/architecture.md` are drawn in Mermaid, so GitHub renders them (#32).
+- The README's seven screenshots were retaken on the live site in the redesigned interface, and the README counts 138 frontend tests (#33).
+- The dependency audit accepts one advisory without a fixed release, Pillow's `ImageMath` (GHSA-rr9w-vmjp-9cg9), which the backend never calls. `SECURITY.md` records why, and every other advisory still fails CI (#34).
+
+## [1.2.0] - 2026-12-21
+
+A redesigned interface. The analysis engine, its tools and the API's behaviour are unchanged.
+
+### Changed
+
+- **An auditor's ledger** (#30): white paper and a pale green surface, ink text and one ledger green, with a dark variant. Public Sans for the interface, Source Serif 4 for report prose, IBM Plex Mono for code and figures only.
+- A figure in a report and the computation behind it carry the same evidence mark, so the two can be matched by eye.
+- The `motion` animation library is no longer a dependency.
+- The repository's social preview image shows the new look.
+
+## [1.1.1] - 2026-12-14
+
+A maintenance release: dependency and privacy updates, documentation and CI. The analysis engine, its tools and the API's behaviour are unchanged.
+
+### Changed
+
+- **sentry-sdk 3** (from 2.75): the removed `send_default_pii` and `include_local_variables` options give way to `data_collection`, set to turn off every category that can hold dataset contents or personal data, including LLM prompts and replies and client IP headers (#25).
+- **Error reports filter every header that carries the visitor's address**: `x-awa-client-ip` from the frontend proxy, and `True-Client-IP` and `CF-Connecting-IP` from Render's Cloudflare edge (#25).
+- Dependency updates: the Python minor and patch group, the frontend minor and patch groups, `@types/node` 26 and `motion` 15 (#25, #26), and the security fixes `cross-spawn` 7.1.2 and `minimatch` 11.0.10 (#9, #11, #12).
+
+### Documentation
+
+- The README matches the code (#13); a code of conduct, issue templates and a pull request template (#14); the deployment guide links the API's interactive docs (#15).
+- The live test marker names `LIVE_GROQ_API_KEY` (#27).
+
+### CI
+
+- Coverage is reported to Codecov (#16), and Dependabot keeps actions and dependencies current (#16, #17).
+- Every action is pinned to a full commit SHA, and checkout runs with `persist-credentials: false` (#27).
+
+## [1.1.0] - 2026-11-26
+
+A navigation and interface release. The analysis engine, its tools and the API's behaviour are unchanged.
+
+### What's new
+
+- **Reports live inside analyses.** The analyses list shows each conversation's latest report and exports it directly. `/app/reports` redirects to `/app/analyses`, so old bookmarks keep working (#7).
+- **A command menu** in the app header jumps between pages, datasets and analyses (#7).
+- **A visual refresh of the frontend:** a brand gradient, card-based sections, dashboard stat tiles and report cards edged by importance. Sections ease in through a CSS scroll-driven animation that never hides content, so print, no JavaScript and reduced motion still show everything (#6).
+
+### Housekeeping
+
+- `ARCHITECTURE.md` and `DEPLOYMENT.md` moved to `docs/`, a duplicated sample report was removed, and the frontend's shared test file was split beside each module (#7).
+- The repository's social preview image is committed as `docs/social-preview.png` (#8).
+- The version is 1.1.0 in the backend, the frontend and `docs/openapi.json`, and the health test now compares with `__version__`.
+
+## [1.0.0] - 2026-11-14
+
+First release: the command-line demo became a web application for several users.
+
+### Added
+
+- Upload of CSV, TSV, XLSX and XLS files. Each file is validated, typed, profiled and stored privately.
+- Questions in plain language: a LangGraph agent plans the analysis, runs pandas tools and writes a structured report.
+- A check of the figures in a report against the computations behind them, with links from the claims to their evidence.
+- Export as Markdown, PDF, Excel or CSV, accounts, follow-up questions, light and dark themes, and phone layouts.
+
+[Unreleased]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v1.2.6...HEAD
+[1.2.6]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v1.2.5...v1.2.6
+[1.2.5]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v1.2.4...v1.2.5
+[1.2.4]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v1.2.3...v1.2.4
+[1.2.3]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v1.2.2...v1.2.3
+[1.2.2]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v1.2.1...v1.2.2
+[1.2.1]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v1.2.0...v1.2.1
+[1.2.0]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v1.1.1...v1.2.0
+[1.1.1]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v1.1.0...v1.1.1
+[1.1.0]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v1.0.0...v1.1.0
+[1.0.0]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/releases/tag/v1.0.0

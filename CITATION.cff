@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use this work, please cite it as below."
+type: software
+title: "AI Workflow Assistant: an AI data analyst for spreadsheets"
+abstract: >-
+  A web application that answers questions about CSV and Excel files. A language model
+  plans the analysis, pandas computes the figures, and the figures in the factual
+  sections of the report are checked against the computed results.
+authors:
+  - given-names: Syed Waleed
+    family-names: Ahmed
+license: MIT
+repository-code: "https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant"
+url: "https://ai-workflow-assistant-app.vercel.app"
+keywords:
+  - data analysis
+  - ai-agents
+  - tool calling
+  - pandas
