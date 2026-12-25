@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from typing import Annotated, Any, TypedDict
+from typing import Annotated, Any, Literal, TypedDict
 
 import pandas as pd
 from langchain_core.messages import BaseMessage
@@ -14,6 +14,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.agents.evidence import EvidenceLedger
 from app.agents.llm import ModelGateway, RunControl
 from app.schemas.report import ReportDraft
+
+EventKind = Literal["status", "plan", "tool", "verification"]
 
 
 class Plan(BaseModel):
@@ -27,8 +29,8 @@ class Plan(BaseModel):
 class AgentState(TypedDict, total=False):
     """State carried between nodes.
 
-    `messages` is the ReAct transcript (system, user, assistant and tool messages), exactly as in
-    the original CLI agent; the remaining keys track the stages added around that loop.
+    `messages` is the transcript of the ReAct loop (system, user, assistant and tool messages);
+    the remaining keys belong to the stages around that loop.
     """
 
     messages: Annotated[Sequence[BaseMessage], add_messages]
@@ -61,7 +63,7 @@ class RunDeps:
     gateway: ModelGateway
     control: RunControl
     limits: RunLimits
-    emit: Callable[[str, str, dict[str, Any] | None], None]
+    emit: Callable[[EventKind, str, dict[str, Any] | None], None]  # reports progress: kind, label, detail
     ledger: EvidenceLedger = field(default_factory=EvidenceLedger)
     tool_calls: int = 0
 
