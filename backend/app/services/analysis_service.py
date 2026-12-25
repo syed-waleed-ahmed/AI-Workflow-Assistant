@@ -9,32 +9,27 @@ from __future__ import annotations
 import logging
 import uuid
 
-from sqlalchemy import func, select, update
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.config import get_settings
-from app.core.db import utcnow
+from app.core.db import count_rows, utcnow
 from app.core.exceptions import ConflictError, NotFoundError, QuotaExceededError
 from app.models import Analysis, AnalysisEvent, AnalysisMessage, AnalysisStatus, Dataset, Report
 from app.models.analysis import ACTIVE_STATUSES
-from app.services import auth_service, dataset_service
+from app.services import dataset_service, usage_service
 
 logger = logging.getLogger(__name__)
 
 
 def _enforce_limits(db: Session, user_id: uuid.UUID) -> None:
     settings = get_settings()
-    active = db.scalar(
-        select(func.count())
-        .select_from(Analysis)
-        .where(Analysis.user_id == user_id, Analysis.status.in_(ACTIVE_STATUSES))
-    )
-    if int(active or 0) >= settings.max_concurrent_analyses_per_user:
+    if usage_service.active_analyses(db, user_id) >= settings.max_concurrent_analyses_per_user:
         raise ConflictError(
             "You already have an analysis in progress. Wait for it to finish or cancel it first.",
             code="analysis_in_progress",
         )
-    if auth_service.analyses_in_window(db, user_id) >= settings.daily_analysis_limit:
+    if usage_service.analyses_in_window(db, user_id) >= settings.daily_analysis_limit:
         raise QuotaExceededError(
             f"You have used all {settings.daily_analysis_limit} analyses available in a 24-hour period. "
             "Please try again later.",
@@ -100,7 +95,7 @@ def list_analyses(
     conditions = [Analysis.user_id == user_id]
     if dataset_id is not None:
         conditions.append(Analysis.dataset_id == dataset_id)
-    total = int(db.scalar(select(func.count()).select_from(Analysis).where(*conditions)) or 0)
+    total = count_rows(db, Analysis, *conditions)
     rows = db.scalars(
         select(Analysis).where(*conditions).order_by(Analysis.created_at.desc()).limit(limit).offset(offset)
     ).all()

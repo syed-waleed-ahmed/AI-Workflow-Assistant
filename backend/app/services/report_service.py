@@ -15,9 +15,10 @@ from fpdf.fonts import FontFace
 from openpyxl import Workbook
 from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.styles import Font
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.db import count_rows
 from app.core.exceptions import NotFoundError, UnprocessableError
 from app.models import Report
 from app.schemas.report import EvidenceRecord, ReportContent, ReportOut, ReportSummary
@@ -51,7 +52,7 @@ def get_report(db: Session, user_id: uuid.UUID, report_id: uuid.UUID) -> Report:
 
 
 def list_reports(db: Session, user_id: uuid.UUID, *, limit: int, offset: int) -> tuple[list[Report], int]:
-    total = int(db.scalar(select(func.count()).select_from(Report).where(Report.user_id == user_id)) or 0)
+    total = count_rows(db, Report, Report.user_id == user_id)
     rows = db.scalars(
         select(Report).where(Report.user_id == user_id).order_by(Report.created_at.desc()).limit(limit).offset(offset)
     ).all()

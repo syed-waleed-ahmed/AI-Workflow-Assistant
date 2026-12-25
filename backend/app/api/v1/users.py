@@ -11,7 +11,7 @@ from app.schemas.auth import (
     UsageOut,
     UserOut,
 )
-from app.services import auth_service
+from app.services import auth_service, usage_service
 
 router = APIRouter(prefix="/users/me", tags=["users"])
 
@@ -38,7 +38,7 @@ def change_password(payload: ChangePasswordRequest, request: Request, user: Curr
 @router.get("/usage", response_model=UsageOut)
 def usage(user: CurrentUser, db: DbSession) -> UsageOut:
     """Current usage against the account's limits."""
-    return auth_service.usage(db, user.id)
+    return usage_service.account_usage(db, user.id)
 
 
 @router.post("/delete", status_code=status.HTTP_204_NO_CONTENT)

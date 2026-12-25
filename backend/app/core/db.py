@@ -7,7 +7,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import Any, ClassVar
 
-from sqlalchemy import JSON, DateTime, Engine, create_engine, event
+from sqlalchemy import JSON, ColumnElement, DateTime, Engine, create_engine, event, func, select
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.engine import Dialect
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
@@ -95,13 +95,8 @@ def get_session_factory() -> sessionmaker[Session]:
     return _session_factory
 
 
-def reset_engine() -> None:
-    """Dispose the engine so the next call rebuilds it from current settings (used by tests)."""
-    global _engine, _session_factory
-    if _engine is not None:
-        _engine.dispose()
-    _engine = None
-    _session_factory = None
+def count_rows(db: Session, model: type[Base], *conditions: ColumnElement[bool]) -> int:
+    return db.scalar(select(func.count()).select_from(model).where(*conditions)) or 0
 
 
 def get_db() -> Iterator[Session]:

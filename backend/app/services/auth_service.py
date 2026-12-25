@@ -3,10 +3,9 @@
 from __future__ import annotations
 
 import logging
-import uuid
 from datetime import timedelta
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -20,9 +19,7 @@ from app.core.security import (
     password_needs_rehash,
     verify_password,
 )
-from app.models import Analysis, Dataset, Report, UsageRecord, User, UserSession
-from app.models.analysis import ACTIVE_STATUSES
-from app.schemas.auth import UsageOut
+from app.models import User, UserSession
 from app.services import dataset_service
 
 logger = logging.getLogger(__name__)
@@ -106,41 +103,3 @@ def delete_account(db: Session, user: User, *, password: str) -> None:
     db.delete(user)
     db.commit()
     logger.info("user deleted", extra={"user_id": str(user_id)})
-
-
-def usage(db: Session, user_id: uuid.UUID) -> UsageOut:
-    settings = get_settings()
-
-    def _count(model: type, *conditions: object) -> int:
-        return int(db.scalar(select(func.count()).select_from(model).where(*conditions)) or 0)  # type: ignore[arg-type]
-
-    return UsageOut(
-        analyses_today=analyses_in_window(db, user_id),
-        daily_analysis_limit=settings.daily_analysis_limit,
-        analyses_total=_count(UsageRecord, UsageRecord.user_id == user_id),
-        datasets=_count(Dataset, Dataset.user_id == user_id),
-        max_datasets=settings.max_datasets_per_user,
-        storage_used_bytes=dataset_service.storage_used_bytes(db, user_id),
-        storage_quota_bytes=settings.user_storage_quota_bytes,
-        reports=_count(Report, Report.user_id == user_id),
-        max_upload_bytes=settings.max_upload_bytes,
-        max_rows=settings.max_rows,
-        max_columns=settings.max_columns,
-    )
-
-
-def analyses_in_window(db: Session, user_id: uuid.UUID) -> int:
-    """Analysis turns started in the last 24 hours: finished ones plus those still in progress."""
-    since = utcnow() - timedelta(hours=24)
-    # Turns that never reached the model (cancelled while queued, dataset missing) are free.
-    finished = db.scalar(
-        select(func.count())
-        .select_from(UsageRecord)
-        .where(UsageRecord.user_id == user_id, UsageRecord.created_at >= since, UsageRecord.llm_calls > 0)
-    )
-    active = db.scalar(
-        select(func.count())
-        .select_from(Analysis)
-        .where(Analysis.user_id == user_id, Analysis.status.in_(ACTIVE_STATUSES))
-    )
-    return int(finished or 0) + int(active or 0)
