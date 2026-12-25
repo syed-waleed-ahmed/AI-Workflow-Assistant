@@ -1,0 +1,57 @@
+name: Bug report
+description: Report a problem with the web app, the API or the command line.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please don't paste API keys, session cookies or database addresses. Report a vulnerability
+        privately, as [SECURITY.md](https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/blob/main/SECURITY.md) describes, not here.
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where does it happen?
+      multiple: true
+      options:
+        - "Live app"
+        - "Web app, run locally"
+        - "REST API"
+        - "Command line (python -m app.cli)"
+        - "Docker image or own deployment"
+        - "Documentation"
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: |
+        What you did, what you expected, and what happened instead. For a wrong result: the question
+        you asked, and which figure, chart or step is wrong.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: |
+        The steps in the app, the API request, or the command. Describe the file: its type, size, rows and
+        columns. If you can, use the bundled sample (`data/sample_sales.csv`) or a small made-up file.
+        Don't attach data that you aren't allowed to share.
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Error output
+      description: |
+        The message, with the **request ID** shown next to it. On the command line, run it with `--verbose`.
+  - type: textarea
+    id: environment
+    attributes:
+      label: Version and environment
+      description: |
+        Version (at the top of `/docs`), browser or Python and Node.js version, operating system, and for
+        an own deployment the database and the storage.
+    validations:
+      required: true

@@ -1,5 +1,11 @@
+# Text files have LF in the repository and on every platform.
 * text=auto eol=lf
+
+# Never converted or shown as text.
 *.ico binary
 *.jpg binary
 *.png binary
 *.ttf binary
+
+# Generated: left out of the language statistics and folded in diffs.
+package-lock.json linguist-generated=true

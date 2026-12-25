@@ -1,8 +1,20 @@
-# Security
+# Security policy
 
-How the platform protects accounts and data, what is tested, and what is deliberately out of
-scope. To report a vulnerability, open a private security advisory on the GitHub repository
-rather than a public issue.
+How to report a vulnerability, how the platform protects accounts and data, what is tested, and
+what is deliberately out of scope.
+
+## Supported versions
+
+The live app runs the latest version, and only that version gets fixes.
+
+## Reporting a vulnerability
+
+Please don't open a public issue. Report it privately:
+
+- **Preferred:** GitHub's [private vulnerability report](https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/security/advisories/new).
+- **Or** email the maintainer at **syedwaleedahmed9@gmail.com**.
+
+Say what you found, how to reproduce it and what it affects. You can expect an answer within a few days.
 
 ## Threat model
 
