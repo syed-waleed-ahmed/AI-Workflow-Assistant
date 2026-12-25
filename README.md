@@ -15,6 +15,7 @@ are flagged.**
 [Live demo](https://ai-workflow-assistant-app.vercel.app) ·
 [Architecture](docs/architecture.md) ·
 [Deployment](docs/deployment.md) ·
+[Changelog](CHANGELOG.md) ·
 [Contributing](CONTRIBUTING.md)
 
 ![Analysis workspace with a completed, verified report](docs/screenshots/analysis.png)
