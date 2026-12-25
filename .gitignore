@@ -47,15 +47,9 @@ data/*
 !data/sample_data.csv
 !data/sample_sales.csv
 
-# Editors, operating systems and logs
-.vscode/
-.idea/
-*.swp
+# Operating systems and logs
 .DS_Store
 Thumbs.db
 desktop.ini
 logs/
 *.log
-
-# Knowledge graph, generated locally
-graphify-out/
