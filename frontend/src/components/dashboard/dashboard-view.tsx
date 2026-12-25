@@ -1,172 +1,22 @@
 "use client";
 
-import { Database, MessagesSquare, Plus } from "lucide-react";
+import { Database, Plus } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
-import { AnalysisList } from "@/components/analyses/analysis-list";
-import { QuestionComposer } from "@/components/analyses/question-composer";
+import type { ReactNode } from "react";
 import { StatusBadge } from "@/components/analyses/status-badge";
-import { useStartAnalysis } from "@/components/analyses/use-start-analysis";
 import { PageContainer } from "@/components/common/page-header";
 import { EmptyState, ErrorState } from "@/components/common/states";
-import { QualityBadge } from "@/components/datasets/badges";
-import { DatasetUploader } from "@/components/datasets/dataset-uploader";
-import { UploadDialog } from "@/components/datasets/upload-dialog";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { NativeSelect } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { LoadingRegion, Skeleton } from "@/components/ui/skeleton";
-import type { AnalysisSummary, DatasetSummary } from "@/lib/api/types";
+import type { AnalysisSummary } from "@/lib/api/types";
 import { isActiveStatus } from "@/lib/api/types";
 import { formatInteger } from "@/lib/format";
-import {
-  useAnalyses,
-  useDatasets,
-  useDatasetSuggestions,
-  useMe,
-  useReports,
-  useUsage,
-} from "@/lib/query/hooks";
+import { useAnalyses, useDatasets, useMe, useReports, useUsage } from "@/lib/query/hooks";
 import { dailyLimitReached } from "@/lib/usage";
-
-const ONBOARDING_STEPS = [
-  {
-    title: "Upload a dataset",
-    text: "CSV, TSV or Excel. It is validated, profiled and stored privately in your account.",
-  },
-  {
-    title: "Ask a question",
-    text: "In plain language. The assistant plans the analysis and runs deterministic computations on your data.",
-  },
-  {
-    title: "Read a verified report",
-    text: "Every figure is checked against the computed results and links to the calculation behind it.",
-  },
-] as const;
-
-function Onboarding() {
-  const router = useRouter();
-  return (
-    <section aria-labelledby="onboarding-title" className="space-y-6">
-      <div className="space-y-1">
-        <h2 id="onboarding-title" className="text-base font-semibold">
-          Get started
-        </h2>
-        <p className="text-sm text-muted-foreground">
-          You have no datasets yet. Upload one, or use the sample, to run your first analysis.
-        </p>
-      </div>
-      <ol className="grid border-y border-border md:grid-cols-3">
-        {ONBOARDING_STEPS.map((step, index) => (
-          <li
-            key={step.title}
-            className="flex gap-3 border-b border-border py-4 last:border-b-0 md:border-b-0 md:px-5 md:first:pl-0 md:not-first:border-l"
-          >
-            <span className="tabular text-sm leading-5 font-semibold text-accent-text">
-              {index + 1}
-            </span>
-            <div className="space-y-1">
-              <p className="text-sm leading-5 font-semibold">{step.title}</p>
-              <p className="text-sm leading-6 text-muted-foreground">{step.text}</p>
-            </div>
-          </li>
-        ))}
-      </ol>
-      <DatasetUploader
-        onUploaded={(dataset) => {
-          router.push(`/app/analyses/new?dataset=${dataset.id}`);
-        }}
-      />
-    </section>
-  );
-}
-
-function QuickStart({
-  datasets,
-  limitReached,
-}: {
-  datasets: readonly DatasetSummary[];
-  limitReached: boolean;
-}) {
-  const [selected, setSelected] = useState<string>(datasets[0]?.id ?? "");
-  const [uploadOpen, setUploadOpen] = useState(false);
-  const datasetId = datasets.some((dataset) => dataset.id === selected)
-    ? selected
-    : (datasets[0]?.id ?? "");
-  const suggestions = useDatasetSuggestions(datasetId || undefined);
-  const { start, pending } = useStartAnalysis();
-
-  return (
-    <Card>
-      <CardHeader className="gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="space-y-1">
-          <CardTitle>Start an analysis</CardTitle>
-          <CardDescription>Pick a dataset and ask a question about it.</CardDescription>
-        </div>
-        <Button variant="outline" size="sm" className="w-fit" onClick={() => setUploadOpen(true)}>
-          <Plus aria-hidden="true" />
-          Upload dataset
-        </Button>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="flex max-w-md flex-col gap-1.5">
-          <Label htmlFor="quick-start-dataset">Dataset</Label>
-          <NativeSelect
-            id="quick-start-dataset"
-            value={datasetId}
-            onChange={(event) => setSelected(event.target.value)}
-          >
-            {datasets.map((dataset) => (
-              <option key={dataset.id} value={dataset.id}>
-                {dataset.name} ({formatInteger(dataset.row_count)} rows)
-              </option>
-            ))}
-          </NativeSelect>
-        </div>
-        <QuestionComposer
-          label="Question about the selected dataset"
-          placeholder="For example: which regions are underperforming, and why?"
-          onSubmit={(question) => start(datasetId, question)}
-          pending={pending}
-          disabled={limitReached || !datasetId}
-          disabledReason="You have reached the analysis limit for the last 24 hours."
-          suggestions={limitReached ? [] : (suggestions.data?.questions ?? []).slice(0, 3)}
-        />
-      </CardContent>
-      <UploadDialog open={uploadOpen} onOpenChange={setUploadOpen} />
-    </Card>
-  );
-}
-
-interface Stat {
-  label: string;
-  value: string;
-  href: string;
-}
-
-/** Headline counts for a returning user as one ruled row, each leading to where they live. */
-function StatTiles({ stats }: { stats: readonly Stat[] }) {
-  return (
-    <ul className="grid grid-cols-3 divide-x divide-border overflow-hidden rounded-lg border border-border">
-      {stats.map((stat) => (
-        <li key={stat.label} className="min-w-0">
-          <Link
-            href={stat.href}
-            aria-label={`${stat.label}: ${stat.value}`}
-            className="flex h-full min-w-0 flex-col gap-0.5 px-3 py-3 transition-colors hover:bg-surface focus-visible:-outline-offset-2 sm:px-5"
-          >
-            <span className="truncate text-sm leading-5 text-muted-foreground">{stat.label}</span>
-            <span className="tabular text-xl leading-7 font-semibold tracking-tight sm:text-2xl sm:leading-8">
-              {stat.value}
-            </span>
-          </Link>
-        </li>
-      ))}
-    </ul>
-  );
-}
+import { Onboarding } from "./onboarding";
+import { QuickStart } from "./quick-start";
+import { RecentWork } from "./recent-work";
+import { StatTiles } from "./stat-tiles";
 
 function ActiveBanner({ analysis }: { analysis: AnalysisSummary }) {
   return (
@@ -180,53 +30,6 @@ function ActiveBanner({ analysis }: { analysis: AnalysisSummary }) {
         View progress
       </span>
     </Link>
-  );
-}
-
-function SectionHeading({
-  title,
-  href,
-  linkLabel,
-}: {
-  title: string;
-  href: string;
-  linkLabel: string;
-}) {
-  return (
-    <div className="flex items-center justify-between gap-3">
-      <h2 className="text-sm font-semibold">{title}</h2>
-      <Link
-        href={href}
-        className="rounded-sm text-sm text-muted-foreground underline-offset-4 transition-colors hover:text-foreground hover:underline"
-      >
-        {linkLabel}
-      </Link>
-    </div>
-  );
-}
-
-function DatasetPreviewList({ datasets }: { datasets: readonly DatasetSummary[] }) {
-  return (
-    <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
-      {datasets.map((dataset) => (
-        <li key={dataset.id}>
-          <Link
-            href={`/app/datasets/${dataset.id}`}
-            className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-surface focus-visible:-outline-offset-2"
-          >
-            <Database className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium">{dataset.name}</p>
-              <p className="tabular text-xs text-muted-foreground">
-                {formatInteger(dataset.row_count)} rows × {formatInteger(dataset.column_count)}{" "}
-                columns
-              </p>
-            </div>
-            <QualityBadge score={dataset.quality_score} />
-          </Link>
-        </li>
-      ))}
-    </ul>
   );
 }
 
@@ -255,7 +58,7 @@ export function DashboardView() {
   const loading = datasets.isPending || analyses.isPending;
   const failed = datasets.isError ? datasets : analyses.isError ? analyses : null;
 
-  let body: React.ReactNode;
+  let body: ReactNode;
   if (loading) {
     body = <DashboardSkeleton />;
   } else if (failed) {
@@ -318,34 +121,7 @@ export function DashboardView() {
           />
         )}
 
-        <div className="grid gap-6 lg:grid-cols-2">
-          <section className="space-y-3" aria-label="Recent analyses">
-            <SectionHeading title="Recent analyses" href="/app/analyses" linkLabel="View all" />
-            {analyses.data.items.length > 0 ? (
-              <AnalysisList items={analyses.data.items} />
-            ) : (
-              <EmptyState
-                icon={MessagesSquare}
-                title="No analyses yet"
-                description="Ask a question about one of your datasets to create the first one."
-                className="py-8"
-              />
-            )}
-          </section>
-          <section className="space-y-3" aria-label="Datasets">
-            <SectionHeading title="Datasets" href="/app/datasets" linkLabel="View all" />
-            {datasets.data.items.length > 0 ? (
-              <DatasetPreviewList datasets={datasets.data.items} />
-            ) : (
-              <EmptyState
-                icon={Database}
-                title="No datasets"
-                description="Upload a file to see it here."
-                className="py-8"
-              />
-            )}
-          </section>
-        </div>
+        <RecentWork analyses={analyses.data.items} datasets={datasets.data.items} />
       </>
     );
   }
