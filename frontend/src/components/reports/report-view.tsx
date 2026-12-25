@@ -2,13 +2,13 @@
 
 import { CircleAlert } from "lucide-react";
 import { createElement, useCallback, useId, useMemo, useState, type ReactNode } from "react";
+import { ChartRenderer } from "@/components/charts/chart-renderer";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { Level, ReportContent } from "@/lib/api/types";
 import { DateTime } from "@/components/common/date-time";
 import { formatInteger, formatPercent, pluralize } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { ChartRenderer } from "./chart-renderer";
 import { EvidenceChip, EvidenceChips, EvidenceContext, EvidenceItem } from "./evidence";
 import { FigureCheck, isFigureUnverified, VerificationBadge } from "./verification-badge";
 
