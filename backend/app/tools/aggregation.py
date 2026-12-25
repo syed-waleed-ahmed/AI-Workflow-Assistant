@@ -8,7 +8,7 @@ import pandas as pd
 from pydantic import BaseModel, Field
 
 from app.tools.filtering import Derived, Filter, apply_filters, describe_filters, prepare
-from app.tools.types import Chart, ChartSeries, Table, ToolInputError, ToolResult
+from app.tools.types import Chart, ChartSeries, Scalar, Table, ToolInputError, ToolResult
 from app.utils.dataframe_utils import (
     clean_number,
     frame_to_table,
@@ -199,6 +199,19 @@ def pivot(
     )
 
 
+def _successes(series: pd.Series, success_value: str | float | bool) -> pd.Series:
+    """1 for every row of the column that equals the value, else 0."""
+    hits: pd.Series
+    if pd.api.types.is_numeric_dtype(series) or pd.api.types.is_bool_dtype(series):
+        try:
+            hits = series.astype("float64") == float(success_value)
+        except (TypeError, ValueError) as exc:
+            raise ToolInputError(f"'{success_value}' is not a valid value for numeric column '{series.name}'.") from exc
+    else:
+        hits = series.astype("string").str.strip().str.casefold() == str(success_value).strip().casefold()
+    return hits.fillna(False).astype("float64")
+
+
 def rate_metric(
     df: pd.DataFrame,
     numerator_column: str,
@@ -233,18 +246,9 @@ def rate_metric(
         work["denominator"] = require_numeric(data, denominator_column).astype("float64")
         description = f"sum({numerator_column}) / sum({denominator_column})"
     else:
-        series = data[numerator_column]
-        if pd.api.types.is_numeric_dtype(series) or pd.api.types.is_bool_dtype(series):
-            try:
-                hits = series.astype("float64") == float(success_value)  # type: ignore[arg-type]
-            except (TypeError, ValueError) as exc:
-                raise ToolInputError(
-                    f"'{success_value}' is not a valid value for numeric column '{numerator_column}'."
-                ) from exc
-        else:
-            hits = series.astype("string").str.strip().str.casefold() == str(success_value).strip().casefold()
-        work["numerator"] = hits.fillna(False).astype("float64")
-        work["denominator"] = series.notna().astype("float64")
+        assert success_value is not None
+        work["numerator"] = _successes(data[numerator_column], success_value)
+        work["denominator"] = data[numerator_column].notna().astype("float64")
         description = f"share of rows where {numerator_column} = {success_value}"
 
     def _rate(numerator: float, denominator: float) -> float | None:
@@ -314,8 +318,8 @@ def segment(
     ranked = per_member.rank(method="first", ascending=False)
     tier_index = pd.qcut(ranked, q=segments, labels=False)
     total = float(per_member.sum())
-    rows: list[list[object]] = []
-    chart_data: list[dict[str, object]] = []
+    rows: list[list[Scalar]] = []
+    chart_data: list[dict[str, Scalar]] = []
     for tier in range(segments):
         members = per_member[tier_index == tier]
         label = f"Tier {tier + 1}" + (" (highest)" if tier == 0 else " (lowest)" if tier == segments - 1 else "")
@@ -339,10 +343,10 @@ def segment(
             f"{len(per_member)} {member_label} split into {segments} tiers by {value_column}. "
             f"The top tier holds {top_share}% of total {value_column}."
         ),
-        scalars={"members": len(per_member), "total_value": clean_number(total), "top_tier_share_pct": top_share},  # type: ignore[dict-item]
+        scalars={"members": len(per_member), "total_value": clean_number(total), "top_tier_share_pct": top_share},
         table=Table(
             columns=["segment", "members", "total_value", "share_of_value_pct", "mean_value", "min_value", "max_value"],
-            rows=rows,  # type: ignore[arg-type]
+            rows=rows,
             total_rows=len(rows),
         ),
         chart=Chart(
@@ -352,6 +356,6 @@ def segment(
             x_label="Tier",
             y_label="Share of value (%)",
             series=[ChartSeries(key="share_of_value_pct", label="Share of value (%)")],
-            data=chart_data,  # type: ignore[arg-type]
+            data=chart_data,
         ),
     )

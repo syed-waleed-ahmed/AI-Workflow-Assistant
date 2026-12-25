@@ -67,7 +67,7 @@ def get_events(
     analysis = analysis_service.get_analysis(db, user.id, analysis_id)
     events = analysis_service.list_events(db, analysis, after=after)
     return EventsOut(
-        status=analysis.status,  # type: ignore[arg-type]
+        status=analysis.status,
         turn=analysis.turn,
         error=analysis.error,
         events=[EventOut.model_validate(event) for event in events],

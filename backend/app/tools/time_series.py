@@ -9,7 +9,7 @@ import pandas as pd
 
 from app.tools.aggregation import COUNT_AGGS, NUMERIC_ONLY_AGGS, Agg
 from app.tools.filtering import Derived, Filter, apply_filters, describe_filters, prepare
-from app.tools.types import Chart, ChartSeries, Table, ToolInputError, ToolResult
+from app.tools.types import Chart, ChartSeries, Scalar, Table, ToolInputError, ToolResult
 from app.utils.dataframe_utils import (
     clean_number,
     date_span,
@@ -164,8 +164,8 @@ def time_series(
         frame[rolling_key] = series.rolling(window, min_periods=window).mean().to_numpy()
         chart_series.append(ChartSeries(key=rolling_key, label=f"{window}-{period_name} rolling average"))
 
-    notes: list[str] = _partial_period_notes(data[date_column], series.index, freq)
-    scalars: dict[str, object] = {"periods": len(values), "first_period": labels[0], "last_period": labels[-1]}
+    notes = _partial_period_notes(data[date_column], pd.PeriodIndex(series.index), freq)
+    scalars: dict[str, Scalar] = {"periods": len(values), "first_period": labels[0], "last_period": labels[-1]}
     present = np.flatnonzero(~np.isnan(values))
     valid = values[present]
     if len(valid):
@@ -236,7 +236,7 @@ def time_series(
             f"{metric} per {period_name} from {labels[0]} to {labels[-1]} ({len(values)} periods)"
             f"{describe_filters(filters)}. Trend: {direction}."
         ),
-        scalars=scalars,  # type: ignore[arg-type]
+        scalars=scalars,
         table=frame_to_table(frame, max_rows=60),
         chart=Chart(
             type="line",
@@ -286,7 +286,7 @@ def _grouped_series(
 
     first_label, last_label = str(frame["period"].iloc[0]), str(frame["period"].iloc[-1])
     growth_rows: list[str] = []
-    scalars: dict[str, object] = {
+    scalars: dict[str, Scalar] = {
         "periods": len(frame),
         "groups_shown": len(groups),
         "first_period": first_label,
@@ -321,7 +321,7 @@ def _grouped_series(
             f"Change from the first {period_name} ({first_label}) to the last {period_name} ({last_label}): "
             f"{'; '.join(growth_rows) or 'not enough periods'}."
         ),
-        scalars=scalars,  # type: ignore[arg-type]
+        scalars=scalars,
         table=frame_to_table(frame, max_rows=60),
         chart=Chart(
             type="line",
@@ -490,18 +490,21 @@ def time_anomalies(
             scalars={"periods": len(values), "anomalies": 0, "median": clean_number(median)},
             notes=["More than half of the periods share the same value, so the spread (MAD) is zero."],
         )
-    scores = 0.6745 * (values - median) / mad
-    flagged = scores[scores.abs() > threshold].sort_values(key=lambda s: s.abs(), ascending=False)
-    rows: list[list[object]] = [
+    observed = pd.DataFrame({"value": values, "score": 0.6745 * (values - median) / mad})
+    observed.insert(0, "label", [_period_label(period, freq) for period in pd.PeriodIndex(values.index)])
+    flagged = observed[observed["score"].abs() > threshold].sort_values(
+        "score", key=lambda scores: scores.abs(), ascending=False
+    )
+    rows: list[list[Scalar]] = [
         [
-            _period_label(period, freq),
-            clean_number(values[period]),
+            label,
+            clean_number(value),
             clean_number(median),
-            round(100.0 * (values[period] - median) / abs(median), 2) if median else None,
+            round(100.0 * (value - median) / abs(median), 2) if median else None,
             round(float(score), 2),
             "high" if score > 0 else "low",
         ]
-        for period, score in flagged.head(25).items()
+        for label, value, score in flagged.head(25).itertuples(index=False, name=None)
     ]
     flagged_labels = {row[0] for row in rows}
     return ToolResult(
@@ -517,7 +520,7 @@ def time_anomalies(
         },
         table=Table(
             columns=["period", metric, "typical_value", "deviation_pct", "modified_z", "direction"],
-            rows=rows,  # type: ignore[arg-type]
+            rows=rows,
             total_rows=len(flagged),
             truncated=len(flagged) > len(rows),
         )
@@ -535,11 +538,11 @@ def time_anomalies(
             ],
             data=[
                 {
-                    "period": (label := _period_label(period, freq)),
+                    "period": label,
                     metric: clean_number(value),
                     "anomaly": clean_number(value) if label in flagged_labels else None,
                 }
-                for period, value in values.items()
+                for label, value in zip(observed["label"], observed["value"], strict=True)
             ],
         ),
     )

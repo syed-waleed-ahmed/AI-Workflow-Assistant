@@ -8,14 +8,15 @@ installed) on a memory-constrained host.
 from __future__ import annotations
 
 import math
-from typing import Literal
+from itertools import combinations
+from typing import Literal, NamedTuple
 
 import numpy as np
 import pandas as pd
 
 from app.tools.dataset_overview import classify_column
 from app.tools.filtering import Filter, apply_filters, describe_filters
-from app.tools.types import Chart, Table, ToolInputError, ToolResult
+from app.tools.types import Chart, Scalar, Table, ToolInputError, ToolResult
 from app.utils.dataframe_utils import clean_number, numeric_columns, require_columns, require_numeric, to_scalar
 
 MAX_CORRELATION_COLUMNS = 12
@@ -82,6 +83,17 @@ def _strength(r: float) -> str:
     return "negligible"
 
 
+class _Pair(NamedTuple):
+    """One row of the correlation table."""
+
+    column_a: str
+    column_b: str
+    r: float
+    n: int
+    p_value: float
+    strength: str
+
+
 def correlation(
     df: pd.DataFrame,
     columns: list[str] | None = None,
@@ -104,44 +116,42 @@ def correlation(
         selected = selected[:MAX_CORRELATION_COLUMNS]
 
     numeric = data[selected].astype("float64")
-    matrix = numeric.corr(method=method)
-    pairs: list[list[object]] = []
-    for i, left in enumerate(selected):
-        for right in selected[i + 1 :]:
-            r = matrix.loc[left, right]
-            n = int((numeric[left].notna() & numeric[right].notna()).sum())
-            if pd.isna(r) or n < 3:
-                continue
-            r = float(r)
-            p_value = 0.0 if abs(r) >= 1.0 else t_test_p_value(r * math.sqrt((n - 2) / (1.0 - r * r)), n - 2)
-            pairs.append([left, right, round(r, 3), n, round(p_value, 4), _strength(r)])
-    pairs.sort(key=lambda row: abs(float(row[2])), reverse=True)  # type: ignore[arg-type]
+    matrix = numeric.corr(method=method).to_numpy()
+    pairs: list[_Pair] = []
+    for (i, left), (j, right) in combinations(enumerate(selected), 2):
+        r = float(matrix[i, j])
+        n = int((numeric[left].notna() & numeric[right].notna()).sum())
+        if math.isnan(r) or n < 3:
+            continue
+        p_value = 0.0 if abs(r) >= 1.0 else t_test_p_value(r * math.sqrt((n - 2) / (1.0 - r * r)), n - 2)
+        pairs.append(_Pair(left, right, round(r, 3), n, round(p_value, 4), _strength(r)))
+    pairs.sort(key=lambda pair: abs(pair.r), reverse=True)
 
-    smallest_n = min((int(row[3]) for row in pairs), default=0)  # type: ignore[call-overload]
+    smallest_n = min((pair.n for pair in pairs), default=0)
     if smallest_n and smallest_n < 30:
         notes.append(f"Some pairs rest on as few as {smallest_n} rows; small samples make correlations unstable.")
     notes.append("Correlation measures association, not causation.")
 
-    heatmap = [
-        {"x": left, "y": right, "value": clean_number(matrix.loc[left, right], 3)}
-        for left in selected
-        for right in selected
+    heatmap: list[dict[str, Scalar]] = [
+        {"x": left, "y": right, "value": clean_number(matrix[i, j], 3)}
+        for i, left in enumerate(selected)
+        for j, right in enumerate(selected)
     ]
     top = pairs[0] if pairs else None
     return ToolResult(
         summary=(
             f"{method.capitalize()} correlation across {len(selected)} numeric columns over {len(data)} rows"
             f"{describe_filters(filters)}."
-            + (f" Strongest: {top[0]} vs {top[1]} (r = {top[2]}, {top[5]})." if top else "")
+            + (f" Strongest: {top.column_a} vs {top.column_b} (r = {top.r}, {top.strength})." if top else "")
         ),
         scalars={"columns": len(selected), "pairs": len(pairs)},
         table=Table(
-            columns=["column_a", "column_b", "r", "n", "p_value", "strength"],
-            rows=pairs[:20],  # type: ignore[arg-type]
+            columns=list(_Pair._fields),
+            rows=[list(pair) for pair in pairs[:20]],
             total_rows=len(pairs),
             truncated=len(pairs) > 20,
         ),
-        chart=Chart(type="heatmap", title=f"{method.capitalize()} correlation matrix", x_key="x", data=heatmap),  # type: ignore[arg-type]
+        chart=Chart(type="heatmap", title=f"{method.capitalize()} correlation matrix", x_key="x", data=heatmap),
         notes=notes,
     )
 
@@ -178,7 +188,7 @@ def compare_groups(
 
     a, b = _sample(group_a), _sample(group_b)
     mean_a, mean_b = float(a.mean()), float(b.mean())
-    scalars: dict[str, object] = {
+    scalars: dict[str, Scalar] = {
         "group_a": group_a,
         "group_b": group_b,
         "n_a": len(a),
@@ -229,7 +239,7 @@ def compare_groups(
             f"Mean {value_column}: {group_a} = {clean_number(mean_a)} (n={len(a)}) vs "
             f"{group_b} = {clean_number(mean_b)} (n={len(b)}){describe_filters(filters)}. Difference is {verdict}."
         ),
-        scalars=scalars,  # type: ignore[arg-type]
+        scalars=scalars,
         notes=notes,
     )
 
@@ -243,7 +253,7 @@ def scatter(df: pd.DataFrame, x_column: str, y_column: str, filters: list[Filter
     if len(both) < 3:
         raise ToolInputError("Fewer than 3 rows have both values; a relationship cannot be assessed.")
     r = float(both["x"].corr(both["y"]))
-    scalars: dict[str, object] = {"n": len(both), "r": round(r, 3) if not math.isnan(r) else None}
+    scalars: dict[str, Scalar] = {"n": len(both), "r": round(r, 3) if not math.isnan(r) else None}
     notes = ["Correlation measures association, not causation."]
     if not math.isnan(r) and both["x"].nunique() > 1:
         slope, intercept = np.polyfit(both["x"], both["y"], 1)
@@ -261,7 +271,7 @@ def scatter(df: pd.DataFrame, x_column: str, y_column: str, filters: list[Filter
         notes.append(f"Chart shows a random sample of 300 of {len(both)} points; statistics use all points.")
     return ToolResult(
         summary=f"{y_column} vs {x_column} over {len(both)} rows{describe_filters(filters)}: r = {scalars['r']}.",
-        scalars=scalars,  # type: ignore[arg-type]
+        scalars=scalars,
         chart=Chart(
             type="scatter",
             title=f"{y_column} vs {x_column}",

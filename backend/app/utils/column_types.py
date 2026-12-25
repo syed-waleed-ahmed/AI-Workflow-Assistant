@@ -209,15 +209,15 @@ def _other_dates(series: pd.Series) -> pd.Series | None:
     # pandas gives a time of day the date of today.
     if sample.str.fullmatch(_TIME).mean() > 1 - MIN_SHARE:
         return None
-    for options in ({"format": "ISO8601"}, {}, {"format": "mixed"}):
+    for notation in ("ISO8601", None, "mixed"):
         try:
             with warnings.catch_warnings():
                 # pandas warns when it falls back to per-element parsing; that fallback is intended.
                 warnings.simplefilter("ignore", UserWarning)
-                if pd.to_datetime(sample, errors="coerce", **options).notna().mean() < MIN_SHARE:
+                if pd.to_datetime(sample, errors="coerce", format=notation).notna().mean() < MIN_SHARE:
                     continue
-                parsed = pd.to_datetime(values, errors="coerce", **options)
-            if options.get("format") != "ISO8601":
+                parsed = pd.to_datetime(values, errors="coerce", format=notation)
+            if notation != "ISO8601":
                 # The year 1 is what pandas fills in for "January" or "5 March".
                 parsed = parsed.where(parsed.dt.year != 1)
         except (ValueError, TypeError, OverflowError):
@@ -239,8 +239,9 @@ def _is_text(series: pd.Series) -> bool:
 
 
 def _naive(dates: pd.Series) -> pd.Series:
+    """Dates without a time zone; those that have one are converted to UTC first."""
     if getattr(dates.dt, "tz", None) is not None:
-        return dates.dt.tz_convert("UTC").dt.tz_localize(None)
+        dates = dates.dt.tz_convert("UTC").dt.tz_localize(None)
     return dates
 
 
@@ -316,7 +317,7 @@ def infer_types(
                 continue
         # Mixed-type object columns cannot be stored in Parquet; keep them as text.
         text = series.astype("string").str.strip()
-        frame[name] = text.where(text != "", pd.NA)
+        frame[name] = text.where(text != "")
     return frame
 
 
