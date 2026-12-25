@@ -91,7 +91,7 @@ function isNumberColumn(table: DataTable, index: number): boolean {
 }
 
 /** A computed result table, shown exactly as the tool returned it. */
-export function EvidenceTable({ table, label }: { table: DataTable; label: string }) {
+function EvidenceTable({ table, label }: { table: DataTable; label: string }) {
   const numeric = table.columns.map((_, index) => isNumberColumn(table, index));
   return (
     <div className="space-y-1.5">
@@ -157,7 +157,7 @@ interface EvidenceItemProps {
   expanded: boolean;
   onToggle: () => void;
   domId: string;
-  /** Downloads this record's table as CSV; omitted when the report is not stored (the example). */
+  /** Downloads this record's table as CSV. Omitted when the report is not stored on the API. */
   onDownloadTable?: (evidenceId: string) => Promise<unknown>;
 }
 

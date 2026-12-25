@@ -39,7 +39,7 @@ export function KindBadge({ kind }: { kind: string }) {
   );
 }
 
-export function qualityTone(score: number): BadgeTone {
+function qualityTone(score: number): BadgeTone {
   if (score >= 85) return "success";
   if (score >= 60) return "warning";
   return "danger";
@@ -56,14 +56,10 @@ export function QualityBadge({ score }: { score: number }) {
 
 const SEVERITY_TONE: Record<string, BadgeTone> = {
   high: "danger",
-  error: "danger",
-  critical: "danger",
   medium: "warning",
-  warning: "warning",
   low: "neutral",
-  info: "neutral",
 };
 
 export function SeverityBadge({ severity }: { severity: string }) {
-  return <Badge tone={SEVERITY_TONE[severity.toLowerCase()] ?? "neutral"}>{severity}</Badge>;
+  return <Badge tone={SEVERITY_TONE[severity] ?? "neutral"}>{severity}</Badge>;
 }

@@ -18,7 +18,6 @@ import {
 } from "recharts";
 import type { Chart, ChartSeries } from "@/lib/api/types";
 import { formatCompact, formatNumber, isNumeric } from "@/lib/format";
-import { cn } from "@/lib/utils";
 import {
   buildHeatmap,
   describeChart,
@@ -76,13 +75,11 @@ function ChartTooltip({
   active,
   payload,
   label,
-  labelPrefix,
   maxWidth,
 }: {
   active?: boolean;
   payload?: readonly TooltipEntry[];
   label?: unknown;
-  labelPrefix?: string;
   /** Keeps the tooltip inside narrow charts. */
   maxWidth?: number;
 }) {
@@ -93,10 +90,7 @@ function ChartTooltip({
       style={maxWidth ? { maxWidth } : undefined}
     >
       {label !== undefined && label !== "" ? (
-        <p className="mb-1 font-medium wrap-break-word text-foreground">
-          {labelPrefix ? `${labelPrefix}: ` : ""}
-          {String(label)}
-        </p>
+        <p className="mb-1 font-medium wrap-break-word text-foreground">{String(label)}</p>
       ) : null}
       <ul className="space-y-0.5">
         {payload.map((entry, index) => (
@@ -419,11 +413,10 @@ function Plot({
   );
 }
 
-export interface ChartRendererProps {
+interface ChartRendererProps {
   chart: Chart;
   /** Rendered next to the title, e.g. a link to the evidence the chart was built from. */
   source?: ReactNode;
-  className?: string;
 }
 
 /**
@@ -431,7 +424,7 @@ export interface ChartRendererProps {
  * decisions made are presentational (formatting, colours, and splitting measures of very
  * different scale into separate panels).
  */
-export function ChartRenderer({ chart, source, className }: ChartRendererProps) {
+export function ChartRenderer({ chart, source }: ChartRendererProps) {
   const data = (chart.data ?? []) as ChartPoint[];
   const series = (chart.series ?? []).map((item, index) => ({ item, color: seriesColor(index) }));
 
@@ -513,12 +506,7 @@ export function ChartRenderer({ chart, source, className }: ChartRendererProps) 
   }
 
   return (
-    <figure
-      className={cn(
-        "flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-card p-4",
-        className,
-      )}
-    >
+    <figure className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-card p-4">
       <figcaption className="flex items-start justify-between gap-3">
         <div className="min-w-0 space-y-0.5">
           <p className="text-sm leading-5 font-medium wrap-break-word">{chart.title}</p>

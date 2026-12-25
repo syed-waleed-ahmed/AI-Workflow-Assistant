@@ -129,7 +129,6 @@ function CommandShortcut({ className, ...props }: ComponentProps<"span">) {
 }
 
 export {
-  Command,
   CommandDialog,
   CommandEmpty,
   CommandGroup,

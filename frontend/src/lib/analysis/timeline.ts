@@ -39,9 +39,8 @@ function stepKind(kind: string): StepKind {
  * Turns the polled event stream into timeline steps.
  *
  * Tool events arrive in pairs ("running" then "done" or "failed") sharing an evidence id and
- * collapse into one step; a failed computation is shown as stopped with no result. A step left
- * running when something else happens (an older API that did not report failures) is treated
- * the same way.
+ * collapse into one step; a failed computation is shown as stopped with no result, and so is one
+ * that never reported how it ended.
  * A status step describes what the backend is doing right now, so it stays "running" until a
  * later event shows the work has moved on. Nothing is invented: every step corresponds to at
  * least one event.

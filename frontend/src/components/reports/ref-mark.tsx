@@ -8,10 +8,8 @@ export const REF_MARK =
   "tabular inline-flex h-5 shrink-0 items-center rounded-[3px] border-l-2 pr-1.5 pl-1 text-xs leading-none font-semibold";
 
 /** The mark on its own, for where it names a record rather than linking to one. */
-export function RefMark({ id, className }: { id: string; className?: string }) {
+export function RefMark({ id }: { id: string }) {
   return (
-    <span className={cn(REF_MARK, "border-primary bg-accent-soft text-accent-text", className)}>
-      {id}
-    </span>
+    <span className={cn(REF_MARK, "border-primary bg-accent-soft text-accent-text")}>{id}</span>
   );
 }

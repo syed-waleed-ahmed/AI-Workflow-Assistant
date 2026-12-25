@@ -95,9 +95,8 @@ export interface ReportViewProps {
   headingLevel?: HeadingLevel;
   /** Rendered beside the title: export menu, link to the full report… */
   actions?: ReactNode;
-  /** Enables per-table CSV downloads. Omitted for the unauthenticated example. */
+  /** Enables per-table CSV downloads. Omitted when the report is not stored on the API. */
   onDownloadTable?: (evidenceId: string) => Promise<unknown>;
-  className?: string;
 }
 
 /**
@@ -110,7 +109,6 @@ export function ReportView({
   headingLevel = 2,
   actions,
   onDownloadTable,
-  className,
 }: ReportViewProps) {
   const domPrefix = useId();
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
@@ -156,7 +154,7 @@ export function ReportView({
 
   return (
     <EvidenceContext.Provider value={context}>
-      <article className={cn("flex min-w-0 flex-col gap-10", className)}>
+      <article className="flex min-w-0 flex-col gap-10">
         <header className="space-y-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0 space-y-1.5">

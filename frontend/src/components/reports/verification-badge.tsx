@@ -54,13 +54,7 @@ export function FigureCheck({ verified, className }: { verified: boolean; classN
  * States whether every figure in the report was matched to a value computed by the analysis
  * tools. Unverified figures are listed rather than hidden.
  */
-export function VerificationBadge({
-  verification,
-  className,
-}: {
-  verification: Verification;
-  className?: string;
-}) {
+export function VerificationBadge({ verification }: { verification: Verification }) {
   const verified = verification.status === "verified";
   const unverified = verification.unverified_numbers ?? [];
   return (
@@ -71,7 +65,6 @@ export function VerificationBadge({
         verified
           ? "border-primary bg-success-soft text-success-text"
           : "border-warning-text bg-warning-soft text-warning-text",
-        className,
       )}
     >
       {verified ? (

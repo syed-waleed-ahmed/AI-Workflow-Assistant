@@ -100,12 +100,11 @@ function Elapsed({ since }: { since: string }) {
   return <span className="tabular">{formatDuration((now - started) / 1000)} elapsed</span>;
 }
 
-export interface ActivityTimelineProps {
+interface ActivityTimelineProps {
   events: readonly AnalysisEvent[];
   status: AnalysisStatus;
   /** When the run was queued or started, for the elapsed-time display. */
   since?: string | null;
-  className?: string;
 }
 
 /**
@@ -113,7 +112,7 @@ export interface ActivityTimelineProps {
  * planning, each computation, verification); nothing here is simulated. Once the run has
  * finished the list collapses to a one-line summary.
  */
-export function ActivityTimeline({ events, status, since, className }: ActivityTimelineProps) {
+export function ActivityTimeline({ events, status, since }: ActivityTimelineProps) {
   const active = isActiveStatus(status);
   const steps = buildTimeline(events, status);
   const [open, setOpen] = useState(false);
@@ -132,10 +131,7 @@ export function ActivityTimeline({ events, status, since, className }: ActivityT
 
   if (!active) {
     return (
-      <div
-        className={cn("rounded-lg border border-border bg-surface", className)}
-        data-print="hide"
-      >
+      <div className="rounded-lg border border-border bg-surface" data-print="hide">
         <button
           type="button"
           aria-expanded={expanded}
@@ -154,10 +150,7 @@ export function ActivityTimeline({ events, status, since, className }: ActivityT
   }
 
   return (
-    <div
-      className={cn("rounded-lg border border-border bg-surface p-4", className)}
-      aria-busy="true"
-    >
+    <div className="rounded-lg border border-border bg-surface p-4" aria-busy="true">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
         <p className="flex items-center gap-2 text-sm font-medium">
           <Loader2 className="size-4 animate-spin text-accent-text" aria-hidden="true" />

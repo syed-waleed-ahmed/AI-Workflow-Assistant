@@ -12,7 +12,7 @@ import { formatBytes, formatInteger } from "@/lib/format";
 import { useUploadDataset, useUsage } from "@/lib/query/hooks";
 import { cn } from "@/lib/utils";
 
-export const SAMPLE_DATASET_URL = "/samples/sample_sales.csv";
+const SAMPLE_DATASET_URL = "/samples/sample_sales.csv";
 const SAMPLE_DATASET_NAME = "sample_sales.csv";
 
 type Phase =
@@ -20,11 +20,10 @@ type Phase =
   | { kind: "uploading"; file: File; fraction: number }
   | { kind: "sheets"; file: File; sheets: string[] };
 
-export interface DatasetUploaderProps {
+interface DatasetUploaderProps {
   onUploaded: (dataset: Dataset) => void;
   /** Reports whether an upload is in flight, so a surrounding dialog can block closing. */
   onBusyChange?: (busy: boolean) => void;
-  className?: string;
 }
 
 /**
@@ -32,7 +31,7 @@ export interface DatasetUploaderProps {
  * and handles the two follow-up states the API can ask for: picking a sheet from a multi-sheet
  * workbook, and showing why a file was rejected.
  */
-export function DatasetUploader({ onUploaded, onBusyChange, className }: DatasetUploaderProps) {
+export function DatasetUploader({ onUploaded, onBusyChange }: DatasetUploaderProps) {
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -112,7 +111,7 @@ export function DatasetUploader({ onUploaded, onBusyChange, className }: Dataset
     const sent = phase.fraction >= 1;
     const percent = Math.round(phase.fraction * 100);
     return (
-      <div className={cn("flex flex-col gap-4 rounded-lg border border-border p-5", className)}>
+      <div className="flex flex-col gap-4 rounded-lg border border-border p-5">
         <div className="flex items-start gap-3">
           <FileSpreadsheet
             className="mt-0.5 size-5 shrink-0 text-muted-foreground"
@@ -143,7 +142,7 @@ export function DatasetUploader({ onUploaded, onBusyChange, className }: Dataset
   if (phase.kind === "sheets") {
     return (
       <form
-        className={cn("flex flex-col gap-4 rounded-lg border border-border p-5", className)}
+        className="flex flex-col gap-4 rounded-lg border border-border p-5"
         onSubmit={(event) => {
           event.preventDefault();
           if (sheet) void start(phase.file, sheet);
@@ -187,7 +186,7 @@ export function DatasetUploader({ onUploaded, onBusyChange, className }: Dataset
   }
 
   return (
-    <div className={cn("flex flex-col gap-3", className)}>
+    <div className="flex flex-col gap-3">
       <div
         onDragOver={(event) => {
           event.preventDefault();

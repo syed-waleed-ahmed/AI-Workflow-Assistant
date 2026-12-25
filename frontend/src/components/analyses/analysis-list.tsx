@@ -6,7 +6,6 @@ import type { ReactNode } from "react";
 import type { AnalysisSummary } from "@/lib/api/types";
 import { formatRelative, pluralize } from "@/lib/format";
 import { useNow } from "@/lib/use-now";
-import { cn } from "@/lib/utils";
 import { StatusBadge } from "./status-badge";
 
 interface AnalysisListProps {
@@ -15,7 +14,6 @@ interface AnalysisListProps {
   showDataset?: boolean;
   /** Controls for a row (export, delete). They sit beside the link, never inside it. */
   renderActions?: (analysis: AnalysisSummary) => ReactNode;
-  className?: string;
 }
 
 /**
@@ -23,15 +21,10 @@ interface AnalysisListProps {
  * stretched over the whole row, so the row is one click target while the action buttons stay
  * separate, focusable controls.
  */
-export function AnalysisList({
-  items,
-  showDataset = true,
-  renderActions,
-  className,
-}: AnalysisListProps) {
+export function AnalysisList({ items, showDataset = true, renderActions }: AnalysisListProps) {
   const now = useNow(30_000);
   return (
-    <ul className={cn("divide-y divide-border rounded-lg border border-border bg-card", className)}>
+    <ul className="divide-y divide-border rounded-lg border border-border bg-card">
       {items.map((analysis) => {
         const actions = renderActions?.(analysis);
         return (

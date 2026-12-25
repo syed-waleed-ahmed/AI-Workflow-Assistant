@@ -20,7 +20,6 @@ interface ConfirmDialogProps {
   confirmLabel: string;
   onConfirm: () => void;
   pending?: boolean;
-  destructive?: boolean;
 }
 
 /** Asks for confirmation before an action that cannot be undone. */
@@ -32,7 +31,6 @@ export function ConfirmDialog({
   confirmLabel,
   onConfirm,
   pending = false,
-  destructive = true,
 }: ConfirmDialogProps) {
   return (
     <AlertDialog open={open} onOpenChange={(next) => (pending ? undefined : onOpenChange(next))}>
@@ -49,11 +47,7 @@ export function ConfirmDialog({
               Cancel
             </Button>
           </AlertDialogCancel>
-          <Button
-            variant={destructive ? "destructive" : "default"}
-            onClick={onConfirm}
-            loading={pending}
-          >
+          <Button variant="destructive" onClick={onConfirm} loading={pending}>
             {confirmLabel}
           </Button>
         </AlertDialogFooter>

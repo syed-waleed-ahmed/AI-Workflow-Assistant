@@ -1,13 +1,13 @@
 "use client";
 
 import { ArrowUp } from "lucide-react";
-import { useId, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
 import { MAX_QUESTION_LENGTH, questionSchema } from "@/lib/validation";
 import { cn } from "@/lib/utils";
 
-export interface QuestionComposerProps {
+interface QuestionComposerProps {
   /** Called with the cleaned question. Reject to keep the text in the box. */
   onSubmit: (question: string) => Promise<unknown>;
   label: string;
@@ -23,9 +23,6 @@ export interface QuestionComposerProps {
   compactSuggestions?: boolean;
   rows?: number;
   autoFocus?: boolean;
-  /** Extra controls placed beside the submit button. */
-  secondaryAction?: ReactNode;
-  className?: string;
 }
 
 /** A question box with validation, Enter-to-send, and optional suggested questions. */
@@ -42,8 +39,6 @@ export function QuestionComposer({
   compactSuggestions = false,
   rows = 2,
   autoFocus = false,
-  secondaryAction,
-  className,
 }: QuestionComposerProps) {
   const id = useId();
   const [value, setValue] = useState("");
@@ -82,7 +77,7 @@ export function QuestionComposer({
   const describedBy = [error ? `${id}-error` : null, `${id}-hint`].filter(Boolean).join(" ");
 
   return (
-    <div className={cn("flex flex-col gap-3", className)}>
+    <div className="flex flex-col gap-3">
       {suggestions.length > 0 ? (
         <div className="space-y-1.5">
           <p className="text-xs font-medium text-muted-foreground" id={`${id}-suggestions`}>
@@ -135,7 +130,6 @@ export function QuestionComposer({
             className="max-h-48 min-h-10 flex-1 resize-none border-0 px-2 py-1.5 shadow-none focus-visible:outline-none"
           />
           <div className="flex shrink-0 items-center gap-2">
-            {secondaryAction}
             <Button
               type="submit"
               size="sm"

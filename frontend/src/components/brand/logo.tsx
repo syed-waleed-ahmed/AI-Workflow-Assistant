@@ -1,14 +1,11 @@
 import { cn } from "@/lib/utils";
 
 /** The logomark: a tick on a ledger rule, the mark a checked figure gets. */
-export function LogoMark({ className }: { className?: string }) {
+function LogoMark() {
   return (
     <span
       aria-hidden="true"
-      className={cn(
-        "inline-flex size-6 shrink-0 items-center justify-center rounded-sm bg-primary",
-        className,
-      )}
+      className="inline-flex size-6 shrink-0 items-center justify-center rounded-sm bg-primary"
     >
       <svg viewBox="0 0 32 32" fill="none" className="size-full">
         <path

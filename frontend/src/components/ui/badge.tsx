@@ -29,4 +29,4 @@ function Badge({
   return <span className={cn(badgeVariants({ tone }), className)} {...props} />;
 }
 
-export { Badge, badgeVariants };
+export { Badge };

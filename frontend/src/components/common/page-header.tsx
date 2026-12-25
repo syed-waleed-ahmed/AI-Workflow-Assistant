@@ -9,12 +9,11 @@ interface PageHeaderProps {
   /** Link back to the parent list. */
   back?: { href: string; label: string };
   actions?: ReactNode;
-  className?: string;
 }
 
-export function PageHeader({ title, description, back, actions, className }: PageHeaderProps) {
+export function PageHeader({ title, description, back, actions }: PageHeaderProps) {
   return (
-    <header className={cn("flex flex-col gap-3", className)}>
+    <header className="flex flex-col gap-3">
       {back ? (
         <Link
           href={back.href}

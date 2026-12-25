@@ -10,28 +10,27 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default: "bg-primary text-primary-foreground hover:bg-primary-hover",
-        secondary: "bg-muted text-foreground hover:bg-border",
         outline: "border border-input bg-background text-foreground hover:bg-surface",
         ghost: "text-foreground hover:bg-muted",
         destructive: "bg-destructive text-destructive-foreground hover:bg-destructive-hover",
         "destructive-outline":
           "border border-input bg-background text-destructive-text hover:bg-destructive-soft",
-        link: "h-auto px-0 text-accent-text underline-offset-4 hover:underline",
+        link: "text-accent-text underline-offset-4 hover:underline",
       },
       size: {
         default: "h-9 px-4",
         sm: "h-8 px-3 text-[13px]",
         lg: "h-10 px-5",
-        icon: "size-9",
         "icon-sm": "size-8",
       },
     },
+    // A link button sits in running text, so it takes no height or padding from its size.
     compoundVariants: [{ variant: "link", class: "h-auto px-0" }],
     defaultVariants: { variant: "default", size: "default" },
   },
 );
 
-export interface ButtonProps extends ComponentProps<"button">, VariantProps<typeof buttonVariants> {
+interface ButtonProps extends ComponentProps<"button">, VariantProps<typeof buttonVariants> {
   asChild?: boolean;
   /** Shows a spinner and disables the button while an action is in flight. */
   loading?: boolean;
@@ -70,4 +69,4 @@ function Button({
   );
 }
 
-export { Button, buttonVariants };
+export { Button };
