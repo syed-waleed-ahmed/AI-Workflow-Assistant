@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Literal, NamedTuple
 
 import pandas as pd
 from pydantic import BaseModel, Field
@@ -54,6 +54,7 @@ def aggregate(
 ) -> ToolResult:
     """Aggregate metrics, optionally per group, with each group's share of every summed total."""
     group_by = group_by or []
+    names = [_metric_name(metric) for metric in metrics]
     if not metrics:
         raise ToolInputError("Provide at least one metric, e.g. {'column': 'sales', 'agg': 'sum'}.")
     if len(metrics) > MAX_METRICS:
@@ -70,7 +71,6 @@ def aggregate(
     if group_by and data.empty:
         raise ToolInputError(f"No rows match{describe_filters(filters)}, so there is nothing to group.")
 
-    names = [_metric_name(metric) for metric in metrics]
     if len(set(names)) != len(names):
         raise ToolInputError("Each metric (column + aggregation) may appear only once.")
 
@@ -102,35 +102,6 @@ def aggregate(
     group_count = len(result)
     shown = result.head(top_n)
 
-    chart_frame = shown.copy()
-    chart_frame["group"] = _group_label(chart_frame, group_by)
-    # Metrics share one axis, so only chart those on a similar scale to the first: a total in the
-    # millions next to an average in the hundreds would flatten the smaller one to nothing.
-    # The latest date or the first name of a group is a result, but nothing to draw.
-    labels = {name: f"{metric.agg} of {metric.column}" for name, metric in zip(names, metrics, strict=True)}
-    drawable = [name for name in names if pd.api.types.is_numeric_dtype(shown[name])]
-    chart: Chart | None = None
-    if drawable:
-        reference = float(shown[drawable[0]].abs().max() or 0)
-        charted = [drawable[0]]
-        for name in drawable[1:3]:
-            peak = float(shown[name].abs().max() or 0)
-            if reference and peak and 0.1 <= peak / reference <= 10:
-                charted.append(name)
-        title = ", ".join(labels[name] for name in charted)
-        chart = Chart(
-            type="bar",
-            title=f"{title[0].upper()}{title[1:]} by {' / '.join(group_by)}",
-            x_key="group",
-            x_label=" / ".join(group_by),
-            y_label=labels[charted[0]] if len(charted) == 1 else "",
-            series=[ChartSeries(key=name, label=labels[name]) for name in charted],
-            data=[
-                {"group": record["group"], **{name: to_scalar(record[name]) for name in charted}}
-                for record in chart_frame.to_dict("records")
-            ],
-        )
-
     notes: list[str] = []
     if group_count > len(shown):
         direction = "highest" if descending else "lowest"
@@ -143,8 +114,39 @@ def aggregate(
         ),
         scalars={"groups": group_count, "rows": len(data)},
         table=frame_to_table(shown, max_rows=top_n, total_rows=group_count),
-        chart=chart,
+        chart=_metric_chart(shown, metrics, group_by),
         notes=notes,
+    )
+
+
+def _metric_chart(shown: pd.DataFrame, metrics: list[Metric], group_by: list[str]) -> Chart | None:
+    """Bars per group for the first metric that is a number, and for others on a similar scale."""
+    labels = {_metric_name(metric): f"{metric.agg} of {metric.column}" for metric in metrics}
+    # The latest date or the first name of a group is a result, but nothing to draw.
+    drawable = [name for name in labels if pd.api.types.is_numeric_dtype(shown[name])]
+    if not drawable:
+        return None
+    # Metrics share one axis: a total in the millions next to an average in the hundreds would
+    # flatten the smaller one to nothing.
+    reference = float(shown[drawable[0]].abs().max() or 0)
+    charted = [drawable[0]]
+    for name in drawable[1:3]:
+        peak = float(shown[name].abs().max() or 0)
+        if reference and peak and 0.1 <= peak / reference <= 10:
+            charted.append(name)
+    title = ", ".join(labels[name] for name in charted)
+    groups = " / ".join(group_by)
+    return Chart(
+        type="bar",
+        title=f"{title[0].upper()}{title[1:]} by {groups}",
+        x_key="group",
+        x_label=groups,
+        y_label=labels[charted[0]] if len(charted) == 1 else "",
+        series=[ChartSeries(key=name, label=labels[name]) for name in charted],
+        data=[
+            {"group": group, **{name: to_scalar(record[name]) for name in charted}}
+            for group, record in zip(_group_label(shown, group_by), shown.to_dict("records"), strict=True)
+        ],
     )
 
 
@@ -199,6 +201,25 @@ def pivot(
     )
 
 
+class _RateKind(NamedTuple):
+    """How a rate is calculated and presented."""
+
+    key: str
+    label: str
+    unit: str
+    factor: float
+    digits: int
+
+    def value(self, numerator: float, denominator: float) -> float | None:
+        return round(self.factor * numerator / denominator, self.digits) if denominator else None
+
+
+# A share of rows reads naturally as a percentage; a ratio of sums (average order value, revenue
+# per unit) is reported as the plain ratio.
+_SHARE = _RateKind(key="rate_pct", label="Rate (%)", unit="%", factor=100.0, digits=2)
+_RATIO = _RateKind(key="ratio", label="Ratio", unit="", factor=1.0, digits=4)
+
+
 def _successes(series: pd.Series, success_value: str | float | bool) -> pd.Series:
     """1 for every row of the column that equals the value, else 0."""
     hits: pd.Series
@@ -234,57 +255,49 @@ def rate_metric(
     data = apply_filters(df, filters)
     require_columns(data, [numerator_column, *group_by])
 
-    work = data[group_by].copy() if group_by else pd.DataFrame(index=data.index)
-    # A share of rows reads naturally as a percentage; a ratio of sums (average order value,
-    # revenue per unit) is reported as the plain ratio.
-    as_percentage = denominator_column is None
-    key = "rate_pct" if as_percentage else "ratio"
-    unit = "%" if as_percentage else ""
-    label = "Rate (%)" if as_percentage else "Ratio"
     if denominator_column is not None:
-        work["numerator"] = require_numeric(data, numerator_column).astype("float64")
-        work["denominator"] = require_numeric(data, denominator_column).astype("float64")
+        kind = _RATIO
+        numerator = require_numeric(data, numerator_column).astype("float64")
+        denominator = require_numeric(data, denominator_column).astype("float64")
         description = f"sum({numerator_column}) / sum({denominator_column})"
     else:
         assert success_value is not None
-        work["numerator"] = _successes(data[numerator_column], success_value)
-        work["denominator"] = data[numerator_column].notna().astype("float64")
+        kind = _SHARE
+        numerator = _successes(data[numerator_column], success_value)
+        denominator = data[numerator_column].notna().astype("float64")
         description = f"share of rows where {numerator_column} = {success_value}"
 
-    def _rate(numerator: float, denominator: float) -> float | None:
-        if not denominator:
-            return None
-        return round(100.0 * numerator / denominator, 2) if as_percentage else round(numerator / denominator, 4)
-
-    overall = _rate(float(work["numerator"].sum()), float(work["denominator"].sum()))
+    overall = kind.value(float(numerator.sum()), float(denominator.sum()))
     if not group_by:
         return ToolResult(
-            summary=f"{description} = {overall}{unit} over {len(data)} rows{describe_filters(filters)}.",
+            summary=f"{description} = {overall}{kind.unit} over {len(data)} rows{describe_filters(filters)}.",
             scalars={
-                key: overall,
-                "numerator": clean_number(work["numerator"].sum()),
-                "denominator": clean_number(work["denominator"].sum()),
+                kind.key: overall,
+                "numerator": clean_number(numerator.sum()),
+                "denominator": clean_number(denominator.sum()),
             },
         )
 
+    work = data[group_by].assign(numerator=numerator, denominator=denominator)
     grouped = work.groupby(group_by, dropna=False, observed=True)[["numerator", "denominator"]].sum().reset_index()
-    grouped[key] = [_rate(n, d) for n, d in zip(grouped["numerator"], grouped["denominator"], strict=True)]
-    grouped = grouped.sort_values(key, ascending=False, na_position="last")
+    grouped[kind.key] = [kind.value(n, d) for n, d in zip(grouped["numerator"], grouped["denominator"], strict=True)]
+    grouped = grouped.sort_values(kind.key, ascending=False, na_position="last")
     shown = grouped.head(30)
+    groups = " / ".join(group_by)
     return ToolResult(
-        summary=f"{description} by {' / '.join(group_by)}{describe_filters(filters)}. Overall: {overall}{unit}.",
-        scalars={f"overall_{key}": overall, "groups": len(grouped)},
+        summary=f"{description} by {groups}{describe_filters(filters)}. Overall: {overall}{kind.unit}.",
+        scalars={f"overall_{kind.key}": overall, "groups": len(grouped)},
         table=frame_to_table(shown, max_rows=30, total_rows=len(grouped)),
         chart=Chart(
             type="bar",
-            title=f"{description} by {' / '.join(group_by)}",
+            title=f"{description} by {groups}",
             x_key="group",
-            x_label=" / ".join(group_by),
-            y_label=label,
-            series=[ChartSeries(key=key, label=label)],
+            x_label=groups,
+            y_label=kind.label,
+            series=[ChartSeries(key=kind.key, label=kind.label)],
             data=[
-                {"group": group, key: to_scalar(rate)}
-                for group, rate in zip(_group_label(shown, group_by), shown[key], strict=True)
+                {"group": group, kind.key: to_scalar(rate)}
+                for group, rate in zip(_group_label(shown, group_by), shown[kind.key], strict=True)
             ],
         ),
     )
