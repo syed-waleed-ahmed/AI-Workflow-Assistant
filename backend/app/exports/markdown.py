@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from app.exports.wording import figures_checked
 from app.schemas.report import ReportContent
 from app.tools.types import Scalar, Table
 from app.utils.dataframe_utils import plain_number
@@ -104,7 +105,7 @@ def report_to_markdown(report: ReportContent) -> str:
     lines += [
         "## Verification",
         "",
-        f"**{status}.** {verification.numbers_checked} figures were checked against computed results.",
+        f"**{status}.** {figures_checked(verification)}",
     ]
     if verification.unverified_numbers:
         lines.append(f"Unverified: {', '.join(verification.unverified_numbers)}.")

@@ -10,6 +10,7 @@ from fpdf import FPDF
 from fpdf.enums import XPos, YPos
 from fpdf.fonts import FontFace
 
+from app.exports.wording import figures_checked
 from app.schemas.report import ReportContent
 from app.tools.types import Chart, ChartSeries, Scalar, Table
 from app.utils.dataframe_utils import plain_number
@@ -330,7 +331,7 @@ def _write_verification(pdf: ReportPDF, content: ReportContent) -> None:
     verification = content.verification
     status = "All figures verified." if verification.status == "verified" else "Partially verified."
     pdf.heading("Verification")
-    pdf.paragraph(f"{status} {verification.numbers_checked} figures were checked against computed results.")
+    pdf.paragraph(f"{status} {figures_checked(verification)}")
     if verification.unverified_numbers:
         pdf.paragraph("Unverified: " + ", ".join(verification.unverified_numbers) + ".")
     pdf.paragraph(f"Model: {content.model}", size=8, colour=_MUTED)

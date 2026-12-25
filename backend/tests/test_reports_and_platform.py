@@ -72,6 +72,15 @@ def test_markdown_export(alice, report_id):
     assert "All figures verified" in text
 
 
+def test_exports_say_how_many_figures_were_checked(alice, scripted, sales_csv):
+    one_figure = simple_draft(findings=[], key_metrics=[])
+    one_figure.executive_summary = "NA leads with revenue of 8200."
+    calls = [batch(("aggregate", {"metrics": [{"column": "revenue", "agg": "sum"}], "group_by": ["region"]})), DONE]
+    report = run_report(alice, sales_csv, scripted, chat=calls, drafts=[one_figure])
+    text = alice.get(f"/reports/{report}/export", params={"format": "md"}).text
+    assert "**All figures verified.** 1 figure was checked against computed results." in text
+
+
 def test_pdf_export_is_a_real_pdf_with_the_report_text(alice, report_id):
     response = alice.get(f"/reports/{report_id}/export", params={"format": "pdf"})
     assert response.status_code == 200 and response.headers["content-type"] == "application/pdf"
