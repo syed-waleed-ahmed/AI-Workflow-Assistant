@@ -40,10 +40,6 @@ class GroundingResult:
     checked: int = 0
     unverified: list[str] = field(default_factory=list)
 
-    @property
-    def ok(self) -> bool:
-        return not self.unverified
-
 
 def extract_numbers(text: str) -> list[StatedNumber]:
     """Find the numeric claims in a piece of prose, ignoring dates and evidence references."""

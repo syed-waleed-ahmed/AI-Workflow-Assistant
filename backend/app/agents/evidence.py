@@ -14,13 +14,14 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from app.agents.llm import estimate_tokens
 from app.schemas.report import EvidenceRecord
 from app.tools.types import Scalar, ToolResult
 from app.utils.dataframe_utils import plain_number
 
 MAX_TEXT_CELL_CHARS = 60
 MAX_KEY_CHARS = 160
-_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f  ]+")
+_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]+")
 
 
 def sanitize_text(value: str, limit: int = MAX_TEXT_CELL_CHARS) -> str:
@@ -72,6 +73,10 @@ def _cell(value: Scalar) -> str:
     return f'"{text}"' if "," in text else text
 
 
+def _signature(tool: str, arguments: dict[str, Any]) -> str:
+    return tool + ":" + json.dumps(arguments, sort_keys=True, default=str)
+
+
 class Evidence(BaseModel):
     id: str
     tool: str
@@ -80,9 +85,6 @@ class Evidence(BaseModel):
     ok: bool
     error: str | None = None
     result: ToolResult | None = None
-
-    def signature(self) -> str:
-        return self.tool + ":" + json.dumps(self.arguments, sort_keys=True, default=str)
 
     def render(self, max_rows: int = 12) -> str:
         """Compact text form of the result for the model."""
@@ -130,8 +132,8 @@ class EvidenceLedger(BaseModel):
         self.items.append(evidence)
 
     def find_duplicate(self, tool: str, arguments: dict[str, Any]) -> Evidence | None:
-        signature = tool + ":" + json.dumps(arguments, sort_keys=True, default=str)
-        return next((item for item in self.items if item.signature() == signature), None)
+        wanted = _signature(tool, arguments)
+        return next((item for item in self.items if _signature(item.tool, item.arguments) == wanted), None)
 
     @property
     def successful(self) -> list[Evidence]:
@@ -142,8 +144,6 @@ class EvidenceLedger(BaseModel):
 
     def render(self, token_budget: int) -> str:
         """Render successful evidence, shrinking tables until the text fits the token budget."""
-        from app.agents.llm import estimate_tokens
-
         for max_rows in (12, 8, 5, 3, 0):
             text = "\n".join(item.render(max_rows) for item in self.successful)
             if estimate_tokens(text) <= token_budget:

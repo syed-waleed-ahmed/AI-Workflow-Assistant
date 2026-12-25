@@ -36,11 +36,11 @@ class LLMConfigurationError(LLMError):
 
 
 class DeadlineExceeded(RuntimeError):
-    pass
+    """The run used up its time."""
 
 
 class RunCancelled(RuntimeError):
-    pass
+    """The user cancelled the run."""
 
 
 def estimate_tokens(text: str) -> int:
