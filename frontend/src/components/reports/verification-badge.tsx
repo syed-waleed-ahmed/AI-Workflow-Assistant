@@ -1,5 +1,6 @@
 import { Check, CircleAlert } from "lucide-react";
 import type { Verification } from "@/lib/api/types";
+import { pluralize } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /** The headline sentence for a verification outcome. */
@@ -9,10 +10,9 @@ export function verificationSummary(verification: Verification): string {
   if (verification.status === "verified") {
     if (checked === 0) return "No numeric figures needed verification";
     if (checked === 1) return "The 1 figure in this report was verified against computed results";
-    return `All ${checked} figures verified against computed results`;
+    return `All ${pluralize(checked, "figure")} verified against computed results`;
   }
-  const noun = unverified === 1 ? "figure" : "figures";
-  return `Partially verified: ${unverified} of ${checked} ${noun} could not be traced to a computation`;
+  return `Partially verified: ${unverified} of ${pluralize(checked, "figure")} could not be traced to a computation`;
 }
 
 /**

@@ -225,30 +225,38 @@ describe("ReportView edge cases", () => {
     expect(screen.queryByRole("region", { name: /^Anomalies/ })).not.toBeInTheDocument();
   });
 
-  it("words the verification summary for each outcome", () => {
-    expect(
-      verificationSummary({
-        status: "verified",
-        numbers_checked: 19,
-        unverified_numbers: [],
+  it.each([
+    ["verified", 19, [], "All 19 figures verified against computed results"],
+    ["verified", 1, [], "The 1 figure in this report was verified against computed results"],
+    ["verified", 0, [], "No numeric figures needed verification"],
+    [
+      "partially_verified",
+      7,
+      ["4", "9"],
+      "Partially verified: 2 of 7 figures could not be traced to a computation",
+    ],
+    [
+      "partially_verified",
+      7,
+      ["4"],
+      "Partially verified: 1 of 7 figures could not be traced to a computation",
+    ],
+    [
+      "partially_verified",
+      1,
+      ["4"],
+      "Partially verified: 1 of 1 figure could not be traced to a computation",
+    ],
+  ] as const)(
+    "words the outcome %s of %i figures, untraced: %j",
+    (status, checked, untraced, text) => {
+      const summary = verificationSummary({
+        status,
+        numbers_checked: checked,
+        unverified_numbers: [...untraced],
         notes: [],
-      }),
-    ).toBe("All 19 figures verified against computed results");
-    expect(
-      verificationSummary({
-        status: "verified",
-        numbers_checked: 0,
-        unverified_numbers: [],
-        notes: [],
-      }),
-    ).toBe("No numeric figures needed verification");
-    expect(
-      verificationSummary({
-        status: "partially_verified",
-        numbers_checked: 7,
-        unverified_numbers: ["4"],
-        notes: [],
-      }),
-    ).toBe("Partially verified: 1 of 7 figure could not be traced to a computation");
-  });
+      });
+      expect(summary).toBe(text);
+    },
+  );
 });
