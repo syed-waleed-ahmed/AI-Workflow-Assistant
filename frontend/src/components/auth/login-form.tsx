@@ -1,16 +1,16 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { Field, fieldDescribedBy, PasswordInput } from "@/components/common/form-field";
+import { TextLink } from "@/components/common/links";
 import { InlineError } from "@/components/common/states";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { errorMessage } from "@/lib/api/client";
 import { hardNavigate } from "@/lib/navigation";
 import { useLogin } from "@/lib/query/hooks";
-import { loginSchema, safeNextPath, type LoginValues } from "@/lib/validation";
+import { loginSchema, safeNextPath, withNextPath, type LoginValues } from "@/lib/validation";
 
 interface LoginFormProps {
   /** Where to go after signing in (the `next` query parameter). */
@@ -32,8 +32,6 @@ export function LoginForm({ nextPath, expired = false }: LoginFormProps) {
     login.mutate(values, { onSuccess: () => hardNavigate(destination) });
   });
 
-  const registerHref =
-    destination === "/app" ? "/register" : `/register?next=${encodeURIComponent(destination)}`;
   // Stay in the loading state until the browser has left the page.
   const pending = login.isPending || login.isSuccess;
 
@@ -82,12 +80,7 @@ export function LoginForm({ nextPath, expired = false }: LoginFormProps) {
 
       <p className="text-center text-sm text-muted-foreground">
         New here?{" "}
-        <Link
-          href={registerHref}
-          className="font-medium text-accent-text underline-offset-4 hover:underline"
-        >
-          Create an account
-        </Link>
+        <TextLink href={withNextPath("/register", destination)}>Create an account</TextLink>
       </p>
     </form>
   );

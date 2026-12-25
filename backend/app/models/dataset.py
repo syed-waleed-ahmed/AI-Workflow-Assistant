@@ -29,3 +29,7 @@ class Dataset(Base):
     column_count: Mapped[int] = mapped_column(Integer)
     profile: Mapped[dict[str, Any]] = mapped_column()
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+    @property
+    def quality_score(self) -> int:
+        return int(self.profile.get("quality", {}).get("score", 0))

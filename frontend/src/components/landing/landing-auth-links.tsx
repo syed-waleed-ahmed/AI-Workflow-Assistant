@@ -1,11 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { CSRF_COOKIE, readCookie } from "@/lib/api/client";
-
-const subscribe = () => () => undefined;
+import { useBrowserValue } from "@/lib/use-browser-value";
 
 /**
  * Header actions for the public page. The readable CSRF cookie is set together with the
@@ -13,11 +11,7 @@ const subscribe = () => () => undefined;
  * changes which link is shown.
  */
 export function LandingAuthLinks() {
-  const signedIn = useSyncExternalStore(
-    subscribe,
-    () => readCookie(CSRF_COOKIE) !== null,
-    () => false,
-  );
+  const signedIn = useBrowserValue(() => readCookie(CSRF_COOKIE) !== null, false);
 
   if (signedIn) {
     return (

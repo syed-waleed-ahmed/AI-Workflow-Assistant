@@ -1,9 +1,9 @@
-"""Command-line entry point — the original interface of this project, on the new engine.
+"""Command-line entry point: one analysis of a local CSV or Excel file.
 
     python -m app.cli --data ../data/sample_data.csv --task "Analyze regional sales performance."
 
-It runs the same LangGraph workflow as the web platform against a local CSV or Excel file and
-prints the report as Markdown. No database or account is involved.
+It runs the same LangGraph workflow as the web platform and prints the report as Markdown. No
+database or account is involved.
 """
 
 from __future__ import annotations
@@ -20,9 +20,9 @@ from app.agents.runner import run_analysis
 from app.agents.state import AnalysisFailed, RunDeps, RunLimits
 from app.core.config import get_settings
 from app.core.exceptions import AppError
+from app.exports.markdown import report_to_markdown
 from app.tools.dataset_overview import profile_dataframe
 from app.utils.file_validation import SheetSelectionRequired, parse_upload
-from app.utils.markdown_utils import report_to_markdown
 
 
 def main(argv: list[str] | None = None) -> int:

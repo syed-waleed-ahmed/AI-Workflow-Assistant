@@ -13,7 +13,7 @@ request_id_var: ContextVar[str | None] = ContextVar("request_id", default=None)
 analysis_id_var: ContextVar[str | None] = ContextVar("analysis_id", default=None)
 
 _RESERVED = set(logging.makeLogRecord({}).__dict__) | {"message", "asctime"}
-# Belt and braces: values under these keys never reach the log, whoever passes them.
+# Values under these keys are redacted, whoever passes them.
 _SENSITIVE_KEYS = ("password", "token", "secret", "authorization", "cookie", "api_key", "ticket")
 
 

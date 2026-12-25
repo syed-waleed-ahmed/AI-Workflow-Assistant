@@ -4,7 +4,7 @@ By participating, you agree to abide by the [Code of Conduct](CODE_OF_CONDUCT.md
 
 ## Setup
 
-See the README for running the backend and frontend locally.
+The README describes how to [run the backend and the frontend locally](README.md#run-it-locally).
 
 ## Before opening a pull request
 
@@ -50,6 +50,8 @@ npm run build
 - **Tests do not call the model.** Use the scripted gateway in `tests/conftest.py`. Tests
   that need the real Groq API are marked `live` and run only with
   `LIVE_GROQ_API_KEY=... pytest -m live`.
+- **Changelog.** A change that users notice gets a line under `[Unreleased]` in
+  [CHANGELOG.md](CHANGELOG.md).
 - **Secrets** never go in the repository, in logs or in error messages.
 
 ## Reporting issues

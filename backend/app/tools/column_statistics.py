@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 
 from app.tools.filtering import Filter, apply_filters, describe_filters
-from app.tools.types import Chart, ChartSeries, Table, ToolInputError, ToolResult
+from app.tools.types import Chart, ChartSeries, Scalar, Table, ToolInputError, ToolResult
 from app.utils.dataframe_utils import (
     clean_number,
     pct,
@@ -33,12 +33,12 @@ def column_statistics(df: pd.DataFrame, columns: list[str], filters: list[Filter
         "column", "count", "missing", "unique", "mean", "median", "mode", "std", "variance",
         "min", "p25", "p75", "max", "skew",
     ]  # fmt: skip
-    rows: list[list[object]] = []
+    rows: list[list[Scalar]] = []
     for name in columns:
         series = data[name]
         valid = series.dropna()
         mode = valid.mode()
-        base: list[object] = [name, len(valid), int(series.isna().sum()), int(valid.nunique())]
+        base: list[Scalar] = [name, len(valid), int(series.isna().sum()), int(valid.nunique())]
         is_numeric = pd.api.types.is_numeric_dtype(series) and not pd.api.types.is_bool_dtype(series)
         if is_numeric and len(valid):
             values = valid.astype("float64")
@@ -55,7 +55,7 @@ def column_statistics(df: pd.DataFrame, columns: list[str], filters: list[Filter
                     clean_number(values.quantile(0.25)),
                     clean_number(values.quantile(0.75)),
                     clean_number(values.max()),
-                    clean_number(values.skew()) if len(values) > 2 else None,
+                    to_scalar(values.skew()) if len(values) > 2 else None,
                 ]
             )
         else:
@@ -80,7 +80,7 @@ def column_statistics(df: pd.DataFrame, columns: list[str], filters: list[Filter
     return ToolResult(
         summary=f"Summary statistics for {', '.join(columns)} over {len(data)} rows{describe_filters(filters)}.",
         scalars={"rows_analysed": len(data)},
-        table=Table(columns=header, rows=rows, total_rows=len(rows)),  # type: ignore[arg-type]
+        table=Table(columns=header, rows=rows, total_rows=len(rows)),
     )
 
 
@@ -94,7 +94,7 @@ def value_counts(df: pd.DataFrame, column: str, top_n: int = 10, filters: list[F
     total = int(counts.sum())
     shown = counts.head(top_n)
 
-    rows: list[list[object]] = [
+    rows: list[list[Scalar]] = [
         [to_scalar(value), int(count), pct(int(count), total)] for value, count in shown.items()
     ]
     notes: list[str] = []
@@ -105,7 +105,7 @@ def value_counts(df: pd.DataFrame, column: str, top_n: int = 10, filters: list[F
         other = total - int(shown.sum())
         notes.append(f"{len(counts) - len(shown)} further values account for {other} rows ({pct(other, total)}%).")
 
-    chart_data = [{column: str(row[0]), "count": row[1]} for row in rows]  # type: ignore[dict-item]
+    chart_data = [{column: str(row[0]), "count": row[1]} for row in rows]
     chart = Chart(
         # A pie only reads well for a handful of slices that together make up the whole.
         type="pie" if len(counts) <= 5 and len(counts) == len(shown) else "bar",
@@ -114,7 +114,7 @@ def value_counts(df: pd.DataFrame, column: str, top_n: int = 10, filters: list[F
         x_label=column,
         y_label="Rows",
         series=[ChartSeries(key="count", label="Rows")],
-        data=chart_data,  # type: ignore[arg-type]
+        data=chart_data,
     )
     top = rows[0] if rows else None
     return ToolResult(
@@ -125,7 +125,7 @@ def value_counts(df: pd.DataFrame, column: str, top_n: int = 10, filters: list[F
         scalars={"distinct_values": len(counts), "rows_counted": total},
         table=Table(
             columns=[column, "count", "pct_of_rows"],
-            rows=rows,  # type: ignore[arg-type]
+            rows=rows,
             total_rows=len(counts),
             truncated=len(counts) > len(shown),
         ),
@@ -140,6 +140,13 @@ def _format_edge(value: float) -> str:
     return f"{value:,.2f}"
 
 
+def _describe_shape(skewness: Scalar) -> str:
+    if not isinstance(skewness, int | float) or abs(skewness) < 0.5:
+        return "roughly symmetric"
+    degree = "strongly" if abs(skewness) >= 1 else "moderately"
+    return f"{degree} {'right' if skewness > 0 else 'left'}-skewed"
+
+
 def distribution(
     df: pd.DataFrame, column: str, bins: int | None = None, filters: list[Filter] | None = None
 ) -> ToolResult:
@@ -152,23 +159,17 @@ def distribution(
     bins = max(3, min(bins, 30))
 
     counts, edges = np.histogram(values, bins=bins)
-    rows: list[list[object]] = []
-    chart_data: list[dict[str, object]] = []
+    rows: list[list[Scalar]] = []
+    chart_data: list[dict[str, Scalar]] = []
     for index, count in enumerate(counts):
         label = f"{_format_edge(edges[index])} – {_format_edge(edges[index + 1])}"
         rows.append([label, int(count), pct(int(count), len(values))])
         chart_data.append({"bin": label, "count": int(count)})
 
-    skew = clean_number(values.skew()) if len(values) > 2 else None
-    kurtosis = clean_number(values.kurt()) if len(values) > 3 else None
-    shape = "roughly symmetric"
-    if skew is not None and abs(float(skew)) >= 1:
-        shape = "strongly right-skewed" if float(skew) > 0 else "strongly left-skewed"
-    elif skew is not None and abs(float(skew)) >= 0.5:
-        shape = "moderately right-skewed" if float(skew) > 0 else "moderately left-skewed"
-
+    skewness = to_scalar(values.skew()) if len(values) > 2 else None
+    kurtosis = to_scalar(values.kurt()) if len(values) > 3 else None
     return ToolResult(
-        summary=f"Distribution of '{column}' over {len(values)} values is {shape}.",
+        summary=f"Distribution of '{column}' over {len(values)} values is {_describe_shape(skewness)}.",
         scalars={
             "count": len(values),
             "mean": clean_number(values.mean()),
@@ -180,10 +181,10 @@ def distribution(
             "p75": clean_number(values.quantile(0.75)),
             "p95": clean_number(values.quantile(0.95)),
             "max": clean_number(values.max()),
-            "skewness": skew,
+            "skewness": skewness,
             "kurtosis": kurtosis,
         },
-        table=Table(columns=["range", "count", "pct_of_values"], rows=rows, total_rows=len(rows)),  # type: ignore[arg-type]
+        table=Table(columns=["range", "count", "pct_of_values"], rows=rows, total_rows=len(rows)),
         chart=Chart(
             type="histogram",
             title=f"Distribution of {column}",
@@ -191,6 +192,6 @@ def distribution(
             x_label=column,
             y_label="Rows",
             series=[ChartSeries(key="count", label="Rows")],
-            data=chart_data,  # type: ignore[arg-type]
+            data=chart_data,
         ),
     )

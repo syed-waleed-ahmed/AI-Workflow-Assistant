@@ -10,6 +10,7 @@ import groq
 import httpx
 import pytest
 from langchain_core.messages import AIMessage, HumanMessage
+from sqlalchemy import select
 
 from app.agents.llm import (
     DeadlineExceeded,
@@ -23,7 +24,10 @@ from app.agents.llm import (
 )
 from app.agents.state import Plan
 from app.core.config import Settings
-from app.services.storage_service import LocalStorage, ObjectNotFoundError, S3Storage, StorageError
+from app.core.db import session_scope
+from app.models import Dataset
+from app.services.dataset_service import frame_cache
+from app.services.storage_service import LocalStorage, ObjectNotFoundError, S3Storage, StorageError, get_storage
 
 REQUEST = httpx.Request("POST", "https://api.groq.com/openai/v1/chat/completions")
 
@@ -349,8 +353,6 @@ def test_upload_fails_cleanly_when_storage_is_down(alice, sales_csv, monkeypatch
     def unavailable(_key: str, _data: bytes) -> None:
         raise StorageError("could not store object")
 
-    from app.services.storage_service import get_storage
-
     monkeypatch.setattr(get_storage(), "put", unavailable)
     response = alice.upload(sales_csv)
     assert response.status_code == 503 and response.json()["error"]["code"] == "service_unavailable"
@@ -358,13 +360,6 @@ def test_upload_fails_cleanly_when_storage_is_down(alice, sales_csv, monkeypatch
 
 
 def test_missing_stored_file_is_reported_not_crashed(alice, sales_csv):
-    from sqlalchemy import select
-
-    from app.core.db import session_scope
-    from app.models import Dataset
-    from app.services.dataset_service import frame_cache
-    from app.services.storage_service import get_storage
-
     dataset_id = alice.upload(sales_csv).json()["id"]
     with session_scope() as db:
         get_storage().delete(db.scalar(select(Dataset.storage_key)))

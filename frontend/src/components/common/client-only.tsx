@@ -1,17 +1,7 @@
 "use client";
 
-import { useSyncExternalStore, type ReactNode } from "react";
-
-const subscribe = () => () => undefined;
-
-/** False on the server and while hydrating, true once the component is running in the browser. */
-export function useHydrated(): boolean {
-  return useSyncExternalStore(
-    subscribe,
-    () => true,
-    () => false,
-  );
-}
+import type { ReactNode } from "react";
+import { useHydrated } from "@/lib/use-browser-value";
 
 /**
  * Renders `children` only in the browser, and `fallback` in the server HTML.

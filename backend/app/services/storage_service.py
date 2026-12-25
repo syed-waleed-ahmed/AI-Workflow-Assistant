@@ -14,17 +14,19 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Protocol
 
+from botocore.exceptions import BotoCoreError, ClientError
+
 from app.core.config import Settings, get_settings
 
 _KEY_PATTERN = re.compile(r"^[a-z0-9]+(/[a-z0-9-]+)+\.[a-z0-9]+$")
 
 
 class StorageError(RuntimeError):
-    pass
+    """The storage backend could not do what was asked."""
 
 
 class ObjectNotFoundError(StorageError):
-    pass
+    """Nothing is stored under the key."""
 
 
 def _check_key(key: str) -> str:
@@ -76,6 +78,7 @@ class LocalStorage:
 
 class S3Storage:
     def __init__(self, settings: Settings):
+        # Loading the client takes half a second, which local storage should not cost.
         import boto3
         from botocore.config import Config
 
@@ -100,8 +103,6 @@ class S3Storage:
         )
 
     def put(self, key: str, data: bytes) -> None:
-        from botocore.exceptions import BotoCoreError, ClientError
-
         try:
             self._client.put_object(
                 Bucket=self._bucket, Key=_check_key(key), Body=data, ContentType="application/octet-stream"
@@ -110,8 +111,6 @@ class S3Storage:
             raise StorageError("could not store object") from exc
 
     def get(self, key: str) -> bytes:
-        from botocore.exceptions import BotoCoreError, ClientError
-
         try:
             response = self._client.get_object(Bucket=self._bucket, Key=_check_key(key))
             return bytes(response["Body"].read())
@@ -123,16 +122,12 @@ class S3Storage:
             raise StorageError("could not read object") from exc
 
     def delete(self, key: str) -> None:
-        from botocore.exceptions import BotoCoreError, ClientError
-
         try:
             self._client.delete_object(Bucket=self._bucket, Key=_check_key(key))
         except (BotoCoreError, ClientError) as exc:
             raise StorageError("could not delete object") from exc
 
     def check(self) -> None:
-        from botocore.exceptions import BotoCoreError, ClientError
-
         try:
             self._client.head_bucket(Bucket=self._bucket)
         except (BotoCoreError, ClientError) as exc:

@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ThemeProvider } from "next-themes";
 import { useEffect, useState, type ReactNode } from "react";
 import { Toaster } from "@/components/ui/sonner";
-import { ApiError, setUnauthorizedHandler } from "@/lib/api/client";
+import { API_PREFIX, ApiError, setUnauthorizedHandler } from "@/lib/api/client";
 import { hardNavigate } from "@/lib/navigation";
 
 export function createQueryClient(): QueryClient {
@@ -33,7 +33,7 @@ function handleUnauthorized(queryClient: QueryClient): void {
   redirecting = true;
   queryClient.clear();
   // Best effort: have the API clear the stale HttpOnly cookie, which script cannot remove.
-  void fetch("/api/v1/auth/logout", {
+  void fetch(`${API_PREFIX}/auth/logout`, {
     method: "POST",
     credentials: "same-origin",
     keepalive: true,

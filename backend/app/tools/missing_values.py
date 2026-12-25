@@ -2,17 +2,19 @@
 
 from __future__ import annotations
 
+from operator import itemgetter
+
 import pandas as pd
 
 from app.tools.dataset_overview import classify_column
-from app.tools.types import Chart, ChartSeries, Table, ToolResult
+from app.tools.types import Chart, ChartSeries, Scalar, Table, ToolResult
 from app.utils.dataframe_utils import pct
 
 
 def data_quality(df: pd.DataFrame) -> ToolResult:
     """Per-column completeness plus duplicate-row and constant-column checks."""
     rows = len(df)
-    records: list[list[object]] = []
+    records: list[list[Scalar]] = []
     for name in df.columns:
         series = df[name]
         missing = int(series.isna().sum())
@@ -25,7 +27,7 @@ def data_quality(df: pd.DataFrame) -> ToolResult:
                 int(series.nunique(dropna=True)),
             ]
         )
-    records.sort(key=lambda record: record[2], reverse=True)  # type: ignore[arg-type,return-value]
+    records.sort(key=itemgetter(2), reverse=True)  # by the number of missing values
 
     duplicate_rows = int(df.duplicated().sum()) if rows else 0
     missing_cells = int(df.isna().sum().sum())
@@ -59,7 +61,7 @@ def data_quality(df: pd.DataFrame) -> ToolResult:
         },
         table=Table(
             columns=["column", "kind", "missing", "missing_pct", "unique"],
-            rows=records[:40],  # type: ignore[arg-type]
+            rows=records[:40],
             total_rows=len(records),
             truncated=len(records) > 40,
         ),
@@ -70,7 +72,7 @@ def data_quality(df: pd.DataFrame) -> ToolResult:
             x_label="Column",
             y_label="Missing (%)",
             series=[ChartSeries(key="missing_pct", label="Missing (%)")],
-            data=[{"column": record[0], "missing_pct": record[3]} for record in with_missing[:20]],  # type: ignore[dict-item]
+            data=[{"column": record[0], "missing_pct": record[3]} for record in with_missing[:20]],
         )
         if with_missing
         else None,

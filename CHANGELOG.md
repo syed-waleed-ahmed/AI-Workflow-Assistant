@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+
+- A rate per group, such as the conversion rate per team, lost the names of the groups in its table when the column itself is called `group`.
+- Reports counted single figures with the wrong word, as in "1 of 7 figure" on the website and "1 figures were checked" in the Markdown and PDF exports.
+
 ## [1.2.6] - 2026-12-25
 
 Three kinds of CSV files were imported with wrong data and no warning. They are now read correctly or refused with a reason.

@@ -592,6 +592,7 @@ export interface components {
         Body_upload_dataset_api_v1_datasets_post: {
             /**
              * File
+             * Format: binary
              * @description A .csv, .tsv, .xlsx or .xls file.
              */
             file: string;

@@ -14,6 +14,7 @@ from sqlalchemy import select
 from app.core.db import session_scope
 from app.models import Analysis, Dataset, Report
 from app.workers.analysis_worker import worker
+from tests.conftest import PASSWORD
 
 
 @pytest.fixture
@@ -112,8 +113,6 @@ def test_failed_cross_user_attempts_change_nothing(alice_resources, alice, bob):
 
 
 def test_deleting_one_account_leaves_other_accounts_intact(alice_resources, alice, bob, sales_csv):
-    from tests.conftest import PASSWORD
-
     bob_dataset = bob.upload(sales_csv, "bobs.csv").json()["id"]
     assert bob.post("/users/me/delete", json={"password": PASSWORD}).status_code == 204
     assert alice.get(f"/datasets/{alice_resources['dataset']}/preview").status_code == 200

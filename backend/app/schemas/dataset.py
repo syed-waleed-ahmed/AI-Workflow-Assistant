@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -89,20 +88,3 @@ class UploadTicket(BaseModel):
 
 class SuggestedQuestions(BaseModel):
     questions: list[str]
-
-
-def summary_from_model(dataset: Any) -> dict[str, Any]:
-    """Field values for `DatasetSummary`/`DatasetOut`, lifting the quality score out of the profile."""
-    return {
-        "id": dataset.id,
-        "name": dataset.name,
-        "original_filename": dataset.original_filename,
-        "file_format": dataset.file_format,
-        "sheet_name": dataset.sheet_name,
-        "original_size_bytes": dataset.original_size_bytes,
-        "stored_size_bytes": dataset.stored_size_bytes,
-        "row_count": dataset.row_count,
-        "column_count": dataset.column_count,
-        "quality_score": int(dataset.profile.get("quality", {}).get("score", 0)),
-        "created_at": dataset.created_at,
-    }

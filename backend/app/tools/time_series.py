@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Literal, NamedTuple
 
 import numpy as np
 import pandas as pd
 
 from app.tools.aggregation import COUNT_AGGS, NUMERIC_ONLY_AGGS, Agg
 from app.tools.filtering import Derived, Filter, apply_filters, describe_filters, prepare
-from app.tools.types import Chart, ChartSeries, Table, ToolInputError, ToolResult
+from app.tools.types import Chart, ChartSeries, Scalar, Table, ToolInputError, ToolResult
 from app.utils.dataframe_utils import (
     clean_number,
     date_span,
@@ -25,6 +25,7 @@ FREQ_NAMES = {"D": "day", "W": "week", "M": "month", "Q": "quarter", "Y": "year"
 MAX_PERIODS = 400
 MAX_SERIES_GROUPS = 6
 MIN_FORECAST_PERIODS = 8
+MAX_FORECAST_PERIODS = 6
 MIN_FORECAST_R2 = 0.5
 # Without rows these are zero; an average or a maximum of nothing is undefined.
 ZERO_WHEN_EMPTY = {"sum", *COUNT_AGGS}
@@ -69,7 +70,7 @@ def _date_unit(days: pd.DatetimeIndex) -> Freq:
         if days.month.nunique() == 1:
             return "Y"
         return "Q" if (days.month % 3).nunique() == 1 else "M"
-    return "W" if days.dayofweek.nunique() == 1 else "D"
+    return "W" if days.day_of_week.nunique() == 1 else "D"
 
 
 def _partial_period_notes(dates: pd.Series, index: pd.PeriodIndex, freq: Freq) -> list[str]:
@@ -104,8 +105,22 @@ def _partial_period_notes(dates: pd.Series, index: pd.PeriodIndex, freq: Freq) -
     return notes
 
 
-def _linear_trend(values: np.ndarray) -> tuple[float, float, float] | None:
-    """Least-squares line through the series: (slope per period, intercept, r squared)."""
+class _Trend(NamedTuple):
+    """A least-squares line through a series."""
+
+    slope: float  # per period
+    intercept: float
+    r_squared: float
+
+    def direction(self, mean: float) -> str:
+        """The trend in words. A poor fit, or a slope that is tiny next to the mean, is none."""
+        relative = abs(self.slope) / abs(mean) if mean else 0.0
+        if self.r_squared < 0.2 or relative < 0.005:
+            return "no clear trend"
+        return "upward" if self.slope > 0 else "downward"
+
+
+def _linear_trend(values: np.ndarray) -> _Trend | None:
     mask = ~np.isnan(values)
     if mask.sum() < 3:
         return None
@@ -115,13 +130,49 @@ def _linear_trend(values: np.ndarray) -> tuple[float, float, float] | None:
     fitted = slope * x + intercept
     total = float(((y - y.mean()) ** 2).sum())
     r_squared = 0.0 if total == 0 else 1.0 - float(((y - fitted) ** 2).sum()) / total
-    return float(slope), float(intercept), r_squared
+    return _Trend(float(slope), float(intercept), r_squared)
 
 
 def _pct_change(current: float, previous: float) -> float | None:
     if previous is None or np.isnan(previous) or np.isnan(current) or previous == 0:
         return None
     return round(100.0 * (current - previous) / abs(previous), 2)
+
+
+def _describe_levels(values: np.ndarray, labels: list[str]) -> dict[str, Scalar]:
+    """The first, last, average and extreme values of a series, and how much it grew."""
+    present = np.flatnonzero(~np.isnan(values))
+    if not len(present):
+        return {}
+    first, last = float(values[present[0]]), float(values[present[-1]])
+    best, worst = int(np.nanargmax(values)), int(np.nanargmin(values))
+    scalars: dict[str, Scalar] = {
+        "first_value": clean_number(first),
+        "last_value": clean_number(last),
+        "change_pct_first_to_last_period": _pct_change(last, first),
+        "mean_per_period": clean_number(values[present].mean()),
+        "highest_period": labels[best],
+        "highest_value": clean_number(values[best]),
+        "lowest_period": labels[worst],
+        "lowest_value": clean_number(values[worst]),
+    }
+    if len(present) >= 2 and first > 0 and last > 0:
+        # Compound growth rate per period between the first and last observation. Periods without
+        # data in between still count: the growth took that long.
+        elapsed = int(present[-1] - present[0])
+        scalars["compound_growth_pct_per_period"] = round(100.0 * ((last / first) ** (1.0 / elapsed) - 1.0), 2)
+    return scalars
+
+
+def _forecast(series: pd.Series, trend: _Trend, periods: int, freq: Freq) -> pd.DataFrame:
+    """Extend the fitted line by some periods."""
+    future = pd.period_range(series.index[-1] + 1, periods=periods, freq=freq)
+    return pd.DataFrame(
+        {
+            "period": [_period_label(period, freq) for period in future],
+            "forecast": [trend.slope * (len(series) + step) + trend.intercept for step in range(periods)],
+        }
+    )
 
 
 def time_series(
@@ -145,107 +196,76 @@ def time_series(
     """
     data = prepare(df, filters, derived)
     require_columns(data, [date_column, value_column])
-    period_name = FREQ_NAMES[freq]
-    metric = f"{agg}_{value_column}"
-
     if group_by:
         return _grouped_series(data, date_column, value_column, agg, freq, group_by, filters)
 
+    period_name = FREQ_NAMES[freq]
+    metric = f"{agg}_{value_column}"
+    metric_label = metric.replace("_", " ")
     series = _resample(data, date_column, value_column, agg, freq)
     values = series.to_numpy()
+    observed = int((~np.isnan(values)).sum())
     labels = [_period_label(period, freq) for period in series.index]
     frame = pd.DataFrame({"period": labels, metric: values})
     frame["change_pct"] = [None] + [_pct_change(values[i], values[i - 1]) for i in range(1, len(values))]
 
-    chart_series = [ChartSeries(key=metric, label=metric.replace("_", " "))]
+    chart_series = [ChartSeries(key=metric, label=metric_label)]
     if rolling_window and rolling_window >= 2:
         window = min(rolling_window, len(values))
         rolling_key = f"rolling_mean_{window}"
         frame[rolling_key] = series.rolling(window, min_periods=window).mean().to_numpy()
         chart_series.append(ChartSeries(key=rolling_key, label=f"{window}-{period_name} rolling average"))
 
-    notes: list[str] = _partial_period_notes(data[date_column], series.index, freq)
-    scalars: dict[str, object] = {"periods": len(values), "first_period": labels[0], "last_period": labels[-1]}
-    present = np.flatnonzero(~np.isnan(values))
-    valid = values[present]
-    if len(valid):
-        first, last = float(valid[0]), float(valid[-1])
-        best, worst = int(np.nanargmax(values)), int(np.nanargmin(values))
-        scalars.update(
-            {
-                "first_value": clean_number(first),
-                "last_value": clean_number(last),
-                "change_pct_first_to_last_period": _pct_change(last, first),
-                "mean_per_period": clean_number(valid.mean()),
-                "highest_period": labels[best],
-                "highest_value": clean_number(values[best]),
-                "lowest_period": labels[worst],
-                "lowest_value": clean_number(values[worst]),
-            }
-        )
-        if len(valid) >= 2 and first > 0 and last > 0:
-            # Compound growth rate per period between the first and last observation. Periods without
-            # data in between still count: the growth took that long.
-            elapsed = int(present[-1] - present[0])
-            scalars["compound_growth_pct_per_period"] = round(100.0 * ((last / first) ** (1.0 / elapsed) - 1.0), 2)
-
-    trend = _linear_trend(values)
+    notes = _partial_period_notes(data[date_column], pd.PeriodIndex(series.index), freq)
+    scalars: dict[str, Scalar] = {
+        "periods": len(values),
+        "first_period": labels[0],
+        "last_period": labels[-1],
+        **_describe_levels(values, labels),
+    }
     direction = "undetermined (fewer than 3 periods)"
-    if trend:
-        slope, intercept, r_squared = trend
-        mean = float(np.nanmean(values))
-        relative = abs(slope) / abs(mean) if mean else 0.0
-        direction = "no clear trend" if r_squared < 0.2 or relative < 0.005 else "upward" if slope > 0 else "downward"
-        scalars.update(
-            {
-                "trend_direction": direction,
-                "trend_slope_per_period": clean_number(slope),
-                "trend_r_squared": round(r_squared, 3),
-            }
-        )
-        if forecast_periods > 0:
-            horizon = min(forecast_periods, 6)
-            if len(valid) >= MIN_FORECAST_PERIODS and r_squared >= MIN_FORECAST_R2:
-                future = pd.period_range(series.index[-1] + 1, periods=horizon, freq=freq)
-                projected = [slope * (len(values) + step) + intercept for step in range(horizon)]
-                forecast_rows = pd.DataFrame(
-                    {"period": [_period_label(period, freq) for period in future], "forecast": projected}
-                )
-                frame = pd.concat([frame, forecast_rows], ignore_index=True)
-                chart_series.append(ChartSeries(key="forecast", label="Linear forecast"))
-                for label, value in zip(forecast_rows["period"], projected, strict=True):
-                    scalars[f"forecast_{label}"] = clean_number(value)
-                notes.append(
-                    f"Forecast is a straight-line extrapolation of the fitted trend (R² = {r_squared:.2f}). "
-                    "It ignores seasonality and external factors; treat it as indicative only."
-                )
-            else:
-                notes.append(
-                    f"No forecast produced: it needs at least {MIN_FORECAST_PERIODS} periods and a trend fit "
-                    f"of R² ≥ {MIN_FORECAST_R2} (found {len(valid)} periods, R² = {r_squared:.2f})."
-                )
-    if len(valid) < 4:
-        notes.append(f"Only {len(valid)} {period_name}s of data: too few to call any change a trend.")
+    if trend := _linear_trend(values):
+        direction = trend.direction(float(np.nanmean(values)))
+        scalars["trend_direction"] = direction
+        scalars["trend_slope_per_period"] = clean_number(trend.slope)
+        scalars["trend_r_squared"] = round(trend.r_squared, 3)
+    if trend and forecast_periods > 0:
+        if observed >= MIN_FORECAST_PERIODS and trend.r_squared >= MIN_FORECAST_R2:
+            forecast = _forecast(series, trend, min(forecast_periods, MAX_FORECAST_PERIODS), freq)
+            frame = pd.concat([frame, forecast], ignore_index=True)
+            chart_series.append(ChartSeries(key="forecast", label="Linear forecast"))
+            for label, value in forecast.itertuples(index=False, name=None):
+                scalars[f"forecast_{label}"] = clean_number(value)
+            notes.append(
+                f"Forecast is a straight-line extrapolation of the fitted trend (R² = {trend.r_squared:.2f}). "
+                "It ignores seasonality and external factors; treat it as indicative only."
+            )
+        else:
+            notes.append(
+                f"No forecast produced: it needs at least {MIN_FORECAST_PERIODS} periods and a trend fit "
+                f"of R² ≥ {MIN_FORECAST_R2} (found {observed} periods, R² = {trend.r_squared:.2f})."
+            )
+    if observed < 4:
+        notes.append(f"Only {observed} {period_name}s of data: too few to call any change a trend.")
 
-    chart_data = [
-        {key: to_scalar(value) for key, value in record.items() if key != "change_pct"}
-        for record in frame.to_dict("records")
-    ]
     return ToolResult(
         summary=(
             f"{metric} per {period_name} from {labels[0]} to {labels[-1]} ({len(values)} periods)"
             f"{describe_filters(filters)}. Trend: {direction}."
         ),
-        scalars=scalars,  # type: ignore[arg-type]
+        scalars=scalars,
         table=frame_to_table(frame, max_rows=60),
         chart=Chart(
             type="line",
-            title=f"{metric.replace('_', ' ')} per {period_name}",
+            title=f"{metric_label} per {period_name}",
             x_key="period",
             x_label=period_name.capitalize(),
-            y_label=metric.replace("_", " "),
+            y_label=metric_label,
             series=chart_series,
-            data=chart_data,
+            data=[
+                {key: to_scalar(value) for key, value in record.items() if key != "change_pct"}
+                for record in frame.to_dict("records")
+            ],
         ),
         notes=notes,
     )
@@ -286,7 +306,7 @@ def _grouped_series(
 
     first_label, last_label = str(frame["period"].iloc[0]), str(frame["period"].iloc[-1])
     growth_rows: list[str] = []
-    scalars: dict[str, object] = {
+    scalars: dict[str, Scalar] = {
         "periods": len(frame),
         "groups_shown": len(groups),
         "first_period": first_label,
@@ -321,7 +341,7 @@ def _grouped_series(
             f"Change from the first {period_name} ({first_label}) to the last {period_name} ({last_label}): "
             f"{'; '.join(growth_rows) or 'not enough periods'}."
         ),
-        scalars=scalars,  # type: ignore[arg-type]
+        scalars=scalars,
         table=frame_to_table(frame, max_rows=60),
         chart=Chart(
             type="line",
@@ -334,6 +354,32 @@ def _grouped_series(
         ),
         notes=notes,
     )
+
+
+class _DateRange(NamedTuple):
+    """Whole days, from the first to the last one inclusive."""
+
+    start: pd.Timestamp
+    end: pd.Timestamp
+
+    @classmethod
+    def parse(cls, start: str, end: str) -> _DateRange:
+        """A boundary may name a whole month (2025-03): its first day starts a range, its last one ends it."""
+        try:
+            return cls(date_span(start)[0].normalize(), date_span(end)[1].normalize())
+        except (ValueError, TypeError, OverflowError) as exc:
+            raise ToolInputError("Period boundaries must be dates such as 2025-01-31.") from exc
+
+    @property
+    def days(self) -> int:
+        return (self.end - self.start).days + 1
+
+    def rows(self, data: pd.DataFrame, dates: pd.Series) -> pd.DataFrame:
+        within: pd.DataFrame = data[dates.dt.normalize().between(self.start, self.end)]
+        return within
+
+    def __str__(self) -> str:
+        return f"{self.start:%Y-%m-%d} to {self.end:%Y-%m-%d}"
 
 
 def compare_periods(
@@ -359,61 +405,82 @@ def compare_periods(
     require_columns(data, [value_column] + ([group_by] if group_by else []))
     if agg not in COUNT_AGGS:
         require_numeric(data, value_column)
-    try:
-        # A boundary may name a whole month (2025-03): a range starts at its first day and ends at
-        # its last one. End dates are inclusive of the whole day.
-        ranges = [
-            (date_span(start)[0].normalize(), date_span(end)[1].normalize())
-            for start, end in ((period_a_start, period_a_end), (period_b_start, period_b_end))
-        ]
-    except (ValueError, TypeError, OverflowError) as exc:
-        raise ToolInputError("Period boundaries must be dates such as 2025-01-31.") from exc
-    if any(start > end for start, end in ranges):
+    ranges = [_DateRange.parse(period_a_start, period_a_end), _DateRange.parse(period_b_start, period_b_end)]
+    if any(period.start > period.end for period in ranges):
         raise ToolInputError("Each period needs a valid start date that is not after its end date.")
-    (early_start, early_end), (late_start, late_end) = sorted(ranges, key=lambda item: item[0])
+    early, late = sorted(ranges, key=lambda period: period.start)
+    earlier, later = early.rows(data, dates), late.rows(data, dates)
 
-    days = dates.dt.normalize()
-    earlier = data[(days >= early_start) & (days <= early_end)]
-    later = data[(days >= late_start) & (days <= late_end)]
-    early_label = f"{early_start:%Y-%m-%d} to {early_end:%Y-%m-%d}"
-    late_label = f"{late_start:%Y-%m-%d} to {late_end:%Y-%m-%d}"
-    notes = [f"Earlier period: {early_label} ({len(earlier)} rows). Later period: {late_label} ({len(later)} rows)."]
-    if late_start <= early_end:
+    notes = [f"Earlier period: {early} ({len(earlier)} rows). Later period: {late} ({len(later)} rows)."]
+    if late.start <= early.end:
         notes.append("The two periods overlap, so some rows are counted in both.")
     if earlier.empty or later.empty:
         notes.append("One of the periods contains no rows, so the comparison is not meaningful.")
-    early_days, late_days = (early_end - early_start).days + 1, (late_end - late_start).days + 1
-    if agg in ("sum", "count") and abs(early_days - late_days) > 0.1 * max(early_days, late_days):
+    if agg in ("sum", "count") and abs(early.days - late.days) > 0.1 * max(early.days, late.days):
         notes.append(
-            f"The periods differ in length ({early_days} vs {late_days} days), which by itself changes a {agg}."
+            f"The periods differ in length ({early.days} vs {late.days} days), which by itself changes a {agg}."
         )
 
-    def _value(frame: pd.DataFrame) -> float:
-        return float(frame[value_column].agg(agg)) if len(frame) else float("nan")
-
     metric = f"{agg} of {value_column}"
-    if not group_by:
-        early_value, late_value = _value(earlier), _value(later)
-        change = _pct_change(late_value, early_value)
+    if group_by:
+        table = _change_per_group(earlier, later, value_column, agg, group_by)
         return ToolResult(
             summary=(
-                f"{metric} went from {clean_number(early_value)} in the earlier period ({early_label}) to "
-                f"{clean_number(late_value)} in the later period ({late_label}): {change}% change."
+                f"{metric} by {group_by}, change from the earlier period ({early}) to the later period "
+                f"({late}). Positive change_pct means growth over time."
             ),
-            scalars={
-                "earlier_period": early_label,
-                "later_period": late_label,
-                "earlier_value": clean_number(early_value),
-                "later_value": clean_number(late_value),
-                "absolute_change": clean_number(late_value - early_value),
-                "change_pct": change,
-            },
+            scalars={"groups": len(table), "earlier_period": str(early), "later_period": str(late)},
+            table=frame_to_table(table, max_rows=30),
+            chart=Chart(
+                type="bar",
+                title=f"{metric} by {group_by}: earlier vs later period",
+                x_key=group_by,
+                x_label=group_by,
+                y_label=metric,
+                series=[
+                    ChartSeries(key="earlier", label=f"Earlier: {early}"),
+                    ChartSeries(key="later", label=f"Later: {late}"),
+                ],
+                data=[
+                    {key: to_scalar(record[key]) for key in (group_by, "earlier", "later")}
+                    for record in table.head(30).to_dict("records")
+                ],
+            ),
             notes=notes,
         )
 
-    early_series = earlier.groupby(group_by, observed=True)[value_column].agg(agg).rename("earlier")
-    late_series = later.groupby(group_by, observed=True)[value_column].agg(agg).rename("later")
-    table = pd.concat([early_series, late_series], axis=1)
+    early_value, late_value = (
+        float(rows[value_column].agg(agg)) if len(rows) else float("nan") for rows in (earlier, later)
+    )
+    change = _pct_change(late_value, early_value)
+    return ToolResult(
+        summary=(
+            f"{metric} went from {clean_number(early_value)} in the earlier period ({early}) to "
+            f"{clean_number(late_value)} in the later period ({late}): {change}% change."
+        ),
+        scalars={
+            "earlier_period": str(early),
+            "later_period": str(late),
+            "earlier_value": clean_number(early_value),
+            "later_value": clean_number(late_value),
+            "absolute_change": clean_number(late_value - early_value),
+            "change_pct": change,
+        },
+        notes=notes,
+    )
+
+
+def _change_per_group(
+    earlier: pd.DataFrame, later: pd.DataFrame, value_column: str, agg: Agg, group_by: str
+) -> pd.DataFrame:
+    """One row per group with both values and the change, the fastest growing group first."""
+    table = pd.concat(
+        [
+            earlier.groupby(group_by, observed=True)[value_column].agg(agg).rename("earlier"),
+            later.groupby(group_by, observed=True)[value_column].agg(agg).rename("later"),
+        ],
+        axis=1,
+    )
     if agg in ZERO_WHEN_EMPTY:
         # Without rows in one of the periods a group sold nothing there; it is not unknown.
         table = table.fillna(0)
@@ -424,36 +491,8 @@ def compare_periods(
         for early, late in zip(table["earlier"], table["later"], strict=True)
     ]
     table = table.sort_values("change_pct", ascending=False, na_position="last")
-    labelled = table.copy()
-    labelled[group_by] = labelled[group_by].map(lambda item: str(to_scalar(item)))
-    return ToolResult(
-        summary=(
-            f"{metric} by {group_by}, change from the earlier period ({early_label}) to the later period "
-            f"({late_label}). Positive change_pct means growth over time."
-        ),
-        scalars={"groups": len(table), "earlier_period": early_label, "later_period": late_label},
-        table=frame_to_table(labelled, max_rows=30),
-        chart=Chart(
-            type="bar",
-            title=f"{metric} by {group_by}: earlier vs later period",
-            x_key=group_by,
-            x_label=group_by,
-            y_label=metric,
-            series=[
-                ChartSeries(key="earlier", label=f"Earlier: {early_label}"),
-                ChartSeries(key="later", label=f"Later: {late_label}"),
-            ],
-            data=[
-                {
-                    group_by: record[group_by],
-                    "earlier": to_scalar(record["earlier"]),
-                    "later": to_scalar(record["later"]),
-                }
-                for record in labelled.head(30).to_dict("records")
-            ],
-        ),
-        notes=notes,
-    )
+    table[group_by] = table[group_by].map(lambda item: str(to_scalar(item)))
+    return table
 
 
 def time_anomalies(
@@ -490,18 +529,21 @@ def time_anomalies(
             scalars={"periods": len(values), "anomalies": 0, "median": clean_number(median)},
             notes=["More than half of the periods share the same value, so the spread (MAD) is zero."],
         )
-    scores = 0.6745 * (values - median) / mad
-    flagged = scores[scores.abs() > threshold].sort_values(key=lambda s: s.abs(), ascending=False)
-    rows: list[list[object]] = [
+    observed = pd.DataFrame({"value": values, "score": 0.6745 * (values - median) / mad})
+    observed.insert(0, "label", [_period_label(period, freq) for period in pd.PeriodIndex(values.index)])
+    flagged = observed[observed["score"].abs() > threshold].sort_values(
+        "score", key=lambda scores: scores.abs(), ascending=False
+    )
+    rows: list[list[Scalar]] = [
         [
-            _period_label(period, freq),
-            clean_number(values[period]),
+            label,
+            clean_number(value),
             clean_number(median),
-            round(100.0 * (values[period] - median) / abs(median), 2) if median else None,
+            round(100.0 * (value - median) / abs(median), 2) if median else None,
             round(float(score), 2),
             "high" if score > 0 else "low",
         ]
-        for period, score in flagged.head(25).items()
+        for label, value, score in flagged.head(25).itertuples(index=False, name=None)
     ]
     flagged_labels = {row[0] for row in rows}
     return ToolResult(
@@ -517,7 +559,7 @@ def time_anomalies(
         },
         table=Table(
             columns=["period", metric, "typical_value", "deviation_pct", "modified_z", "direction"],
-            rows=rows,  # type: ignore[arg-type]
+            rows=rows,
             total_rows=len(flagged),
             truncated=len(flagged) > len(rows),
         )
@@ -535,11 +577,11 @@ def time_anomalies(
             ],
             data=[
                 {
-                    "period": (label := _period_label(period, freq)),
+                    "period": label,
                     metric: clean_number(value),
                     "anomaly": clean_number(value) if label in flagged_labels else None,
                 }
-                for period, value in values.items()
+                for label, value in zip(observed["label"], observed["value"], strict=True)
             ],
         ),
     )

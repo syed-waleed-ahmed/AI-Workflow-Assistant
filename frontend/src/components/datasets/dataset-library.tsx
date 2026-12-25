@@ -4,8 +4,6 @@ import { Database, MessagesSquare, MoreHorizontal, Plus, Trash2 } from "lucide-r
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { toast } from "sonner";
-import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { PageContainer, PageHeader } from "@/components/common/page-header";
 import { Pagination } from "@/components/common/pagination";
 import { EmptyState, ErrorState } from "@/components/common/states";
@@ -26,11 +24,11 @@ import {
   TableRow,
   TableScroll,
 } from "@/components/ui/table";
-import { errorMessage } from "@/lib/api/client";
 import type { DatasetSummary } from "@/lib/api/types";
 import { formatBytes, formatDate, formatInteger } from "@/lib/format";
-import { useDatasets, useDeleteDataset } from "@/lib/query/hooks";
+import { useDatasets } from "@/lib/query/hooks";
 import { QualityBadge } from "./badges";
+import { DeleteDatasetDialog } from "./delete-dataset-dialog";
 import { UploadDialog } from "./upload-dialog";
 
 const PAGE_SIZE = 20;
@@ -41,23 +39,11 @@ export function DatasetLibrary() {
   const [uploadOpen, setUploadOpen] = useState(false);
   const [deleting, setDeleting] = useState<DatasetSummary | null>(null);
   const datasets = useDatasets({ limit: PAGE_SIZE, offset });
-  const remove = useDeleteDataset();
 
-  const confirmDelete = () => {
-    if (!deleting) return;
-    remove.mutate(deleting.id, {
-      onSuccess: () => {
-        toast.success(`Deleted “${deleting.name}”`);
-        setDeleting(null);
-        if (datasets.data && datasets.data.items.length === 1 && offset > 0) {
-          setOffset(Math.max(0, offset - PAGE_SIZE));
-        }
-      },
-      onError: (error) => {
-        toast.error(errorMessage(error, "The dataset could not be deleted."));
-        setDeleting(null);
-      },
-    });
+  const afterDelete = () => {
+    setDeleting(null);
+    // The last row of a page is gone, and the page with it.
+    if (datasets.data?.items.length === 1) setOffset(Math.max(0, offset - PAGE_SIZE));
   };
 
   let body: React.ReactNode;
@@ -195,22 +181,11 @@ export function DatasetLibrary() {
         }
       />
       {body}
-      <UploadDialog
-        open={uploadOpen}
-        onOpenChange={setUploadOpen}
-        onUploaded={(dataset) => {
-          toast.success(`Uploaded “${dataset.name}”`);
-          router.push(`/app/datasets/${dataset.id}`);
-        }}
-      />
-      <ConfirmDialog
-        open={deleting !== null}
-        onOpenChange={(open) => (open ? undefined : setDeleting(null))}
-        title={`Delete “${deleting?.name ?? ""}”?`}
-        description="The stored file and its profile will be permanently deleted. Existing analyses and reports are kept, but you will not be able to ask follow-up questions on them."
-        confirmLabel="Delete dataset"
-        pending={remove.isPending}
-        onConfirm={confirmDelete}
+      <UploadDialog open={uploadOpen} onOpenChange={setUploadOpen} />
+      <DeleteDatasetDialog
+        dataset={deleting}
+        onClose={() => setDeleting(null)}
+        onDeleted={afterDelete}
       />
     </PageContainer>
   );

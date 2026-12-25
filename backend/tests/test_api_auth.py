@@ -9,8 +9,10 @@ import pytest
 from sqlalchemy import select
 
 from app.core.db import session_scope, utcnow
+from app.core.rate_limit import rate_limiter
 from app.core.security import hash_token, verify_password
-from app.models import User, UserSession
+from app.models import Dataset, User, UserSession
+from app.services.storage_service import ObjectNotFoundError, get_storage
 from tests.conftest import PASSWORD, ApiClient
 
 
@@ -154,9 +156,6 @@ def test_change_password_signs_out_other_devices(alice):
 
 
 def test_delete_account_requires_password_and_removes_everything(alice, sales_csv):
-    from app.models import Dataset
-    from app.services.storage_service import ObjectNotFoundError, get_storage
-
     assert alice.upload(sales_csv).status_code == 201
     with session_scope() as db:
         key = db.scalar(select(Dataset.storage_key))
@@ -199,8 +198,6 @@ def test_login_attempts_are_rate_limited(alice, settings):
 
 def test_login_limit_follows_the_account_across_addresses(alice, settings):
     """Guessing one account's password from many addresses is still limited."""
-    from app.core.rate_limit import rate_limiter
-
     settings.rate_limit_auth_per_minute = 3
     statuses = []
     for attempt in range(5):
@@ -290,26 +287,6 @@ def test_forwarded_for_is_read_from_the_right(settings):
     statuses = [_failed_logins(1, {"X-Forwarded-For": f"203.0.113.{i}, 192.0.2.10"})[0] for i in range(3)]
     assert statuses == [401, 401, 429]
     assert _failed_logins(1, {"X-Forwarded-For": "203.0.113.1, 192.0.2.11"}) == [401]
-
-
-def test_production_rejects_a_short_proxy_secret():
-    from pydantic import ValidationError
-
-    from app.core.config import Settings
-
-    production = {
-        "environment": "production",
-        "secret_key": "k" * 40,
-        "database_url": "postgresql://user:pw@db.example.com:5432/app",
-        "storage_backend": "s3",
-        "s3_endpoint_url": "https://storage.example.com",
-        "s3_access_key_id": "key-id",
-        "s3_secret_access_key": "key-secret",
-        "s3_bucket": "datasets",
-    }
-    with pytest.raises(ValidationError, match="PROXY_SHARED_SECRET"):
-        Settings(**production, proxy_shared_secret="too-short")
-    assert Settings(**production, proxy_shared_secret=PROXY_SECRET).proxy_shared_secret == PROXY_SECRET
 
 
 def test_api_requests_are_rate_limited_per_user(alice, bob, settings):

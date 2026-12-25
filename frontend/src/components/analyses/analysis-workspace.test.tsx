@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { analysis, datasetSummary, report, REPORT_ID, sampleReport } from "@/test/fixtures";
 import { errorResponse, jsonResponse, mockApi, renderWithClient, type Route } from "@/test/utils";
-import { AnalysisWorkspace, groupTurns } from "./analysis-workspace";
+import { AnalysisWorkspace } from "./analysis-workspace";
 
 const ID = "22222222-2222-4222-8222-222222222222";
 const SUGGESTIONS = {
@@ -155,18 +155,5 @@ describe("AnalysisWorkspace", () => {
       "href",
       "/app/analyses",
     );
-  });
-});
-
-describe("groupTurns", () => {
-  it("pairs each question with its answer and keeps unanswered turns", () => {
-    const base = analysis();
-    const followUp = { ...base.messages[0]!, id: "m3", turn: 2, content: "And by channel?" };
-    const turns = groupTurns([...base.messages, followUp]);
-
-    expect(turns.map((turn) => [turn.turn, turn.question?.content, Boolean(turn.answer)])).toEqual([
-      [1, "Which regions are underperforming?", true],
-      [2, "And by channel?", false],
-    ]);
   });
 });

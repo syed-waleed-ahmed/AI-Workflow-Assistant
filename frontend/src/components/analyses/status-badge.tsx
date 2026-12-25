@@ -13,10 +13,10 @@ const STATUS: Record<
   cancelled: { label: "Cancelled", tone: "outline", icon: Ban },
 };
 
-export function StatusBadge({ status, className }: { status: AnalysisStatus; className?: string }) {
+export function StatusBadge({ status }: { status: AnalysisStatus }) {
   const { label, tone, icon: Icon, spin } = STATUS[status];
   return (
-    <Badge tone={tone} className={className}>
+    <Badge tone={tone}>
       <Icon className={spin ? "animate-spin" : undefined} aria-hidden="true" />
       {label}
     </Badge>

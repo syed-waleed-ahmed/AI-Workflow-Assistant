@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from typing import Any
 
 from fastapi import FastAPI, Request
@@ -75,17 +76,25 @@ class ServiceUnavailableError(AppError):
     code = "service_unavailable"
 
 
-def _body(code: str, message: str, details: Any = None) -> dict[str, Any]:
+def error_response(
+    status_code: int, code: str, message: str, *, details: Any = None, headers: Mapping[str, str] | None = None
+) -> JSONResponse:
+    """An error in the shape that every client of the API relies on."""
     error: dict[str, Any] = {"code": code, "message": message, "request_id": request_id_var.get()}
     if details is not None:
         error["details"] = details
-    return {"error": error}
+    return JSONResponse({"error": error}, status_code=status_code, headers=headers)
+
+
+def internal_error_response() -> JSONResponse:
+    """The only thing a client learns about an unexpected failure: that it happened, and its id."""
+    return error_response(500, "internal_error", "Something went wrong on our side. Please try again.")
 
 
 def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def _app_error(_request: Request, exc: AppError) -> JSONResponse:
-        return JSONResponse(_body(exc.code, exc.message), status_code=exc.status_code, headers=exc.headers)
+        return error_response(exc.status_code, exc.code, exc.message, headers=exc.headers)
 
     @app.exception_handler(RequestValidationError)
     async def _validation_error(_request: Request, exc: RequestValidationError) -> JSONResponse:
@@ -94,18 +103,10 @@ def register_exception_handlers(app: FastAPI) -> None:
             for err in exc.errors()
         ]
         message = details[0]["message"] if len(details) == 1 else "The request is not valid."
-        return JSONResponse(_body("validation_error", message, details), status_code=422)
+        return error_response(422, "validation_error", message, details=details)
 
     @app.exception_handler(StarletteHTTPException)
     async def _http_error(_request: Request, exc: StarletteHTTPException) -> JSONResponse:
         codes = {404: "not_found", 405: "method_not_allowed"}
-        return JSONResponse(
-            _body(codes.get(exc.status_code, "http_error"), str(exc.detail)),
-            status_code=exc.status_code,
-            headers=getattr(exc, "headers", None),
-        )
-
-
-def internal_error_response() -> JSONResponse:
-    """The only thing a client learns about an unexpected failure: that it happened, and its id."""
-    return JSONResponse(_body("internal_error", "Something went wrong on our side. Please try again."), status_code=500)
+        code = codes.get(exc.status_code, "http_error")
+        return error_response(exc.status_code, code, str(exc.detail), headers=exc.headers)

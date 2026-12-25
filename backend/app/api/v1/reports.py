@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from typing import Annotated, Literal
+from typing import Annotated
 from urllib.parse import quote
 
 from fastapi import APIRouter, Query, Response, status
@@ -32,7 +32,7 @@ def export_report(
     report_id: uuid.UUID,
     user: CurrentUser,
     db: DbSession,
-    export_format: Annotated[Literal["md", "pdf", "xlsx", "csv"], Query(alias="format")],
+    export_format: Annotated[report_service.ExportFormat, Query(alias="format")],
     evidence_id: Annotated[str | None, Query(pattern=r"^E\d{1,3}$")] = None,
 ) -> Response:
     """Download a report as Markdown, PDF or Excel, or one of its result tables as CSV."""

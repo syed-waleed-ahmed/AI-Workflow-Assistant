@@ -10,7 +10,9 @@ rejected before any evaluation happens.
 from __future__ import annotations
 
 import ast
+import operator
 import re
+from collections.abc import Callable
 
 import numpy as np
 import pandas as pd
@@ -21,11 +23,12 @@ from app.utils.dataframe_utils import require_numeric
 MAX_EXPRESSION_CHARS = 200
 MAX_NODES = 40
 _BACKTICK = re.compile(r"`([^`]+)`")
-_BINARY_OPS = {
-    ast.Add: lambda a, b: a + b,
-    ast.Sub: lambda a, b: a - b,
-    ast.Mult: lambda a, b: a * b,
-    ast.Div: lambda a, b: a / b,
+_Operand = pd.Series | float
+_BINARY_OPS: dict[type[ast.operator], Callable[[_Operand, _Operand], _Operand]] = {
+    ast.Add: operator.add,
+    ast.Sub: operator.sub,
+    ast.Mult: operator.mul,
+    ast.Div: operator.truediv,
 }
 
 
@@ -52,7 +55,7 @@ def evaluate_expression(df: pd.DataFrame, expression: str) -> pd.Series:
     if sum(1 for _ in ast.walk(tree)) > MAX_NODES:
         raise ToolInputError("Expression is too complex.")
 
-    def _eval(node: ast.AST) -> pd.Series | float:
+    def _eval(node: ast.AST) -> _Operand:
         if isinstance(node, ast.Expression):
             return _eval(node.body)
         if isinstance(node, ast.BinOp) and type(node.op) in _BINARY_OPS:
@@ -60,7 +63,7 @@ def evaluate_expression(df: pd.DataFrame, expression: str) -> pd.Series:
         if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub | ast.UAdd):
             operand = _eval(node.operand)
             return -operand if isinstance(node.op, ast.USub) else operand
-        if isinstance(node, ast.Constant) and type(node.value) in (int, float):
+        if isinstance(node, ast.Constant) and isinstance(node.value, int | float) and not isinstance(node.value, bool):
             return float(node.value)
         if isinstance(node, ast.Name):
             column = placeholders.get(node.id, node.id)

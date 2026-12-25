@@ -11,10 +11,12 @@ import pandas as pd
 
 from app.tools.types import Scalar, Table, ToolInputError
 
+Number = float | np.integer[Any] | np.floating[Any]
+
 MAX_CELL_CHARS = 120
 
 
-def clean_number(value: float | int, digits: int = 4) -> int | float | None:
+def clean_number(value: Number, digits: int = 4) -> int | float | None:
     """Round floats for display; NaN/inf become None so results stay valid JSON."""
     if isinstance(value, bool):
         return int(value)
@@ -32,7 +34,7 @@ def clean_number(value: float | int, digits: int = 4) -> int | float | None:
     return round(number, digits)
 
 
-def plain_number(value: float | int) -> str:
+def plain_number(value: float) -> str:
     """A number without an exponent: 0.00001235 rather than 1.235e-05."""
     if isinstance(value, float) and 0 < abs(value) < 1e-3:
         return np.format_float_positional(value, trim="-")
@@ -49,7 +51,7 @@ def date_span(value: Any) -> tuple[pd.Timestamp, pd.Timestamp]:
         value = int(value)
     text = str(value).strip()
     period = pd.Period(text)
-    if period is pd.NaT:
+    if pd.isna(period):
         raise ValueError(f"{text!r} is not a date")
     if period.freqstr.split("-")[0] not in ("Y", "Q", "M", "D"):
         moment = pd.Timestamp(text)
@@ -71,10 +73,10 @@ def to_scalar(value: Any, digits: int = 4) -> Scalar:
     if isinstance(value, bool | np.bool_):
         return bool(value)
     if isinstance(value, int | float | np.integer | np.floating):
-        return clean_number(value, digits)  # type: ignore[arg-type]
+        return clean_number(value, digits)
     if isinstance(value, pd.Timestamp | datetime):
         stamp = pd.Timestamp(value)
-        if stamp is pd.NaT:
+        if pd.isna(stamp):
             return None
         if stamp.hour == stamp.minute == stamp.second == 0:
             return stamp.strftime("%Y-%m-%d")
@@ -129,6 +131,22 @@ def require_datetime(df: pd.DataFrame, column: str) -> pd.Series:
     if not pd.api.types.is_datetime64_any_dtype(series):
         raise ToolInputError(f"Column '{column}' is not a date column (type: {series.dtype}). Choose a date column.")
     return series
+
+
+def is_text(series: pd.Series) -> bool:
+    """Whether a column holds text (or a mix of types, which is treated as text)."""
+    return not (
+        pd.api.types.is_numeric_dtype(series)
+        or pd.api.types.is_datetime64_any_dtype(series)
+        or pd.api.types.is_bool_dtype(series)
+    )
+
+
+def text_values(df: pd.DataFrame, column: str) -> list[str] | None:
+    """The different values of a text column, or None for any other column."""
+    if column not in df.columns or not is_text(df[column]):
+        return None
+    return [str(value).strip() for value in df[column].dropna().unique()]
 
 
 def numeric_columns(df: pd.DataFrame) -> list[str]:

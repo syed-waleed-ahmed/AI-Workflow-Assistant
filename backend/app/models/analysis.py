@@ -87,7 +87,7 @@ class AnalysisEvent(Base):
     id: Mapped[int] = mapped_column(BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True)
     analysis_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("analyses.id", ondelete="CASCADE"))
     turn: Mapped[int] = mapped_column(Integer)
-    kind: Mapped[str] = mapped_column(String(30))  # status | plan | tool | verification | error
+    kind: Mapped[str] = mapped_column(String(30))  # one of `EventKind` in app/agents/state.py
     label: Mapped[str] = mapped_column(String(300))
     detail: Mapped[dict[str, Any] | None] = mapped_column(default=None)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)

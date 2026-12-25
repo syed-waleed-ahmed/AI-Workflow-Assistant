@@ -88,10 +88,17 @@ export const datasetNameSchema = z.object({
 });
 export type DatasetNameValues = z.infer<typeof datasetNameSchema>;
 
+/** Where to go after signing in when the visitor asked for no page in particular. */
+const HOME = "/app";
+
 /** Only same-site relative paths are accepted as a post-login destination. */
-export function safeNextPath(value: string | null | undefined, fallback = "/app"): string {
-  if (!value) return fallback;
-  if (!value.startsWith("/") || value.startsWith("//") || value.includes("\\")) return fallback;
-  if (!value.startsWith("/app")) return fallback;
+export function safeNextPath(value: string | null | undefined): string {
+  if (!value) return HOME;
+  if (!value.startsWith("/app") || value.includes("\\")) return HOME;
   return value;
+}
+
+/** A link between the sign-in and registration pages that keeps the destination. */
+export function withNextPath(page: "/login" | "/register", destination: string): string {
+  return destination === HOME ? page : `${page}?next=${encodeURIComponent(destination)}`;
 }

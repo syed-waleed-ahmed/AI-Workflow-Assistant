@@ -1,9 +1,4 @@
-"""Prompts for the analysis agent.
-
-The original CLI's single system prompt asked for a five-section Markdown report. The same
-intent is kept, but the report is now structured data and the rules about evidence and
-untrusted data are explicit.
-"""
+"""Prompts for the three model calls of an analysis: planning, choosing tools and writing the report."""
 
 from __future__ import annotations
 

@@ -1,10 +1,9 @@
 "use client";
 
 import { Database } from "lucide-react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { toast } from "sonner";
+import { TextLink } from "@/components/common/links";
 import { PageContainer, PageHeader } from "@/components/common/page-header";
 import { EmptyState, ErrorState, InlineError } from "@/components/common/states";
 import { QualityBadge } from "@/components/datasets/badges";
@@ -15,6 +14,7 @@ import { Label } from "@/components/ui/label";
 import { LoadingRegion, Skeleton } from "@/components/ui/skeleton";
 import { formatInteger } from "@/lib/format";
 import { useDatasets, useDatasetSuggestions, useUsage } from "@/lib/query/hooks";
+import { dailyLimitReached } from "@/lib/usage";
 import { QuestionComposer } from "./question-composer";
 import { useStartAnalysis } from "./use-start-analysis";
 
@@ -29,9 +29,7 @@ export function NewAnalysis({ initialDatasetId }: { initialDatasetId?: string | 
   const items = datasets.data?.items ?? [];
   const dataset = items.find((item) => item.id === selected) ?? items[0];
   const suggestions = useDatasetSuggestions(dataset?.id);
-  const limitReached = usage.data
-    ? usage.data.analyses_today >= usage.data.daily_analysis_limit
-    : false;
+  const limitReached = dailyLimitReached(usage.data);
   const requestedMissing =
     Boolean(initialDatasetId) &&
     datasets.isSuccess &&
@@ -64,7 +62,6 @@ export function NewAnalysis({ initialDatasetId }: { initialDatasetId?: string | 
         />
         <DatasetUploader
           onUploaded={(uploaded) => {
-            toast.success(`Uploaded “${uploaded.name}”`);
             setSelected(uploaded.id);
             router.replace(`/app/analyses/new?dataset=${uploaded.id}`);
           }}
@@ -99,12 +96,7 @@ export function NewAnalysis({ initialDatasetId }: { initialDatasetId?: string | 
                 {formatInteger(dataset.row_count)} rows × {formatInteger(dataset.column_count)}{" "}
                 columns
                 <QualityBadge score={dataset.quality_score} />
-                <Link
-                  href={`/app/datasets/${dataset.id}`}
-                  className="font-medium text-accent-text underline-offset-4 hover:underline"
-                >
-                  View
-                </Link>
+                <TextLink href={`/app/datasets/${dataset.id}`}>View</TextLink>
               </p>
             </div>
           </div>

@@ -177,7 +177,7 @@ def _read_csv(content: bytes, max_rows: int, notes: list[str]) -> tuple[pd.DataF
         notes.append(f"Detected {names.get(delimiter, delimiter)}-separated values.")
 
     def read(**options: Any) -> pd.DataFrame:
-        return pd.read_csv(
+        table: pd.DataFrame = pd.read_csv(
             io.StringIO(text),
             sep=delimiter,
             index_col=False,
@@ -188,6 +188,7 @@ def _read_csv(content: bytes, max_rows: int, notes: list[str]) -> tuple[pd.DataF
             na_values=NA_VALUES,
             **options,
         )
+        return table
 
     try:
         named = _named_columns(text, delimiter)
@@ -206,7 +207,7 @@ def _read_csv(content: bytes, max_rows: int, notes: list[str]) -> tuple[pd.DataF
 
 
 def _read_excel(content: bytes, file_format: FileFormat, sheet: str | None, max_rows: int) -> tuple[pd.DataFrame, str]:
-    engine = "openpyxl" if file_format == "xlsx" else "xlrd"
+    engine: Literal["openpyxl", "xlrd"] = "openpyxl" if file_format == "xlsx" else "xlrd"
     if file_format == "xlsx":
         _check_xlsx_archive(content)
     try:

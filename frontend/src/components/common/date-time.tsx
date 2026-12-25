@@ -1,9 +1,7 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
 import { formatDateTime } from "@/lib/format";
-
-const subscribe = () => () => undefined;
+import { useHydrated } from "@/lib/use-browser-value";
 
 const utcFormat = new Intl.DateTimeFormat("en-US", {
   dateStyle: "medium",
@@ -15,21 +13,13 @@ const utcFormat = new Intl.DateTimeFormat("en-US", {
  * A timestamp in the viewer's time zone. Prerendered HTML cannot know that zone, so it shows
  * UTC and switches to local time once the page is running in the browser.
  */
-export function DateTime({ iso, className }: { iso: string; className?: string }) {
-  const inBrowser = useSyncExternalStore(
-    subscribe,
-    () => true,
-    () => false,
-  );
+export function DateTime({ iso }: { iso: string }) {
+  const hydrated = useHydrated();
   const date = new Date(iso);
   const text = Number.isNaN(date.getTime())
     ? iso
-    : inBrowser
+    : hydrated
       ? formatDateTime(iso)
       : `${utcFormat.format(date)} UTC`;
-  return (
-    <time dateTime={iso} className={className}>
-      {text}
-    </time>
-  );
+  return <time dateTime={iso}>{text}</time>;
 }

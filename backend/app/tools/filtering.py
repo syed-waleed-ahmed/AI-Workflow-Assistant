@@ -1,12 +1,12 @@
 """Structured row filtering and calculated columns.
 
-This replaces the original `filter_rows` tool, which passed a model-written string to
-`DataFrame.query()`. Conditions are now data — a column, an operator from a fixed list and a
-value — and are applied with ordinary pandas comparisons.
+A condition is data: a column, an operator from a fixed list and a value. It is applied with
+ordinary pandas comparisons, so nothing the model writes is ever run as a query or as code.
 """
 
 from __future__ import annotations
 
+import operator
 from typing import Any, Literal
 
 import pandas as pd
@@ -14,13 +14,15 @@ from pydantic import BaseModel, Field
 
 from app.tools.expressions import evaluate_expression
 from app.tools.types import ToolInputError, ToolResult
-from app.utils.dataframe_utils import date_span, frame_to_table, pct, require_columns
+from app.utils.dataframe_utils import date_span, frame_to_table, is_text, pct, require_columns
 
 FilterOp = Literal[
     "eq", "ne", "gt", "gte", "lt", "lte", "in", "not_in", "between",
     "contains", "starts_with", "ends_with", "is_null", "not_null",
 ]  # fmt: skip
 FilterValue = str | float | int | bool | list[str | float | int] | None
+
+_ORDERINGS = {"gt": operator.gt, "gte": operator.ge, "lt": operator.lt, "lte": operator.le}
 
 MAX_FILTERS = 8
 MAX_DERIVED = 4
@@ -58,15 +60,6 @@ def _coerce(series: pd.Series, value: Any, column: str) -> Any:
     return str(value).strip().casefold()
 
 
-def is_text(series: pd.Series) -> bool:
-    """Whether a column is compared as text, ignoring case and surrounding whitespace."""
-    return not (
-        pd.api.types.is_numeric_dtype(series)
-        or pd.api.types.is_datetime64_any_dtype(series)
-        or pd.api.types.is_bool_dtype(series)
-    )
-
-
 def _date_mask(series: pd.Series, condition: Filter) -> pd.Series:
     """Compare a date column with dates that may stand for a whole day, month, quarter or year.
 
@@ -97,55 +90,70 @@ def _date_mask(series: pd.Series, condition: Filter) -> pd.Series:
     return {"gt": series > last, "gte": series >= first, "lt": series < first, "lte": series <= last}[op]
 
 
+def _text_search_mask(series: pd.Series, condition: Filter) -> pd.Series:
+    text = series.astype("string").str.casefold()
+    needle = str(condition.value).casefold()
+    if condition.op == "contains":
+        mask = text.str.contains(needle, regex=False)
+    elif condition.op == "starts_with":
+        mask = text.str.startswith(needle)
+    else:
+        mask = text.str.endswith(needle)
+    return mask.fillna(False).astype(bool)
+
+
+def _value_mask(series: pd.Series, condition: Filter) -> pd.Series:
+    """Compare a column of numbers, booleans or text with the value or values of a condition."""
+    op = condition.op
+    textual = is_text(series)
+    left = series.astype("string").str.strip().str.casefold() if textual else series
+    values = condition.value if isinstance(condition.value, list) else [condition.value]
+    targets = [_coerce(series, value, condition.column) for value in values]
+
+    mask: pd.Series
+    if op == "in":
+        mask = left.isin(targets)
+    elif op == "not_in":
+        mask = ~left.isin(targets) & series.notna()
+    elif op == "between":
+        low, high = targets
+        mask = (left >= low) & (left <= high)
+    elif op == "eq":
+        mask = left == targets[0]
+    elif op == "ne":
+        mask = (left != targets[0]) & series.notna()
+    elif textual:
+        raise ToolInputError(f"Filter '{op}' is only supported on numeric and date columns.")
+    else:
+        mask = _ORDERINGS[op](left, targets[0])
+    return mask.fillna(False).astype(bool)
+
+
+def _check_value(condition: Filter) -> None:
+    """Reject a value of a shape that the operator cannot use."""
+    op, value = condition.op, condition.value
+    if value is None:
+        raise ToolInputError(f"Filter '{op}' on '{condition.column}' needs a value.")
+    if op == "between":
+        if not isinstance(value, list) or len(value) != 2:
+            raise ToolInputError("Filter 'between' needs a value of [low, high].")
+    elif isinstance(value, list) and op not in ("in", "not_in"):
+        raise ToolInputError(f"Filter '{op}' takes a single value, not a list.")
+
+
 def _mask(df: pd.DataFrame, condition: Filter) -> pd.Series:
     require_columns(df, [condition.column])
     series = df[condition.column]
-    op, value = condition.op, condition.value
-
-    if op == "is_null":
+    if condition.op == "is_null":
         return series.isna()
-    if op == "not_null":
+    if condition.op == "not_null":
         return series.notna()
-    if value is None:
-        raise ToolInputError(f"Filter '{op}' on '{condition.column}' needs a value.")
-
-    if op == "between" and (not isinstance(value, list) or len(value) != 2):
-        raise ToolInputError("Filter 'between' needs a value of [low, high].")
-    if op not in ("in", "not_in", "between") and isinstance(value, list):
-        raise ToolInputError(f"Filter '{op}' takes a single value, not a list.")
-    text_search = op in ("contains", "starts_with", "ends_with")
-    if pd.api.types.is_datetime64_any_dtype(series) and not text_search:
+    _check_value(condition)
+    if condition.op in ("contains", "starts_with", "ends_with"):
+        return _text_search_mask(series, condition)
+    if pd.api.types.is_datetime64_any_dtype(series):
         return _date_mask(series, condition)
-
-    textual = is_text(series)
-    left = series.astype("string").str.strip().str.casefold() if textual else series
-
-    if op in ("in", "not_in"):
-        values = value if isinstance(value, list) else [value]
-        mask = left.isin([_coerce(series, item, condition.column) for item in values])
-        return ~mask & series.notna() if op == "not_in" else mask
-    if op == "between":
-        low, high = (_coerce(series, item, condition.column) for item in value)  # type: ignore[union-attr]
-        return (left >= low) & (left <= high)
-
-    if text_search:
-        text = series.astype("string").str.casefold()
-        needle = str(value).casefold()
-        if op == "contains":
-            return text.str.contains(needle, regex=False).fillna(False).astype(bool)
-        if op == "starts_with":
-            return text.str.startswith(needle).fillna(False).astype(bool)
-        return text.str.endswith(needle).fillna(False).astype(bool)
-
-    target = _coerce(series, value, condition.column)
-    if op == "eq":
-        return (left == target).fillna(False).astype(bool)
-    if op == "ne":
-        return ((left != target) & series.notna()).fillna(False).astype(bool)
-    if textual:
-        raise ToolInputError(f"Filter '{op}' is only supported on numeric and date columns.")
-    comparisons = {"gt": left > target, "gte": left >= target, "lt": left < target, "lte": left <= target}
-    return comparisons[op].fillna(False).astype(bool)
+    return _value_mask(series, condition)
 
 
 def apply_filters(df: pd.DataFrame, filters: list[Filter] | None) -> pd.DataFrame:

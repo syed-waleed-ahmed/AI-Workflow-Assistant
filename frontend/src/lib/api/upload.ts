@@ -129,10 +129,6 @@ function sendForm(
         new ApiError(0, "network_error", "The upload failed. Check your connection and try again."),
       );
     };
-    xhr.ontimeout = () => {
-      settle();
-      reject(new ApiError(0, "timeout", "The upload took too long. Please try again."));
-    };
     xhr.onabort = () => {
       settle();
       reject(cancelled());

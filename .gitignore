@@ -1,58 +1,7 @@
-# --- Secrets and local configuration ---
+# Secrets, keys and local configuration (.env.example documents the variables)
 .env
 .env.*
 !.env.example
-
-# --- Python ---
-__pycache__/
-*.py[cod]
-.venv/
-venv/
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
-.coverage
-.coverage.*
-htmlcov/
-coverage.xml
-*.egg-info/
-
-# --- Backend runtime data (never commit databases or uploaded files) ---
-*.db
-*.db-shm
-*.db-wal
-*.sqlite3
-backend/storage/
-
-# --- Node / Next.js ---
-node_modules/
-.next/
-out/
-frontend/coverage/
-*.tsbuildinfo
-next-env.d.ts
-.vercel/
-
-# --- Datasets: only the bundled samples are tracked ---
-data/*
-!data/sample_data.csv
-!data/sample_sales.csv
-
-# --- Editors and OS ---
-.vscode/
-.idea/
-*.swp
-.DS_Store
-Thumbs.db
-
-# --- Logs ---
-logs/
-*.log
-
-# --- graphify knowledge graph (generated locally) ---
-graphify-out/
-
-# Secrets, keys and machine-local settings: never commit them (.env.example documents the variables)
 *.pem
 *.key
 *.p12
@@ -60,15 +9,47 @@ graphify-out/
 id_rsa*
 id_ed25519*
 
-# OS, editor and log files
-desktop.ini
-
-# Python environments and caches
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 .ipynb_checkpoints/
-
-# Python packaging output
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+*.egg-info/
 dist/
 build/
 
-# Node dependencies and build output
+# Backend runtime data: databases and uploaded files
+*.db
+*.db-shm
+*.db-wal
+*.sqlite3
+backend/storage/
+
+# Node and Next.js
+node_modules/
+.next/
+out/
 coverage/
+*.tsbuildinfo
+next-env.d.ts
+.vercel/
+
+# Datasets: only the bundled samples are tracked
+data/*
+!data/sample_data.csv
+!data/sample_sales.csv
+
+# Operating systems and logs
+.DS_Store
+Thumbs.db
+desktop.ini
+logs/
+*.log

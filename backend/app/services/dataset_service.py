@@ -14,6 +14,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.core.db import count_rows
 from app.core.exceptions import (
     NotFoundError,
     PayloadTooLargeError,
@@ -77,7 +78,7 @@ def storage_used_bytes(db: Session, user_id: uuid.UUID) -> int:
 
 
 def dataset_count(db: Session, user_id: uuid.UUID) -> int:
-    return int(db.scalar(select(func.count()).select_from(Dataset).where(Dataset.user_id == user_id)) or 0)
+    return count_rows(db, Dataset, Dataset.user_id == user_id)
 
 
 def get_dataset(db: Session, user_id: uuid.UUID, dataset_id: uuid.UUID) -> Dataset:
@@ -147,10 +148,12 @@ def create_dataset(
         logger.exception("dataset upload could not be stored")
         raise ServiceUnavailableError("File storage is temporarily unavailable. Please try again.") from exc
 
-    stem = display_name.rsplit(".", 1)[0] or display_name
-    label = dataset_label(name) if name and name.strip() else stem
-    if parsed.sheet_name and not (name and name.strip()):
-        label = f"{stem} — {parsed.sheet_name}"
+    if name and name.strip():
+        label = dataset_label(name)
+    else:
+        label = display_name.rsplit(".", 1)[0] or display_name
+        if parsed.sheet_name:
+            label += f" — {parsed.sheet_name}"
     dataset = Dataset(
         id=dataset_id,
         user_id=user_id,

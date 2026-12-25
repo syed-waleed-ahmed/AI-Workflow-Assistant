@@ -1,9 +1,9 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { Field, fieldDescribedBy, PasswordInput } from "@/components/common/form-field";
+import { TextLink } from "@/components/common/links";
 import { InlineError } from "@/components/common/states";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,6 +14,7 @@ import {
   MIN_PASSWORD_LENGTH,
   registerSchema,
   safeNextPath,
+  withNextPath,
   type RegisterValues,
 } from "@/lib/validation";
 
@@ -58,8 +59,6 @@ export function RegisterForm({ nextPath }: { nextPath?: string | null }) {
     });
   });
 
-  const loginHref =
-    destination === "/app" ? "/login" : `/login?next=${encodeURIComponent(destination)}`;
   const pending = register.isPending || register.isSuccess;
   const passwordHint = `At least ${MIN_PASSWORD_LENGTH} characters. Mix letters, numbers or symbols.`;
 
@@ -124,12 +123,7 @@ export function RegisterForm({ nextPath }: { nextPath?: string | null }) {
 
       <p className="text-center text-sm text-muted-foreground">
         Already have an account?{" "}
-        <Link
-          href={loginHref}
-          className="font-medium text-accent-text underline-offset-4 hover:underline"
-        >
-          Sign in
-        </Link>
+        <TextLink href={withNextPath("/login", destination)}>Sign in</TextLink>
       </p>
     </form>
   );

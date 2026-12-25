@@ -72,7 +72,6 @@ class Settings(BaseSettings):
     analysis_timeout_seconds: int = 420
     max_tool_calls: int = 16
     max_agent_rounds: int = 5
-    max_question_chars: int = 2000
 
     # --- rate limits (requests per minute) ---
     rate_limit_auth_per_minute: int = 10

@@ -36,11 +36,11 @@ class LLMConfigurationError(LLMError):
 
 
 class DeadlineExceeded(RuntimeError):
-    pass
+    """The run used up its time."""
 
 
 class RunCancelled(RuntimeError):
-    pass
+    """The user cancelled the run."""
 
 
 def estimate_tokens(text: str) -> int:
@@ -142,7 +142,7 @@ class GroqGateway:
             kwargs["reasoning_effort"] = self._settings.llm_reasoning_effort
         return ChatGroq(
             model=self.model_name,
-            api_key=self._settings.groq_api_key,  # type: ignore[arg-type]
+            api_key=self._settings.groq_api_key,
             temperature=0.1,
             max_tokens=max_tokens,
             max_retries=0,  # retries are handled here so waits respect the deadline and are visible

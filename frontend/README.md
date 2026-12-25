@@ -24,14 +24,15 @@ the session cookies set by the API are first-party.
 
 ## Scripts
 
-| Script                            | What it does                                                      |
-| --------------------------------- | ----------------------------------------------------------------- |
-| `npm run dev` / `build` / `start` | Next.js development server, production build, production server   |
-| `npm run lint`                    | ESLint (Next.js config), zero warnings allowed                    |
-| `npm run typecheck`               | Generates route types, then `tsc --noEmit`                        |
-| `npm run test`                    | Vitest + React Testing Library (jsdom)                            |
-| `npm run format` / `format:check` | Prettier                                                          |
-| `npm run gen:api`                 | Regenerates `src/lib/api/schema.d.ts` from `../docs/openapi.json` |
+| Script                            | What it does                                                                    |
+| --------------------------------- | ------------------------------------------------------------------------------- |
+| `npm run dev` / `build` / `start` | Next.js development server, production build, production server                 |
+| `npm run lint`                    | ESLint (Next.js config), zero warnings allowed                                  |
+| `npm run typecheck`               | Generates route types, then `tsc --noEmit`                                      |
+| `npm run test` / `test:watch`     | Vitest + React Testing Library (jsdom), once or on every change                 |
+| `npm run e2e`                     | Browser journey against the deployment in `BASE_URL`; it runs one real analysis |
+| `npm run format` / `format:check` | Prettier                                                                        |
+| `npm run gen:api`                 | Regenerates `src/lib/api/schema.d.ts` from `../docs/openapi.json`               |
 
 The scripts call the tools through `node` rather than the `node_modules/.bin` shims. On
 Windows those shims break when the project path contains `&`, which this repository's path
@@ -43,5 +44,7 @@ can.
 - `src/proxy.ts` — route guard (Next.js 16 renamed `middleware.ts` to `proxy.ts`). It only checks that the session cookie exists; the API enforces authentication. Its logic lives in `src/lib/proxy`.
 - `src/lib/api` — the API client (`apiFetch`, `ApiError`), generated types, upload and download helpers.
 - `src/lib/query` — TanStack Query hooks, including the analysis progress polling.
-- `src/components` — UI primitives (`ui/`), and feature components for datasets, analyses, reports, the dashboard and settings.
+- `src/lib/analysis` — turns the messages and events of an analysis into the conversation and its timeline.
+- `src/components` — UI primitives (`ui/`), shared pieces (`common/`, `layout/`), and one folder per feature: datasets, analyses, reports, charts, the dashboard, settings, sign-in and the landing page.
 - `src/data/sample-report.json` — a real report produced by the backend for `public/samples/sample_sales.csv`; shown on the landing page and used as a test fixture.
+- `e2e` — the browser journey: `journey.mjs` is the list of steps, `support.mjs` drives the browser.

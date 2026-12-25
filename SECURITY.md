@@ -73,8 +73,7 @@ failed attempts change nothing, and that an analysis run never sees another user
 
 ### No model-controlled code execution
 
-The original CLI passed a model-written string to `DataFrame.query()`, which evaluates Python
-expressions. That path is gone:
+Nothing the model writes is run as a query or as code:
 
 - **Filters** are data: a column, an operator from a fixed list, and a value compared with
   ordinary pandas operations. Text matching is literal, never a regular expression.

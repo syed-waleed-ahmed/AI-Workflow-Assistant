@@ -1546,6 +1546,7 @@
         "properties": {
           "file": {
             "type": "string",
+            "format": "binary",
             "contentMediaType": "application/octet-stream",
             "title": "File",
             "description": "A .csv, .tsv, .xlsx or .xls file."

@@ -17,10 +17,12 @@ import threading
 import time
 import uuid
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
 
 from sqlalchemy import select, update
+from sqlalchemy.orm import Session
 
 from app.agents.llm import (
     DeadlineExceeded,
@@ -31,12 +33,13 @@ from app.agents.llm import (
     RunControl,
 )
 from app.agents.runner import RunResult, run_analysis
-from app.agents.state import AnalysisFailed, RunDeps, RunLimits
+from app.agents.state import AnalysisFailed, EventKind, RunDeps, RunLimits
 from app.core.config import get_settings
 from app.core.db import session_scope, utcnow
 from app.core.exceptions import AppError
 from app.core.logging import analysis_id_var
 from app.models import Analysis, AnalysisEvent, AnalysisMessage, AnalysisStatus, Dataset, Report, UsageRecord
+from app.schemas.report import ReportContent
 from app.services import dataset_service
 
 logger = logging.getLogger(__name__)
@@ -49,6 +52,131 @@ CANCEL_CHECK_SECONDS = 1.5
 
 def _default_gateway() -> ModelGateway:
     return GroqGateway(get_settings())
+
+
+@dataclass(frozen=True)
+class _Job:
+    """What the worker needs to know about one queued turn."""
+
+    analysis_id: uuid.UUID
+    user_id: uuid.UUID
+    turn: int
+    question: str
+    history: list[dict[str, str]]
+    dataset: Dataset | None
+    dataset_name: str
+
+    def emit(self, kind: EventKind, label: str, detail: dict[str, Any] | None) -> None:
+        """Record a progress event, which also shows that the worker is alive."""
+        with session_scope() as db:
+            db.add(
+                AnalysisEvent(analysis_id=self.analysis_id, turn=self.turn, kind=kind, label=label[:300], detail=detail)
+            )
+            db.execute(update(Analysis).where(Analysis.id == self.analysis_id).values(heartbeat_at=utcnow()))
+
+
+@dataclass
+class _Outcome:
+    """How a turn ended. The gateway and the dependencies carry what it used until then."""
+
+    status: AnalysisStatus
+    error: str | None
+    result: RunResult | None = None
+    gateway: ModelGateway | None = None
+    deps: RunDeps | None = None
+
+    def usage(self) -> dict[str, int]:
+        return {
+            "llm_calls": self.gateway.usage.llm_calls if self.gateway else 0,
+            "tool_calls": self.deps.tool_calls if self.deps else 0,
+            "total_tokens": self.gateway.usage.total_tokens if self.gateway else 0,
+        }
+
+
+class _CancellationCheck:
+    """Whether the user cancelled the turn, asked of the database at most every `CANCEL_CHECK_SECONDS`."""
+
+    def __init__(self, analysis_id: uuid.UUID):
+        self._analysis_id = analysis_id
+        self._last_check = 0.0
+        self._cancelled = False
+
+    def __call__(self) -> bool:
+        if self._cancelled or time.monotonic() - self._last_check < CANCEL_CHECK_SECONDS:
+            return self._cancelled
+        self._last_check = time.monotonic()
+        with session_scope() as db:
+            requested = db.scalar(select(Analysis.cancel_requested).where(Analysis.id == self._analysis_id))
+        self._cancelled = bool(requested)
+        return self._cancelled
+
+
+def _load_job(db: Session, analysis_id: uuid.UUID) -> _Job:
+    analysis = db.get(Analysis, analysis_id)
+    assert analysis is not None
+    messages = db.scalars(
+        select(AnalysisMessage).where(AnalysisMessage.analysis_id == analysis_id).order_by(AnalysisMessage.created_at)
+    ).all()
+    questions = {message.turn: message.content for message in messages if message.role == "user"}
+    answers = {message.turn: message.content for message in messages if message.role == "assistant"}
+    return _Job(
+        analysis_id=analysis_id,
+        user_id=analysis.user_id,
+        turn=analysis.turn,
+        question=questions.get(analysis.turn, ""),
+        history=[
+            {"question": question, "answer": answers[turn]}
+            for turn, question in questions.items()
+            if turn < analysis.turn and turn in answers
+        ],
+        dataset=db.get(Dataset, analysis.dataset_id) if analysis.dataset_id else None,
+        dataset_name=analysis.dataset_name,
+    )
+
+
+def _save_outcome(db: Session, job: _Job, outcome: _Outcome, duration_ms: int) -> None:
+    analysis = db.get(Analysis, job.analysis_id)
+    assert analysis is not None
+    analysis.status = outcome.status.value
+    analysis.finished_at = utcnow()
+    analysis.error = outcome.error
+    analysis.cancel_requested = False
+    if outcome.result is not None:
+        _save_report(db, job, analysis, outcome.result.report)
+    db.add(
+        UsageRecord(
+            user_id=job.user_id,
+            analysis_id=job.analysis_id,
+            outcome=outcome.status.value,
+            duration_ms=duration_ms,
+            **outcome.usage(),
+        )
+    )
+
+
+def _save_report(db: Session, job: _Job, analysis: Analysis, content: ReportContent) -> None:
+    report = Report(
+        user_id=job.user_id,
+        analysis_id=job.analysis_id,
+        turn=job.turn,
+        title=content.title,
+        dataset_name=job.dataset_name,
+        question=job.question[:2000],
+        content=content.model_dump(mode="json"),
+    )
+    db.add(report)
+    db.flush()
+    db.add(
+        AnalysisMessage(
+            analysis_id=job.analysis_id,
+            turn=job.turn,
+            role="assistant",
+            content=content.executive_summary,
+            report_id=report.id,
+        )
+    )
+    if job.turn == 1:
+        analysis.title = content.title[:200]
 
 
 class AnalysisWorker:
@@ -146,147 +274,64 @@ class AnalysisWorker:
 
     # ------------------------------------------------------------------ execution
     def _run(self, analysis_id: uuid.UUID) -> None:
-        settings = get_settings()
         started = time.monotonic()
-        gateway: ModelGateway | None = None
-        deps: RunDeps | None = None
-        outcome, error = AnalysisStatus.FAILED.value, "Something went wrong while running the analysis."
-        result: RunResult | None = None
-
         with session_scope() as db:
-            analysis = db.get(Analysis, analysis_id)
-            assert analysis is not None
-            turn, user_id = analysis.turn, analysis.user_id
-            dataset = db.get(Dataset, analysis.dataset_id) if analysis.dataset_id else None
-            messages = db.scalars(
-                select(AnalysisMessage)
-                .where(AnalysisMessage.analysis_id == analysis_id)
-                .order_by(AnalysisMessage.created_at)
-            ).all()
-            question = next((m.content for m in reversed(messages) if m.role == "user" and m.turn == turn), "")
-            answers = {m.turn: m.content for m in messages if m.role == "assistant"}
-            history = [
-                {"question": m.content, "answer": answers[m.turn]}
-                for m in messages
-                if m.role == "user" and m.turn < turn and m.turn in answers
-            ]
-            dataset_name = analysis.dataset_name
-            profile: dict[str, Any] = dict(dataset.profile) if dataset else {}
-
-        last_cancel_check = 0.0
-        cancelled = False
-
-        def is_cancelled() -> bool:
-            nonlocal last_cancel_check, cancelled
-            if cancelled or time.monotonic() - last_cancel_check < CANCEL_CHECK_SECONDS:
-                return cancelled
-            last_cancel_check = time.monotonic()
-            with session_scope() as db:
-                cancelled = bool(db.scalar(select(Analysis.cancel_requested).where(Analysis.id == analysis_id)))
-            return cancelled
-
-        def emit(kind: str, label: str, detail: dict[str, Any] | None) -> None:
-            with session_scope() as db:
-                db.add(AnalysisEvent(analysis_id=analysis_id, turn=turn, kind=kind, label=label[:300], detail=detail))
-                db.execute(update(Analysis).where(Analysis.id == analysis_id).values(heartbeat_at=utcnow()))
-
+            job = _load_job(db, analysis_id)
+        outcome = _Outcome(AnalysisStatus.FAILED, "Something went wrong while running the analysis.")
         try:
-            if dataset is None:
-                raise AnalysisFailed("The dataset for this analysis has been deleted.")
-            emit("status", "Loading the dataset", None)
-            frame = dataset_service.load_frame(dataset)
-            gateway = self.gateway_factory()
-            deps = RunDeps(
-                question=question,
-                dataset_name=dataset_name,
-                frame=frame,
-                profile=profile,
-                history=history,
-                gateway=gateway,
-                control=RunControl(
-                    deadline=time.monotonic() + settings.analysis_timeout_seconds,
-                    is_cancelled=is_cancelled,
-                    on_wait=lambda seconds: emit(
-                        "status",
-                        f"Waiting about {seconds:.0f}s for AI model capacity",
-                        {"wait_seconds": round(seconds)},
-                    ),
-                ),
-                limits=RunLimits(
-                    max_tool_calls=settings.max_tool_calls,
-                    max_agent_rounds=settings.max_agent_rounds,
-                    request_token_budget=settings.llm_request_token_budget,
-                ),
-                emit=emit,
-            )
-            result = run_analysis(deps)
-            outcome, error = AnalysisStatus.COMPLETED.value, ""
+            self._analyse(job, outcome)
+            outcome.status, outcome.error = AnalysisStatus.COMPLETED, None
         except RunCancelled:
-            outcome, error = AnalysisStatus.CANCELLED.value, "Cancelled."
+            outcome.status, outcome.error = AnalysisStatus.CANCELLED, "Cancelled."
         except DeadlineExceeded:
-            minutes = settings.analysis_timeout_seconds // 60
-            error = f"The analysis exceeded the {minutes}-minute time limit. Try a narrower question."
+            minutes = get_settings().analysis_timeout_seconds // 60
+            outcome.error = f"The analysis exceeded the {minutes}-minute time limit. Try a narrower question."
         except (AnalysisFailed, LLMError) as exc:
-            error = str(exc)
+            outcome.error = str(exc)
         except AppError as exc:
-            error = exc.message
+            outcome.error = exc.message
         except Exception:
             logger.exception("analysis crashed")
-
         duration_ms = int((time.monotonic() - started) * 1000)
-        usage = gateway.usage if gateway else None
         with session_scope() as db:
-            analysis = db.get(Analysis, analysis_id)
-            assert analysis is not None
-            analysis.status = outcome
-            analysis.finished_at = utcnow()
-            analysis.error = error or None
-            analysis.cancel_requested = False
-            if result is not None:
-                report = Report(
-                    user_id=user_id,
-                    analysis_id=analysis_id,
-                    turn=turn,
-                    title=result.report.title,
-                    dataset_name=dataset_name,
-                    question=question[:2000],
-                    content=result.report.model_dump(mode="json"),
-                )
-                db.add(report)
-                db.flush()
-                db.add(
-                    AnalysisMessage(
-                        analysis_id=analysis_id,
-                        turn=turn,
-                        role="assistant",
-                        content=result.report.executive_summary,
-                        report_id=report.id,
-                    )
-                )
-                if turn == 1:
-                    analysis.title = result.report.title[:200]
-            db.add(
-                UsageRecord(
-                    user_id=user_id,
-                    analysis_id=analysis_id,
-                    outcome=outcome,
-                    llm_calls=usage.llm_calls if usage else 0,
-                    tool_calls=deps.tool_calls if deps else 0,
-                    total_tokens=usage.total_tokens if usage else 0,
-                    duration_ms=duration_ms,
-                )
-            )
+            _save_outcome(db, job, outcome, duration_ms)
         logger.info(
             "analysis finished",
-            extra={
-                "outcome": outcome,
-                "turn": turn,
-                "duration_ms": duration_ms,
-                "llm_calls": usage.llm_calls if usage else 0,
-                "tool_calls": deps.tool_calls if deps else 0,
-                "total_tokens": usage.total_tokens if usage else 0,
-            },
+            extra={"outcome": outcome.status.value, "turn": job.turn, "duration_ms": duration_ms, **outcome.usage()},
         )
+
+    def _analyse(self, job: _Job, outcome: _Outcome) -> None:
+        """Run the agent on a job. What was used is on `outcome` even when the run fails."""
+        settings = get_settings()
+        if job.dataset is None:
+            raise AnalysisFailed("The dataset for this analysis has been deleted.")
+        job.emit("status", "Loading the dataset", None)
+        frame = dataset_service.load_frame(job.dataset)
+        outcome.gateway = self.gateway_factory()
+        outcome.deps = RunDeps(
+            question=job.question,
+            dataset_name=job.dataset_name,
+            frame=frame,
+            profile=dict(job.dataset.profile),
+            history=job.history,
+            gateway=outcome.gateway,
+            control=RunControl(
+                deadline=time.monotonic() + settings.analysis_timeout_seconds,
+                is_cancelled=_CancellationCheck(job.analysis_id),
+                on_wait=lambda seconds: job.emit(
+                    "status",
+                    f"Waiting about {seconds:.0f}s for AI model capacity",
+                    {"wait_seconds": round(seconds)},
+                ),
+            ),
+            limits=RunLimits(
+                max_tool_calls=settings.max_tool_calls,
+                max_agent_rounds=settings.max_agent_rounds,
+                request_token_budget=settings.llm_request_token_budget,
+            ),
+            emit=job.emit,
+        )
+        outcome.result = run_analysis(outcome.deps)
 
 
 worker = AnalysisWorker()

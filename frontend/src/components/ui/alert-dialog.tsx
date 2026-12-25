@@ -5,9 +5,7 @@ import type { ComponentProps } from "react";
 import { cn } from "@/lib/utils";
 
 const AlertDialog = AlertDialogPrimitive.Root;
-const AlertDialogTrigger = AlertDialogPrimitive.Trigger;
 const AlertDialogCancel = AlertDialogPrimitive.Cancel;
-const AlertDialogAction = AlertDialogPrimitive.Action;
 
 function AlertDialogContent({
   className,
@@ -69,12 +67,10 @@ function AlertDialogDescription({
 
 export {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  AlertDialogTrigger,
 };

@@ -4,15 +4,14 @@ import uuid
 from typing import Annotated, Any
 
 from fastapi import APIRouter, File, Form, Query, Request, UploadFile, status
-from fastapi.responses import JSONResponse
+from fastapi.concurrency import run_in_threadpool
 
 from app.api.deps import CurrentUser, DbSession, Pagination, get_current_user
 from app.core.config import get_settings
-from app.core.exceptions import AuthenticationError, PayloadTooLargeError
-from app.core.logging import request_id_var
+from app.core.exceptions import AuthenticationError, PayloadTooLargeError, error_response
 from app.core.rate_limit import rate_limiter
 from app.core.security import UPLOAD_TICKET_TTL_SECONDS, issue_upload_ticket, verify_upload_ticket
-from app.models import Dataset, User
+from app.models import User
 from app.schemas.dataset import (
     DatasetList,
     DatasetOut,
@@ -21,7 +20,6 @@ from app.schemas.dataset import (
     RenameDatasetRequest,
     SuggestedQuestions,
     UploadTicket,
-    summary_from_model,
 )
 from app.services import dataset_service
 from app.utils.file_validation import SheetSelectionRequired
@@ -29,10 +27,6 @@ from app.utils.suggestions import suggest_questions
 
 router = APIRouter(prefix="/datasets", tags=["datasets"])
 _CHUNK = 1024 * 1024
-
-
-def _out(dataset: Dataset) -> DatasetOut:
-    return DatasetOut.model_validate({**summary_from_model(dataset), "profile": dataset.profile})
 
 
 def _upload_user_id(request: Request, db: DbSession) -> uuid.UUID:
@@ -84,8 +78,6 @@ async def upload_dataset(
     content = await _read_limited(file, settings.max_upload_bytes)
     try:
         # Parsing is CPU-bound; run it off the event loop.
-        from starlette.concurrency import run_in_threadpool
-
         dataset = await run_in_threadpool(
             dataset_service.create_dataset,
             db,
@@ -96,29 +88,24 @@ async def upload_dataset(
             name=name,
         )
     except SheetSelectionRequired as exc:
-        return JSONResponse(
-            status_code=status.HTTP_409_CONFLICT,
-            content={
-                "error": {
-                    "code": "sheet_selection_required",
-                    "message": "This workbook has several sheets. Choose the one to import.",
-                    "request_id": request_id_var.get(),
-                    "details": {"sheets": exc.sheets[:100]},
-                }
-            },
+        return error_response(
+            status.HTTP_409_CONFLICT,
+            "sheet_selection_required",
+            "This workbook has several sheets. Choose the one to import.",
+            details={"sheets": exc.sheets[:100]},
         )
-    return _out(dataset)
+    return DatasetOut.model_validate(dataset)
 
 
 @router.get("", response_model=DatasetList)
 def list_datasets(user: CurrentUser, db: DbSession, page: Pagination) -> DatasetList:
     items, total = dataset_service.list_datasets(db, user.id, page.limit, page.offset)
-    return DatasetList(items=[DatasetSummary.model_validate(summary_from_model(item)) for item in items], total=total)
+    return DatasetList(items=[DatasetSummary.model_validate(item) for item in items], total=total)
 
 
 @router.get("/{dataset_id}", response_model=DatasetOut)
 def get_dataset(dataset_id: uuid.UUID, user: CurrentUser, db: DbSession) -> DatasetOut:
-    return _out(dataset_service.get_dataset(db, user.id, dataset_id))
+    return DatasetOut.model_validate(dataset_service.get_dataset(db, user.id, dataset_id))
 
 
 @router.get("/{dataset_id}/preview", response_model=DatasetPreview)
@@ -146,7 +133,7 @@ def rename_dataset(
     dataset_id: uuid.UUID, payload: RenameDatasetRequest, user: CurrentUser, db: DbSession
 ) -> DatasetOut:
     dataset = dataset_service.get_dataset(db, user.id, dataset_id)
-    return _out(dataset_service.rename_dataset(db, dataset, payload.name))
+    return DatasetOut.model_validate(dataset_service.rename_dataset(db, dataset, payload.name))
 
 
 @router.delete("/{dataset_id}", status_code=status.HTTP_204_NO_CONTENT)

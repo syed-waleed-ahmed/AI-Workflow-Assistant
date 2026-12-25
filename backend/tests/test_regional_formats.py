@@ -1,4 +1,4 @@
-"""Numbers and dates as the rest of the world writes them.
+"""Numbers and dates in the notations of different countries.
 
 The report's number check compares what the model states with what the tools computed. It cannot
 notice that a file was misread, so a wrong separator or day order has to be caught here.
@@ -65,7 +65,7 @@ def test_decimal_commas_in_a_comma_separated_file():
         (["₹1,00,000.50", "₹12,50,000.00", "₹900.00"], [100000.5, 1250000.0, 900.0]),
     ],
 )
-def test_decimal_points_are_read_as_before(values, expected):
+def test_decimal_points(values, expected):
     parsed = column(values, delimiter=",")
     assert parsed.frame["value"].tolist() == expected
     assert "decimal comma" not in notes_about(parsed)

@@ -26,7 +26,6 @@ interface ReportExportMenuProps {
   reportId: string;
   /** Adds a "Print" entry; only useful on the full report page. */
   allowPrint?: boolean;
-  size?: "sm" | "default";
   /** A compact icon button for dense lists; the label moves to aria-label. */
   iconOnly?: boolean;
   /** Names the report in the icon button's label when several are on one page. */
@@ -36,7 +35,6 @@ interface ReportExportMenuProps {
 export function ReportExportMenu({
   reportId,
   allowPrint = false,
-  size = "sm",
   iconOnly = false,
   reportLabel,
 }: ReportExportMenuProps) {
@@ -67,7 +65,7 @@ export function ReportExportMenu({
             {pending === null ? <Download aria-hidden="true" /> : null}
           </Button>
         ) : (
-          <Button variant="outline" size={size} loading={pending !== null}>
+          <Button variant="outline" size="sm" loading={pending !== null}>
             {pending === null ? <Download aria-hidden="true" /> : null}
             Export
           </Button>

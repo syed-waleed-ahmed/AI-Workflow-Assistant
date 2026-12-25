@@ -1,7 +1,6 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatInteger } from "@/lib/format";
-import { cn } from "@/lib/utils";
 
 interface PaginationProps {
   total: number;
@@ -11,7 +10,6 @@ interface PaginationProps {
   /** What is being paged, for the summary and button labels: "rows", "datasets"… */
   noun: string;
   disabled?: boolean;
-  className?: string;
 }
 
 export function Pagination({
@@ -21,7 +19,6 @@ export function Pagination({
   onOffsetChange,
   noun,
   disabled = false,
-  className,
 }: PaginationProps) {
   if (total === 0) return null;
   const first = offset + 1;
@@ -31,7 +28,7 @@ export function Pagination({
   return (
     <nav
       aria-label={`Pagination for ${noun}`}
-      className={cn("flex flex-wrap items-center justify-between gap-2", className)}
+      className="flex flex-wrap items-center justify-between gap-2"
     >
       <p className="tabular text-sm text-muted-foreground" aria-live="polite">
         {formatInteger(first)}–{formatInteger(last)} of {formatInteger(total)} {noun}
