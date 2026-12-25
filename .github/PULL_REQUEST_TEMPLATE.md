@@ -1,18 +1,10 @@
-# Summary
+## What and why
 
-<!-- What does this change do, and why? -->
+<!-- What does this change, and what problem does it solve? Link the issue, for example "Fixes #123". -->
 
-## Related issues
+## How it was tested
 
-<!-- e.g. Closes #123 -->
-
-## Type of change
-
-- [ ] Bug fix
-- [ ] New feature or analytical tool
-- [ ] Refactor / internal change
-- [ ] Documentation
-- [ ] Build / CI / deployment
+<!-- The commands you ran, new or changed tests, and what you checked by hand. -->
 
 ## Checklist
 
