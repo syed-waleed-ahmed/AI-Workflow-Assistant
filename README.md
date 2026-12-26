@@ -70,7 +70,7 @@ Create an account on the [live app](https://ai-workflow-assistant-app.vercel.app
 bundled sample dataset. It runs on free tiers, so the first request after a quiet spell can take
 about a minute while the API wakes up.
 
-[![Play the demo video: a finished report with all its figures verified](docs/screenshots/demo-video.jpg)](https://www.syedwaleedahmed.me/work/ai-workflow-assistant/#demo)
+[![Play the demo video of AI Workflow Assistant](docs/screenshots/demo-video.jpg)](https://www.syedwaleedahmed.me/work/ai-workflow-assistant/#demo)
 
 The app as a [silent video of 28 seconds](https://www.syedwaleedahmed.me/work/ai-workflow-assistant/#demo), recorded on a local copy:
 from the sheet and the question to the report, with each figure looked up in the results.
