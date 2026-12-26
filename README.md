@@ -72,8 +72,8 @@ about a minute while the API wakes up.
 
 [![Play the demo video: a finished report with all its figures verified](docs/screenshots/demo-video.jpg)](https://www.syedwaleedahmed.me/work/ai-workflow-assistant/#demo)
 
-The app as a [silent video of 39 seconds](https://www.syedwaleedahmed.me/work/ai-workflow-assistant/#demo), recorded on a local copy:
-from the uploaded sheet and the question to the report and the evidence for one figure.
+The app as a [silent video of 28 seconds](https://www.syedwaleedahmed.me/work/ai-workflow-assistant/#demo), recorded on a local copy:
+from the sheet and the question to the report, with each figure looked up in the results.
 
 | Live progress | Report | Dataset profile | Phone |
 | --- | --- | --- | --- |
