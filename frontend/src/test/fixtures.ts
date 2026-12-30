@@ -1,4 +1,5 @@
 import sampleReportJson from "@/data/sample-report.json";
+import earlierReportJson from "./report-1-2-7.json";
 import type {
   Analysis,
   AnalysisEvent,
@@ -12,11 +13,16 @@ import type {
   User,
 } from "@/lib/api/types";
 
-/** The real report the backend produced for data/sample_sales.csv. */
+/** The report the landing page shows, on data/sample_sales.csv. */
 export const sampleReport = sampleReportJson as unknown as ReportContent;
 
+/** A stored report written by version 1.2.7, which had no result per figure. */
+export const earlierReport = earlierReportJson as unknown as ReportContent;
+
 export function sampleChart(evidenceId: string): Chart {
-  const visualization = sampleReport.visualizations.find((item) => item.evidence_id === evidenceId);
+  const visualization = earlierReport.visualizations.find(
+    (item) => item.evidence_id === evidenceId,
+  );
   if (!visualization) throw new Error(`No chart for ${evidenceId} in the sample report`);
   return visualization.chart;
 }
@@ -29,6 +35,8 @@ export const user: User = {
 };
 
 export const usage: Usage = {
+  analyses_available: true,
+  analyses_available_at: null,
   analyses_today: 3,
   daily_analysis_limit: 10,
   analyses_total: 12,

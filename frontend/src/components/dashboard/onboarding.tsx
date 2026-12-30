@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { DatasetUploader } from "@/components/datasets/dataset-uploader";
+import { useShown } from "@/lib/use-shown";
 
 const STEPS = [
   {
@@ -13,14 +14,15 @@ const STEPS = [
     text: "In plain language. The assistant plans the analysis and runs deterministic computations on your data.",
   },
   {
-    title: "Read a verified report",
-    text: "Every figure is checked against the computed results and links to the calculation behind it.",
+    title: "Read a checked report",
+    text: "Figures are compared with the computed results, and each finding links to the calculation behind it.",
   },
 ] as const;
 
 /** What a new account sees: the three steps, and the uploader for the first of them. */
 export function Onboarding() {
   const router = useRouter();
+  const shown = useShown();
   return (
     <section aria-labelledby="onboarding-title" className="space-y-6">
       <div className="space-y-1">
@@ -49,7 +51,7 @@ export function Onboarding() {
       </ol>
       <DatasetUploader
         onUploaded={(dataset) => {
-          router.push(`/app/analyses/new?dataset=${dataset.id}`);
+          if (shown.current) router.push(`/app/analyses/new?dataset=${dataset.id}`);
         }}
       />
     </section>

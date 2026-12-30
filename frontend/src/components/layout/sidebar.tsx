@@ -9,7 +9,7 @@ import { ClientOnly } from "@/components/common/client-only";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { useUsage } from "@/lib/query/hooks";
-import { usageLevel } from "@/lib/usage";
+import { analysisBlocked, usageLevel } from "@/lib/usage";
 import { cn } from "@/lib/utils";
 import { isCurrent, NAV_ITEMS } from "./nav-items";
 
@@ -60,6 +60,7 @@ function SidebarUsage() {
   if (!usage.data) return null;
   const { analyses_today: used, daily_analysis_limit: limit } = usage.data;
   const { percent, tone } = usageLevel(used, limit);
+  const blocked = analysisBlocked(usage.data);
   return (
     <div className="space-y-2 rounded-md border border-border bg-background p-3">
       <p className="flex items-baseline justify-between text-xs">
@@ -73,6 +74,7 @@ function SidebarUsage() {
         tone={tone}
         aria-label={`Analyses used in the last 24 hours: ${used} of ${limit}`}
       />
+      {blocked ? <p className="text-xs leading-5 text-warning-text">{blocked}</p> : null}
     </div>
   );
 }

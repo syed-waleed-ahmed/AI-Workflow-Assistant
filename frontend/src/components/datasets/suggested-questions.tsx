@@ -22,7 +22,7 @@ export function SuggestedQuestions({ datasetId }: { datasetId: string }) {
         <Skeleton className="h-9 w-4/6" />
       </LoadingRegion>
     );
-  } else if (suggestions.isError) {
+  } else if (suggestions.isLoadingError) {
     body = (
       <p className="text-sm text-muted-foreground">
         Suggestions could not be loaded.{" "}

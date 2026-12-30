@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowUp } from "lucide-react";
-import { useId, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
 import { MAX_QUESTION_LENGTH, questionSchema } from "@/lib/validation";
@@ -14,9 +14,8 @@ interface QuestionComposerProps {
   placeholder?: string;
   submitLabel?: string;
   pending?: boolean;
-  disabled?: boolean;
-  /** Explains why the composer is disabled. */
-  disabledReason?: string;
+  /** Why nothing can be sent now. The question can still be written. */
+  blockedReason?: string | null;
   suggestions?: readonly string[];
   suggestionsLabel?: string;
   /** Keeps suggestions on one scrollable line, for a composer pinned to the bottom of the page. */
@@ -32,10 +31,9 @@ export function QuestionComposer({
   placeholder = "Ask a question about this dataset…",
   submitLabel = "Ask",
   pending = false,
-  disabled = false,
-  disabledReason,
+  blockedReason = null,
   suggestions = [],
-  suggestionsLabel = "Suggested questions",
+  suggestionsLabel = "Suggested questions (selecting one sends it)",
   compactSuggestions = false,
   rows = 2,
   autoFocus = false,
@@ -43,9 +41,11 @@ export function QuestionComposer({
   const id = useId();
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const blocked = disabled || pending;
+  const boxRef = useRef<HTMLTextAreaElement>(null);
+  const blocked = pending || blockedReason !== null;
 
-  const submit = async (text: string) => {
+  /** Sends the text of the box, or a suggestion, which leaves a draft in the box alone. */
+  const submit = async (text: string, suggested = false) => {
     if (blocked) return;
     const parsed = questionSchema.safeParse(text);
     if (!parsed.success) {
@@ -53,12 +53,15 @@ export function QuestionComposer({
       return;
     }
     setError(null);
+    // A button loses the keyboard focus when it is disabled; the box takes it over.
+    const byKeyboard = document.activeElement?.matches(":focus-visible") ?? false;
     try {
       await onSubmit(parsed.data);
-      setValue("");
+      if (!suggested) setValue("");
     } catch {
       // The caller reports the failure; the text stays so it can be sent again.
     }
+    if (byKeyboard && document.activeElement === document.body) boxRef.current?.focus();
   };
 
   const onFormSubmit = (event: FormEvent) => {
@@ -74,7 +77,7 @@ export function QuestionComposer({
   };
 
   const remaining = MAX_QUESTION_LENGTH - value.length;
-  const describedBy = [error ? `${id}-error` : null, `${id}-hint`].filter(Boolean).join(" ");
+  const describedBy = `${id}-${error ? "error" : "blocked"} ${id}-hint`;
 
   return (
     <div className="flex flex-col gap-3">
@@ -92,7 +95,7 @@ export function QuestionComposer({
                 <button
                   type="button"
                   disabled={blocked}
-                  onClick={() => void submit(suggestion)}
+                  onClick={() => void submit(suggestion, true)}
                   title={compactSuggestions ? suggestion : undefined}
                   className={cn(
                     "rounded-md border border-border bg-background px-3 py-1.5 text-left text-sm leading-5 text-foreground transition-colors hover:border-primary hover:bg-accent-soft disabled:pointer-events-none disabled:opacity-50",
@@ -114,12 +117,12 @@ export function QuestionComposer({
         <div className="flex items-end gap-2 rounded-lg border border-input bg-background p-2 has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-ring">
           <Textarea
             id={id}
+            ref={boxRef}
             value={value}
             rows={rows}
             autoFocus={autoFocus}
             maxLength={MAX_QUESTION_LENGTH}
-            placeholder={disabled && disabledReason ? disabledReason : placeholder}
-            disabled={disabled}
+            placeholder={placeholder}
             aria-invalid={error ? true : undefined}
             aria-describedby={describedBy}
             onChange={(event) => {
@@ -134,7 +137,7 @@ export function QuestionComposer({
               type="submit"
               size="sm"
               loading={pending}
-              disabled={disabled || value.trim().length === 0}
+              disabled={blocked || value.trim().length === 0}
             >
               {pending ? null : <ArrowUp aria-hidden="true" />}
               {submitLabel}
@@ -147,7 +150,9 @@ export function QuestionComposer({
               {error}
             </p>
           ) : (
-            <span />
+            <p id={`${id}-blocked`} className="text-warning-text">
+              {blockedReason}
+            </p>
           )}
           <p id={`${id}-hint`} className="shrink-0 text-muted-foreground">
             {remaining <= 200 ? (

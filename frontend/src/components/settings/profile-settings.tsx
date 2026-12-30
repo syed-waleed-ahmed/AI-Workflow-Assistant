@@ -81,7 +81,7 @@ export function ProfileSettings() {
       </LoadingRegion>
     );
   }
-  if (me.isError) {
+  if (me.isLoadingError) {
     return (
       <ErrorState
         error={me.error}

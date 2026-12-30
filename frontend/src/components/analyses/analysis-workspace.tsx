@@ -6,10 +6,11 @@ import { PageContainer } from "@/components/common/page-header";
 import { ResourceError } from "@/components/common/resource-error";
 import { LoadingRegion, Skeleton } from "@/components/ui/skeleton";
 import { groupTurns } from "@/lib/analysis/turns";
-import { errorMessage } from "@/lib/api/client";
+import { errorMessage, isMissing } from "@/lib/api/client";
 import type { Analysis } from "@/lib/api/types";
 import { isActiveStatus } from "@/lib/api/types";
-import { useAnalysis, useDatasetSuggestions, useFollowUp } from "@/lib/query/hooks";
+import { useAnalysis, useDatasetSuggestions, useFollowUp, useUsage } from "@/lib/query/hooks";
+import { analysisBlocked } from "@/lib/usage";
 import { AnalysisHeader } from "./analysis-header";
 import { QuestionComposer } from "./question-composer";
 import { ReportSkeleton } from "./report-message";
@@ -38,15 +39,21 @@ function Conversation({ analysis }: { analysis: Analysis }) {
   const run = useAnalysisRun(analysis);
   const followUp = useFollowUp(analysis.id);
   const suggestions = useDatasetSuggestions(analysis.dataset_id ?? undefined);
+  const usage = useUsage();
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  const seenTurn = useRef(run.turn);
 
   const turns = groupTurns(analysis.messages);
   const datasetGone = analysis.dataset_id === null;
-  const canAsk = !datasetGone && !isActiveStatus(run.status);
+  const blocked = isActiveStatus(run.status)
+    ? "You can send a follow-up when this analysis finishes."
+    : analysisBlocked(usage.data);
+  const canAsk = !datasetGone && !blocked;
 
   useEffect(() => {
-    // Bring a newly asked question into view.
-    bottomRef.current?.scrollIntoView?.({ block: "end" });
+    // Bring a newly asked question into view. Opening a conversation starts at the top.
+    if (run.turn > seenTurn.current) bottomRef.current?.scrollIntoView?.({ block: "end" });
+    seenTurn.current = run.turn;
   }, [run.turn]);
 
   const ask = async (question: string) => {
@@ -85,23 +92,24 @@ function Conversation({ analysis }: { analysis: Analysis }) {
 
       <div data-print="hide" className="sticky bottom-0 z-20 border-t border-border bg-background">
         <div className="mx-auto w-full max-w-6xl px-4 py-3 sm:px-6 lg:px-8">
-          <QuestionComposer
-            label="Ask a follow-up question"
-            placeholder="Ask a follow-up about this dataset…"
-            submitLabel="Ask"
-            onSubmit={ask}
-            pending={followUp.isPending}
-            disabled={!canAsk}
-            disabledReason={
-              datasetGone
-                ? "The dataset for this analysis was deleted, so it cannot be continued."
-                : "You can ask a follow-up when this analysis finishes."
-            }
-            suggestions={canAsk ? followUps : []}
-            suggestionsLabel="Suggested follow-ups"
-            compactSuggestions
-            rows={1}
-          />
+          {datasetGone ? (
+            <p className="text-sm text-muted-foreground">
+              The dataset for this analysis was deleted, so it cannot be continued.
+            </p>
+          ) : (
+            <QuestionComposer
+              label="Ask a follow-up question"
+              placeholder="Ask a follow-up about this dataset…"
+              submitLabel="Ask"
+              onSubmit={ask}
+              pending={followUp.isPending}
+              blockedReason={blocked}
+              suggestions={canAsk ? followUps : []}
+              suggestionsLabel="Suggested follow-ups"
+              compactSuggestions
+              rows={1}
+            />
+          )}
         </div>
       </div>
     </div>
@@ -113,7 +121,7 @@ export function AnalysisWorkspace({ analysisId }: { analysisId: string }) {
   const analysis = useAnalysis(analysisId);
 
   if (analysis.isPending) return <WorkspaceSkeleton />;
-  if (analysis.isError) {
+  if (analysis.isLoadingError || isMissing(analysis.error)) {
     return (
       <ResourceError
         query={analysis}

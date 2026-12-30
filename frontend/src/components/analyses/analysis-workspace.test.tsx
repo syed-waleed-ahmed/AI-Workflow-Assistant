@@ -1,6 +1,7 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { RefreshNotice } from "@/components/common/refresh-notice";
 import { analysis, datasetSummary, report, REPORT_ID, sampleReport } from "@/test/fixtures";
 import { errorResponse, jsonResponse, mockApi, renderWithClient, type Route } from "@/test/utils";
 import { AnalysisWorkspace } from "./analysis-workspace";
@@ -40,7 +41,7 @@ describe("AnalysisWorkspace", () => {
       await within(turn).findByRole("heading", { level: 2, name: sampleReport.title }),
     ).toBeInTheDocument();
     expect(
-      within(turn).getByText("All 16 figures verified against computed results"),
+      within(turn).getByText("35 figures agree with the computed results"),
     ).toBeInTheDocument();
     expect(within(turn).getByRole("link", { name: "Open report" })).toHaveAttribute(
       "href",
@@ -127,11 +128,14 @@ describe("AnalysisWorkspace", () => {
     expect(within(activity).getByText("E1")).toBeInTheDocument();
     expect(screen.getByText("Analysing your data")).toBeInTheDocument();
     const box = screen.getByLabelText("Ask a follow-up question");
-    expect(box).toBeDisabled();
-    expect(box).toHaveAttribute(
-      "placeholder",
-      "You can ask a follow-up when this analysis finishes.",
-    );
+    // The next question can be written, but not sent yet.
+    await user.type(box, "And by channel?{Enter}");
+    expect(box).toHaveValue("And by channel?");
+    expect(screen.getByRole("button", { name: "Ask" })).toBeDisabled();
+    expect(
+      screen.getByText("You can send a follow-up when this analysis finishes."),
+    ).toBeInTheDocument();
+    expect(api.calls.some((call) => call.path.endsWith("/messages"))).toBe(false);
 
     await user.click(screen.getByRole("button", { name: "Cancel analysis" }));
 
@@ -155,5 +159,123 @@ describe("AnalysisWorkspace", () => {
       "href",
       "/app/analyses",
     );
+  });
+
+  const running = analysis({ status: "running", finished_at: null });
+  const runningDetail = { ...running, messages: [running.messages[0]!] };
+
+  it("says that progress cannot be loaded, keeps trying more slowly and recovers", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let failing = true;
+    const api = mockWorkspace({
+      [`GET /api/v1/analyses/${ID}`]: runningDetail,
+      [`GET /api/v1/analyses/${ID}/events`]: () =>
+        failing
+          ? errorResponse(500, "internal_error", "Something went wrong on our side.")
+          : jsonResponse({ status: "running", turn: 1, error: null, events: [] }),
+    });
+    renderWithClient(<AnalysisWorkspace analysisId={ID} />);
+
+    expect(await screen.findByText(/Progress cannot be loaded right now\. The/)).toBeVisible();
+    expect(screen.queryByText("Waiting for a worker to pick this up…")).not.toBeInTheDocument();
+    const polls = () => api.calls.filter((call) => call.path.endsWith("/events")).length;
+    const before = polls();
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(polls()).toBe(before);
+
+    failing = false;
+    await act(() => vi.advanceTimersByTimeAsync(6_000));
+    expect(screen.getByText("Waiting for a worker to pick this up…")).toBeInTheDocument();
+    expect(screen.queryByText(/Progress cannot be loaded/)).not.toBeInTheDocument();
+  });
+
+  it("stops asking and says so when the analysis was deleted elsewhere", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let deleted = false;
+    const gone = () => errorResponse(404, "not_found", "Analysis not found.");
+    const api = mockWorkspace({
+      [`GET /api/v1/analyses/${ID}`]: () => (deleted ? gone() : jsonResponse(runningDetail)),
+      [`GET /api/v1/analyses/${ID}/events`]: () =>
+        deleted ? gone() : jsonResponse({ status: "running", turn: 1, error: null, events: [] }),
+    });
+    renderWithClient(<AnalysisWorkspace analysisId={ID} />);
+    await screen.findByText("Waiting for a worker to pick this up…");
+
+    deleted = true;
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Analysis not found");
+    const calls = api.calls.length;
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(api.calls).toHaveLength(calls);
+  });
+
+  it("keeps the conversation and the draft when a refresh fails", async () => {
+    const user = userEvent.setup();
+    let failing = false;
+    mockWorkspace({
+      [`GET /api/v1/analyses/${ID}`]: () =>
+        failing
+          ? errorResponse(500, "internal_error", "Something went wrong on our side.")
+          : jsonResponse(analysis()),
+      [`GET /api/v1/analyses/${ID}/events`]: {
+        status: "completed",
+        turn: 1,
+        error: null,
+        events: [],
+      },
+      [`GET /api/v1/reports/${REPORT_ID}`]: report,
+    });
+    const { client } = renderWithClient(
+      <>
+        <RefreshNotice />
+        <AnalysisWorkspace analysisId={ID} />
+      </>,
+    );
+    const box = await screen.findByLabelText("Ask a follow-up question");
+    await user.type(box, "And by channel?");
+
+    failing = true;
+    await act(() => client.refetchQueries({ queryKey: ["analyses", "detail", ID] }));
+    expect(screen.getByText(/This page could not be refreshed/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Ask a follow-up question")).toHaveValue("And by channel?");
+    expect(screen.getByRole("region", { name: "Question 1" })).toBeInTheDocument();
+
+    failing = false;
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() =>
+      expect(screen.queryByText(/This page could not be refreshed/)).not.toBeInTheDocument(),
+    );
+  });
+
+  it("opens at the top, and moves to a question only when it is asked", async () => {
+    const user = userEvent.setup();
+    const requeued = { ...runningDetail, status: "queued", turn: 2 };
+    let asked = false;
+    mockWorkspace({
+      [`GET /api/v1/analyses/${ID}`]: () => jsonResponse(asked ? requeued : analysis()),
+      [`GET /api/v1/analyses/${ID}/events`]: () =>
+        jsonResponse({
+          status: asked ? "queued" : "completed",
+          turn: asked ? 2 : 1,
+          error: null,
+          events: [],
+        }),
+      [`GET /api/v1/reports/${REPORT_ID}`]: report,
+      [`POST /api/v1/analyses/${ID}/messages`]: () => {
+        asked = true;
+        return jsonResponse(requeued, 202);
+      },
+    });
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+    renderWithClient(<AnalysisWorkspace analysisId={ID} />);
+    const box = await screen.findByLabelText("Ask a follow-up question");
+    await screen.findByRole("heading", { level: 2, name: sampleReport.title });
+    expect(scroll).not.toHaveBeenCalled();
+
+    await user.type(box, "And by channel?{Enter}");
+    await waitFor(() => expect(scroll).toHaveBeenCalled());
+    // The keyboard stays in the box, ready for the next question.
+    expect(box).toHaveFocus();
+    expect(box).toHaveValue("");
   });
 });

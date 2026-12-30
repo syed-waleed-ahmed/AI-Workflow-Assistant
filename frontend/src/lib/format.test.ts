@@ -7,6 +7,7 @@ import {
   formatNumber,
   formatReadable,
   formatRelative,
+  isLabelColumn,
 } from "./format";
 
 describe("formatting", () => {
@@ -32,6 +33,17 @@ describe("formatting", () => {
     expect(formatCell(true)).toBe("true");
     expect(formatCell("Europe")).toBe("Europe");
     expect(formatCell(250.2222)).toBe("250.2222");
+  });
+
+  it("writes years and ids without a thousands separator, but not counts of them", () => {
+    for (const name of ["year", "order_year", "fiscalYear", "customer_id", "Zip Code"]) {
+      expect(isLabelColumn(name)).toBe(true);
+    }
+    for (const name of ["count_order_id", "id_count", "revenue", "yearly_total", "tenure_years"]) {
+      expect(isLabelColumn(name)).toBe(false);
+    }
+    expect(formatCell(2024, isLabelColumn("year"))).toBe("2024");
+    expect(formatCell(2024, isLabelColumn("units"))).toBe("2,024");
   });
 
   it("does not show a small number as zero", () => {

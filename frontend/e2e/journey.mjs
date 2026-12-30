@@ -147,7 +147,7 @@ async function checkConversation(session) {
     "report is rendered inline in the conversation",
     /Executive summary|Key metrics/i.test(text),
   );
-  check("verification badge is shown", /verified/i.test(text));
+  check("verification badge is shown", /agrees? with the computed results/i.test(text));
   const charts = await session.count(".recharts-wrapper, [role=img]");
   check("charts are rendered from report data", charts > 0, `charts=${charts}`);
   const running = await session.count("[data-state=running]");

@@ -17,6 +17,23 @@ export function formatInteger(value: number): string {
 
 const tinyFormat = new Intl.NumberFormat(LOCALE, { maximumSignificantDigits: 4 });
 
+const plainFormat = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 4, useGrouping: false });
+const LABEL_WORDS = new Set(["year", "yr", "id", "zip", "postcode", "code"]);
+const COUNTING_WORDS = new Set(["count", "nunique", "sum", "unique", "distinct"]);
+
+/**
+ * Whether the numbers of a column are names rather than quantities, such as a year or an id,
+ * so that a thousands separator would be wrong: 2024, not 2,024. A count of ids is a quantity.
+ */
+export function isLabelColumn(name: string): boolean {
+  const words = name
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .toLowerCase()
+    .split(/[^a-z]+/)
+    .filter(Boolean);
+  return LABEL_WORDS.has(words.at(-1) ?? "") && !COUNTING_WORDS.has(words[0] ?? "");
+}
+
 /**
  * Full-precision display for tooltips and tables: up to four decimals, or four significant digits
  * for a number that four decimals would turn into zero.
@@ -99,10 +116,13 @@ export function formatDuration(totalSeconds: number): string {
   return `${minutes}m ${String(seconds % 60).padStart(2, "0")}s`;
 }
 
-/** Display text for one table cell. Values are shown as computed; only formatting is applied. */
-export function formatCell(value: Scalar | undefined): string {
+/**
+ * Display text for one table cell. Values are shown as computed; only formatting is applied.
+ * `label` marks a number that is a name (see `isLabelColumn`).
+ */
+export function formatCell(value: Scalar | undefined, label = false): string {
   if (value === null || value === undefined) return "—";
-  if (typeof value === "number") return formatNumber(value);
+  if (typeof value === "number") return label ? plainFormat.format(value) : formatNumber(value);
   if (typeof value === "boolean") return value ? "true" : "false";
   return value;
 }

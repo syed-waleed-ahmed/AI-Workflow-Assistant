@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { LoadingRegion, Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { isMissing } from "@/lib/api/client";
 import { useDataset } from "@/lib/query/hooks";
 import { kindLabel } from "./badges";
 import { ColumnProfiles } from "./column-profiles";
@@ -48,7 +49,7 @@ export function DatasetWorkspace({ datasetId }: { datasetId: string }) {
   const [deleteOpen, setDeleteOpen] = useState(false);
 
   if (dataset.isPending) return <WorkspaceSkeleton />;
-  if (dataset.isError) {
+  if (dataset.isLoadingError || isMissing(dataset.error)) {
     return (
       <ResourceError
         query={dataset}

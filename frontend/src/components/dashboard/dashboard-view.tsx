@@ -12,7 +12,7 @@ import type { AnalysisSummary } from "@/lib/api/types";
 import { isActiveStatus } from "@/lib/api/types";
 import { formatInteger } from "@/lib/format";
 import { useAnalyses, useDatasets, useMe, useReports, useUsage } from "@/lib/query/hooks";
-import { dailyLimitReached } from "@/lib/usage";
+import { analysisBlocked } from "@/lib/usage";
 import { Onboarding } from "./onboarding";
 import { QuickStart } from "./quick-start";
 import { RecentWork } from "./recent-work";
@@ -56,7 +56,7 @@ export function DashboardView() {
 
   const firstName = me.data?.name.trim().split(/\s+/)[0];
   const loading = datasets.isPending || analyses.isPending;
-  const failed = datasets.isError ? datasets : analyses.isError ? analyses : null;
+  const failed = datasets.isLoadingError ? datasets : analyses.isLoadingError ? analyses : null;
 
   let body: ReactNode;
   if (loading) {
@@ -104,7 +104,7 @@ export function DashboardView() {
         {active ? <ActiveBanner analysis={active} /> : null}
 
         {datasets.data.total > 0 ? (
-          <QuickStart datasets={datasets.data.items} limitReached={dailyLimitReached(usage.data)} />
+          <QuickStart datasets={datasets.data.items} blocked={analysisBlocked(usage.data)} />
         ) : (
           <EmptyState
             icon={Database}

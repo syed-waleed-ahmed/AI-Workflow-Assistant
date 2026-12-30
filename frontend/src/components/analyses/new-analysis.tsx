@@ -1,8 +1,7 @@
 "use client";
 
 import { Database } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { TextLink } from "@/components/common/links";
 import { PageContainer, PageHeader } from "@/components/common/page-header";
 import { EmptyState, ErrorState, InlineError } from "@/components/common/states";
@@ -14,26 +13,33 @@ import { Label } from "@/components/ui/label";
 import { LoadingRegion, Skeleton } from "@/components/ui/skeleton";
 import { formatInteger } from "@/lib/format";
 import { useDatasets, useDatasetSuggestions, useUsage } from "@/lib/query/hooks";
-import { dailyLimitReached } from "@/lib/usage";
+import { analysisBlocked } from "@/lib/usage";
+import { useShown } from "@/lib/use-shown";
 import { QuestionComposer } from "./question-composer";
 import { useStartAnalysis } from "./use-start-analysis";
 
-/** Choose a dataset, then ask the first question of a new analysis. */
-export function NewAnalysis({ initialDatasetId }: { initialDatasetId?: string | null }) {
-  const router = useRouter();
+/**
+ * Choose a dataset, then ask the first question of a new analysis. The address holds the choice:
+ * the page stays mounted between visits, so a choice kept here could be the one of an earlier visit.
+ */
+export function NewAnalysis() {
+  const requested = useSearchParams().get("dataset");
   const datasets = useDatasets({ limit: 100 });
   const usage = useUsage();
-  const [selected, setSelected] = useState<string | null>(initialDatasetId ?? null);
+  const shown = useShown();
   const { start, pending } = useStartAnalysis();
 
   const items = datasets.data?.items ?? [];
-  const dataset = items.find((item) => item.id === selected) ?? items[0];
+  const dataset = items.find((item) => item.id === requested) ?? items[0];
   const suggestions = useDatasetSuggestions(dataset?.id);
-  const limitReached = dailyLimitReached(usage.data);
+  const blocked = analysisBlocked(usage.data);
   const requestedMissing =
-    Boolean(initialDatasetId) &&
+    requested !== null &&
     datasets.isSuccess &&
-    !items.some((item) => item.id === initialDatasetId);
+    !datasets.isFetching &&
+    !items.some((item) => item.id === requested);
+  const choose = (id: string) =>
+    window.history.replaceState(null, "", `/app/analyses/new?dataset=${id}`);
 
   let body: React.ReactNode;
   if (datasets.isPending) {
@@ -43,7 +49,7 @@ export function NewAnalysis({ initialDatasetId }: { initialDatasetId?: string | 
         <Skeleton className="h-28 w-full" />
       </LoadingRegion>
     );
-  } else if (datasets.isError) {
+  } else if (datasets.isLoadingError) {
     body = (
       <ErrorState
         error={datasets.error}
@@ -62,8 +68,7 @@ export function NewAnalysis({ initialDatasetId }: { initialDatasetId?: string | 
         />
         <DatasetUploader
           onUploaded={(uploaded) => {
-            setSelected(uploaded.id);
-            router.replace(`/app/analyses/new?dataset=${uploaded.id}`);
+            if (shown.current) choose(uploaded.id);
           }}
         />
       </div>
@@ -84,7 +89,7 @@ export function NewAnalysis({ initialDatasetId }: { initialDatasetId?: string | 
                 id="analysis-dataset"
                 className="sm:max-w-md"
                 value={dataset.id}
-                onChange={(event) => setSelected(event.target.value)}
+                onChange={(event) => choose(event.target.value)}
               >
                 {items.map((item) => (
                   <option key={item.id} value={item.id}>
@@ -101,13 +106,6 @@ export function NewAnalysis({ initialDatasetId }: { initialDatasetId?: string | 
             </div>
           </div>
 
-          {limitReached ? (
-            <InlineError>
-              You have used all {usage.data?.daily_analysis_limit} analyses available in a 24-hour
-              period. Please try again later.
-            </InlineError>
-          ) : null}
-
           <QuestionComposer
             label="Your question"
             placeholder="What would you like to know about this dataset?"
@@ -116,9 +114,8 @@ export function NewAnalysis({ initialDatasetId }: { initialDatasetId?: string | 
             autoFocus
             onSubmit={(question) => start(dataset.id, question)}
             pending={pending}
-            disabled={limitReached}
-            disabledReason="The analysis limit for the last 24 hours has been reached."
-            suggestions={limitReached ? [] : (suggestions.data?.questions ?? [])}
+            blockedReason={blocked}
+            suggestions={blocked ? [] : (suggestions.data?.questions ?? [])}
           />
 
           <p className="text-xs leading-5 text-muted-foreground">

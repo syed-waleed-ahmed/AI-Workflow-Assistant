@@ -55,7 +55,7 @@ export function DatasetLibrary() {
         ))}
       </LoadingRegion>
     );
-  } else if (datasets.isError) {
+  } else if (datasets.isLoadingError) {
     body = (
       <ErrorState
         error={datasets.error}
@@ -162,7 +162,6 @@ export function DatasetLibrary() {
           offset={offset}
           onOffsetChange={setOffset}
           noun="datasets"
-          disabled={datasets.isFetching}
         />
       </div>
     );

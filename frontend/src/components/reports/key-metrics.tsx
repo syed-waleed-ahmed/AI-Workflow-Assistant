@@ -1,8 +1,11 @@
 import type { ReportContent } from "@/lib/api/types";
 import { EvidenceChips } from "./evidence-chips";
-import { FigureCheck, isFigureUnverified } from "./verification-badge";
+import { FigureMark } from "./verification-badge";
 
-/** A ledger: label, figure, the tick, and the computation the figure was checked against. */
+/**
+ * A ledger: label, figure, the result of its check, and the computation it came from. Reports
+ * from before version 1.3 have no result per figure, so theirs carry no mark.
+ */
 export function KeyMetrics({ report }: { report: ReportContent }) {
   return (
     <ul className="grid max-w-3xl grid-cols-[minmax(0,1fr)_auto_auto] border-y border-border">
@@ -21,7 +24,7 @@ export function KeyMetrics({ report }: { report: ReportContent }) {
             {metric.value}
           </p>
           <div className="flex h-6 items-center gap-1.5">
-            <FigureCheck verified={!isFigureUnverified(metric.value, report.verification)} />
+            {metric.check ? <FigureMark result={metric.check} /> : null}
             <EvidenceChips ids={metric.evidence_ids} />
           </div>
         </li>

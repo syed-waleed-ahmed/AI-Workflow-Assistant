@@ -27,7 +27,7 @@ export function ReportSkeleton() {
 export function ReportMessage({ reportId }: { reportId: string }) {
   const report = useReport(reportId);
   if (report.isPending) return <ReportSkeleton />;
-  if (report.isError) {
+  if (report.isLoadingError) {
     return (
       <ErrorState
         error={report.error}

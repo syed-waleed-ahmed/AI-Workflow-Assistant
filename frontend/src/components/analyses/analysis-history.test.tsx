@@ -94,4 +94,24 @@ describe("AnalysisHistory", () => {
     await screen.findAllByRole("listitem");
     expect(await axe(container)).toHaveNoViolations();
   });
+
+  it("keeps the paging buttons usable while the list refreshes itself", async () => {
+    let answer: ((response: Response) => void) | null = null;
+    let first = true;
+    const page = { items: [done], total: 45 };
+    mockHistory({
+      "GET /api/v1/analyses": () => {
+        if (!first) return new Promise<Response>((resolve) => (answer = resolve));
+        first = false;
+        return jsonResponse(page);
+      },
+    });
+    const { client } = renderWithClient(<AnalysisHistory />);
+    const next = await screen.findByRole("button", { name: "Next" });
+
+    void client.invalidateQueries();
+    await waitFor(() => expect(answer).not.toBeNull());
+    expect(next).toBeEnabled();
+    answer!(jsonResponse(page));
+  });
 });

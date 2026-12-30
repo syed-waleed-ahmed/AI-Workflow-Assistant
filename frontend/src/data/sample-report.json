@@ -1,7 +1,7 @@
 {
-  "title": "Regional Sales Performance Analysis",
-  "question": "Analyze regional sales performance, identify underperforming regions, calculate revenue growth, and recommend actions.",
-  "executive_summary": "North America generated the largest share of revenue (42.17%) with a 68.61% increase from Jan 2024 to Jun 2025, while LATAM contributed only 8.71% and grew merely 1.72% in the same period. Average revenue per order in LATAM (4,247.62) is lower than the overall mean (4,793.49) and significantly below North America (4,990.78). No anomalous low‑revenue months were detected for LATAM. The data suggest LATAM is the under‑performing region and should be the focus of targeted actions.",
+  "title": "Regional Revenue Comparison and Underperformance Assessment",
+  "question": "How do the regions compare in revenue, and which one is falling behind?",
+  "executive_summary": "North America generates the highest revenue (4,851,042.44) followed by Europe, APAC, and LATAM. Over the two half‑year periods, LATAM is the only region with a revenue decline, dropping 33.2% to 235,085.46. All other regions show growth of 16.8% to 21.1%. Consequently, LATAM is falling behind in revenue performance.",
   "dataset_overview": {
     "name": "sample_sales.csv",
     "rows": 2400,
@@ -18,58 +18,70 @@
   },
   "key_metrics": [
     {
-      "label": "Total revenue – North America",
+      "label": "Total revenue, North America",
       "value": "4,851,042.44",
       "context": "",
       "evidence_ids": [
         "E1"
-      ]
+      ],
+      "check": "checked",
+      "check_reason": null
     },
     {
-      "label": "Total revenue – Europe",
+      "label": "Total revenue, Europe",
       "value": "3,266,861.56",
       "context": "",
       "evidence_ids": [
         "E1"
-      ]
+      ],
+      "check": "checked",
+      "check_reason": null
     },
     {
-      "label": "Total revenue – APAC",
+      "label": "Total revenue, APAC",
       "value": "2,384,029.35",
       "context": "",
       "evidence_ids": [
         "E1"
-      ]
+      ],
+      "check": "checked",
+      "check_reason": null
     },
     {
-      "label": "Total revenue – LATAM",
+      "label": "Total revenue, LATAM",
       "value": "1,002,437.59",
       "context": "",
       "evidence_ids": [
         "E1"
-      ]
+      ],
+      "check": "checked",
+      "check_reason": null
     },
     {
-      "label": "Revenue growth – LATAM (Jan 2024 to Jun 2025)",
-      "value": "1.72%",
-      "context": "",
-      "evidence_ids": [
-        "E3"
-      ]
-    },
-    {
-      "label": "Mean revenue per order – overall",
-      "value": "4,793.49",
+      "label": "Revenue change pct, LATAM",
+      "value": "-33.2%",
       "context": "",
       "evidence_ids": [
         "E2"
-      ]
+      ],
+      "check": "checked",
+      "check_reason": null
+    },
+    {
+      "label": "Win rate pct, LATAM",
+      "value": "68.64%",
+      "context": "",
+      "evidence_ids": [
+        "E3"
+      ],
+      "check": "checked",
+      "check_reason": null
     }
   ],
   "findings": [
     {
       "title": "Revenue distribution by region",
-      "detail": "North America accounts for 42.17% of total revenue, Europe 28.4%, APAC 20.72%, and LATAM only 8.71%.",
+      "detail": "North America accounts for 42.17% of total revenue (4,851,042.44), Europe 28.4% (3,266,861.56), APAC 20.72% (2,384,029.35), and LATAM 8.71% (1,002,437.59).",
       "significance": "high",
       "evidence_ids": [
         "E1"
@@ -77,33 +89,41 @@
     },
     {
       "title": "Revenue growth trends",
-      "detail": "From the first month to the last month, revenue grew 68.61% in North America, 21.15% in Europe, 74.21% in APAC, and only 1.72% in LATAM.",
+      "detail": "North America grew 21.1% to 1,794,015.56, Europe grew 20.85% to 1,088,090.37, APAC grew 16.81% to 892,800.49, while LATAM fell -33.2% to 235,085.46.",
       "significance": "high",
+      "evidence_ids": [
+        "E2"
+      ]
+    },
+    {
+      "title": "Win rates by region",
+      "detail": "APAC has the highest win rate at 74.8%, North America 73.25%, LATAM 68.64%, and Europe the lowest at 67.15%.",
+      "significance": "medium",
       "evidence_ids": [
         "E3"
       ]
     },
     {
-      "title": "Under‑performance of LATAM",
-      "detail": "Mean revenue per order in LATAM (4,247.62) is lower than the overall mean (4,793.49) and significantly lower than North America (4,990.78).",
-      "significance": "high",
+      "title": "Channel revenue mix",
+      "detail": "Across regions, Online contributes the most revenue, with North America leading at 2,209,731.63, followed by Europe (1,531,144.67), APAC (1,145,249.57), and LATAM (542,618.42).",
+      "significance": "low",
       "evidence_ids": [
         "E4"
       ]
-    },
+    }
+  ],
+  "anomalies": [
     {
-      "title": "No revenue anomalies detected in LATAM",
-      "detail": "Time‑series anomaly detection found 0 anomalous months for LATAM.",
-      "significance": "low",
+      "title": "LATAM revenue decline",
+      "detail": "LATAM experienced a -33.2% change in revenue between the two periods, contrasting with growth in all other regions.",
       "evidence_ids": [
-        "E5"
+        "E2"
       ]
     }
   ],
-  "anomalies": [],
   "data_quality": [
-    "Unit price is missing for 2.92% of rows, which may affect average unit price calculations.",
-    "Revenue growth percentages compare only the first and last months; intermediate months are noisy."
+    "unit_price has 2.92% missing values",
+    "Revenue calculations rely on available unit_price and discount_pct; missing unit_price could affect accuracy"
   ],
   "visualizations": [
     {
@@ -141,269 +161,127 @@
       }
     },
     {
-      "evidence_id": "E3",
+      "evidence_id": "E2",
       "chart": {
-        "type": "line",
-        "title": "Sum of revenue per month by region",
-        "x_key": "period",
-        "x_label": "Month",
+        "type": "bar",
+        "title": "Sum of revenue by region: earlier vs later period",
+        "x_key": "region",
+        "x_label": "region",
         "y_label": "sum of revenue",
         "series": [
           {
-            "key": "North America",
-            "label": "North America"
+            "key": "earlier",
+            "label": "Earlier: 2024-01-01 to 2024-06-30"
           },
           {
-            "key": "Europe",
-            "label": "Europe"
-          },
-          {
-            "key": "APAC",
-            "label": "APAC"
-          },
-          {
-            "key": "LATAM",
-            "label": "LATAM"
+            "key": "later",
+            "label": "Later: 2025-01-01 to 2025-06-30"
           }
         ],
         "data": [
           {
-            "period": "2024-01",
-            "North America": 177815.36,
-            "Europe": 144996.83,
-            "APAC": 82750.93,
-            "LATAM": 59927.85
+            "region": "North America",
+            "earlier": 1481490.96,
+            "later": 1794015.56
           },
           {
-            "period": "2024-02",
-            "North America": 215966.93,
-            "Europe": 114767.2,
-            "APAC": 177600.59,
-            "LATAM": 26086.73
+            "region": "Europe",
+            "earlier": 900329.35,
+            "later": 1088090.37
           },
           {
-            "period": "2024-03",
-            "North America": 205428.71,
-            "Europe": 139259.27,
-            "APAC": 69715.92,
-            "LATAM": 73272.26
+            "region": "APAC",
+            "earlier": 764316.79,
+            "later": 892800.49
           },
           {
-            "period": "2024-04",
-            "North America": 223480.82,
-            "Europe": 114536.65,
-            "APAC": 119602.41,
-            "LATAM": 40865.83
-          },
-          {
-            "period": "2024-05",
-            "North America": 225454.94,
-            "Europe": 173232.33,
-            "APAC": 159074.51,
-            "LATAM": 74760.68
-          },
-          {
-            "period": "2024-06",
-            "North America": 433344.2,
-            "Europe": 213537.07,
-            "APAC": 155572.43,
-            "LATAM": 77026.95
-          },
-          {
-            "period": "2024-07",
-            "North America": 213842.35,
-            "Europe": 241876.44,
-            "APAC": 129518.92,
-            "LATAM": 50787.39
-          },
-          {
-            "period": "2024-08",
-            "North America": 277427.09,
-            "Europe": 213609.59,
-            "APAC": 85434.04,
-            "LATAM": 69611.47
-          },
-          {
-            "period": "2024-09",
-            "North America": 339282.19,
-            "Europe": 238323.74,
-            "APAC": 124238.35,
-            "LATAM": 75764.09
-          },
-          {
-            "period": "2024-10",
-            "North America": 257334.0,
-            "Europe": 172839.04,
-            "APAC": 133802.38,
-            "LATAM": 25714.86
-          },
-          {
-            "period": "2024-11",
-            "North America": 253157.66,
-            "Europe": 201537.75,
-            "APAC": 97534.05,
-            "LATAM": 68797.35
-          },
-          {
-            "period": "2024-12",
-            "North America": 234492.63,
-            "Europe": 210255.28,
-            "APAC": 156384.33,
-            "LATAM": 124736.67
-          },
-          {
-            "period": "2025-01",
-            "North America": 286357.1,
-            "Europe": 204448.59,
-            "APAC": 110766.12,
-            "LATAM": 36005.46
-          },
-          {
-            "period": "2025-02",
-            "North America": 240786.03,
-            "Europe": 192438.9,
-            "APAC": 122800.91,
-            "LATAM": 36362.17
-          },
-          {
-            "period": "2025-03",
-            "North America": 242055.82,
-            "Europe": 140927.47,
-            "APAC": 132034.29,
-            "LATAM": 39275.48
-          },
-          {
-            "period": "2025-04",
-            "North America": 287630.93,
-            "Europe": 224368.21,
-            "APAC": 189848.79,
-            "LATAM": 35628.72
-          },
-          {
-            "period": "2025-05",
-            "North America": 437363.77,
-            "Europe": 150239.7,
-            "APAC": 193189.57,
-            "LATAM": 26853.34
-          },
-          {
-            "period": "2025-06",
-            "North America": 299821.91,
-            "Europe": 175667.5,
-            "APAC": 144160.81,
-            "LATAM": 60960.29
+            "region": "LATAM",
+            "earlier": 351940.3,
+            "later": 235085.46
           }
         ]
       }
     },
     {
-      "evidence_id": "E5",
+      "evidence_id": "E3",
       "chart": {
-        "type": "line",
-        "title": "Sum revenue per month with anomalies",
-        "x_key": "period",
-        "x_label": "Month",
-        "y_label": "sum revenue",
+        "type": "bar",
+        "title": "Share of rows where status = won by region",
+        "x_key": "group",
+        "x_label": "region",
+        "y_label": "Rate (%)",
         "series": [
           {
-            "key": "sum_revenue",
-            "label": "sum revenue"
-          },
-          {
-            "key": "anomaly",
-            "label": "Anomaly"
+            "key": "rate_pct",
+            "label": "Rate (%)"
           }
         ],
         "data": [
           {
-            "period": "2024-01",
-            "sum_revenue": 59927.85,
-            "anomaly": null
+            "group": "APAC",
+            "rate_pct": 74.8
           },
           {
-            "period": "2024-02",
-            "sum_revenue": 26086.73,
-            "anomaly": null
+            "group": "North America",
+            "rate_pct": 73.25
           },
           {
-            "period": "2024-03",
-            "sum_revenue": 73272.26,
-            "anomaly": null
+            "group": "LATAM",
+            "rate_pct": 68.64
           },
           {
-            "period": "2024-04",
-            "sum_revenue": 40865.83,
-            "anomaly": null
+            "group": "Europe",
+            "rate_pct": 67.15
+          }
+        ]
+      }
+    },
+    {
+      "evidence_id": "E4",
+      "chart": {
+        "type": "bar",
+        "title": "Sum of revenue by region and channel",
+        "x_key": "region",
+        "x_label": "region",
+        "y_label": "sum of revenue",
+        "series": [
+          {
+            "key": "Online",
+            "label": "Online"
           },
           {
-            "period": "2024-05",
-            "sum_revenue": 74760.68,
-            "anomaly": null
+            "key": "Retail",
+            "label": "Retail"
           },
           {
-            "period": "2024-06",
-            "sum_revenue": 77026.95,
-            "anomaly": null
+            "key": "Partner",
+            "label": "Partner"
+          }
+        ],
+        "data": [
+          {
+            "region": "North America",
+            "Online": 2209731.63,
+            "Retail": 1469338.55,
+            "Partner": 1171972.26
           },
           {
-            "period": "2024-07",
-            "sum_revenue": 50787.39,
-            "anomaly": null
+            "region": "Europe",
+            "Online": 1531144.67,
+            "Retail": 1113848.32,
+            "Partner": 621868.57
           },
           {
-            "period": "2024-08",
-            "sum_revenue": 69611.47,
-            "anomaly": null
+            "region": "APAC",
+            "Online": 1145249.57,
+            "Retail": 756003.1,
+            "Partner": 482776.68
           },
           {
-            "period": "2024-09",
-            "sum_revenue": 75764.09,
-            "anomaly": null
-          },
-          {
-            "period": "2024-10",
-            "sum_revenue": 25714.86,
-            "anomaly": null
-          },
-          {
-            "period": "2024-11",
-            "sum_revenue": 68797.35,
-            "anomaly": null
-          },
-          {
-            "period": "2024-12",
-            "sum_revenue": 124736.67,
-            "anomaly": null
-          },
-          {
-            "period": "2025-01",
-            "sum_revenue": 36005.46,
-            "anomaly": null
-          },
-          {
-            "period": "2025-02",
-            "sum_revenue": 36362.17,
-            "anomaly": null
-          },
-          {
-            "period": "2025-03",
-            "sum_revenue": 39275.48,
-            "anomaly": null
-          },
-          {
-            "period": "2025-04",
-            "sum_revenue": 35628.72,
-            "anomaly": null
-          },
-          {
-            "period": "2025-05",
-            "sum_revenue": 26853.34,
-            "anomaly": null
-          },
-          {
-            "period": "2025-06",
-            "sum_revenue": 60960.29,
-            "anomaly": null
+            "region": "LATAM",
+            "Online": 542618.42,
+            "Retail": 307106.52,
+            "Partner": 152712.65
           }
         ]
       }
@@ -411,37 +289,31 @@
   ],
   "recommendations": [
     {
-      "action": "Investigate pricing and discount strategies in LATAM to raise average order value.",
-      "rationale": "LATAM’s mean revenue per order is significantly lower than other regions (E4).",
+      "action": "Investigate causes of LATAM revenue drop",
+      "rationale": "LATAM shows a -33.2% revenue change, indicating a significant underperformance relative to other regions",
       "priority": "high"
     },
     {
-      "action": "Allocate additional marketing resources to LATAM to stimulate demand.",
-      "rationale": "Revenue growth in LATAM is minimal (1.72%) compared with other regions (E3).",
+      "action": "Review pricing and discount strategies in LATAM",
+      "rationale": "Low win rate (68.64%) and revenue decline suggest potential issues with pricing or discount effectiveness",
       "priority": "medium"
     },
     {
-      "action": "Monitor LATAM performance monthly and set alerts for any future anomalies.",
-      "rationale": "No anomalies were detected this period, but ongoing monitoring ensures early detection (E5).",
+      "action": "Monitor win rates across regions",
+      "rationale": "APAC and North America maintain higher win rates, which correlate with revenue growth",
       "priority": "low"
     }
   ],
   "limitations": [
-    "Only 18 monthly periods are available, limiting the robustness of trend analysis.",
-    "Missing unit_price values could bias mean unit price figures."
+    "Analysis covers only two six‑month periods; longer trends cannot be inferred",
+    "Missing unit_price values may bias revenue totals for affected rows"
   ],
-  "plan": [
-    "Aggregate total revenue and average unit_price by region using the revenue column.",
-    "Calculate revenue growth per region over time with time_series on revenue grouped by region and order_date.",
-    "Identify regions with revenue below the overall average using compare_groups between each region and all data.",
-    "Detect periods of unusually low revenue in underperforming regions with time_anomalies on revenue filtered by those regions.",
-    "Summarize findings and propose actions based on the underperforming regions and growth trends."
-  ],
+  "plan": [],
   "methodology": [
     {
       "id": "E1",
       "tool": "aggregate",
-      "label": "Calculating sum of revenue, mean of unit_price by region",
+      "label": "Calculating sum of revenue, mean of revenue by region",
       "arguments": {
         "metrics": [
           {
@@ -449,7 +321,7 @@
             "agg": "sum"
           },
           {
-            "column": "unit_price",
+            "column": "revenue",
             "agg": "mean"
           }
         ],
@@ -468,7 +340,7 @@
           "region",
           "rows",
           "sum_revenue",
-          "mean_unit_price",
+          "mean_revenue",
           "share_pct_revenue"
         ],
         "rows": [
@@ -476,28 +348,28 @@
             "North America",
             972,
             4851042.44,
-            250.2222,
+            4990.7844,
             42.17
           ],
           [
             "Europe",
             688,
             3266861.56,
-            250.077,
+            4748.3453,
             28.4
           ],
           [
             "APAC",
             504,
             2384029.35,
-            249.7263,
+            4730.217,
             20.72
           ],
           [
             "LATAM",
             236,
             1002437.59,
-            255.6669,
+            4247.6169,
             8.71
           ]
         ],
@@ -508,277 +380,447 @@
     },
     {
       "id": "E2",
-      "tool": "aggregate",
-      "label": "Calculating mean of revenue",
-      "arguments": {
-        "metrics": [
-          {
-            "column": "revenue",
-            "agg": "mean"
-          }
-        ]
-      },
-      "ok": true,
-      "summary": "Overall metrics over 2400 rows.",
-      "scalars": {
-        "mean_revenue": 4793.4879,
-        "rows": 2400
-      },
-      "table": {
-        "columns": [
-          "rows",
-          "mean_revenue"
-        ],
-        "rows": [
-          [
-            2400,
-            4793.4879
-          ]
-        ],
-        "total_rows": 1,
-        "truncated": false
-      },
-      "notes": []
-    },
-    {
-      "id": "E3",
-      "tool": "time_series",
-      "label": "Analysing revenue over time by region",
+      "tool": "compare_periods",
+      "label": "Comparing revenue between two periods",
       "arguments": {
         "date_column": "order_date",
         "value_column": "revenue",
+        "period_a_start": "2024-01-01",
+        "period_a_end": "2024-06-30",
+        "period_b_start": "2025-01-01",
+        "period_b_end": "2025-06-30",
         "group_by": "region"
       },
       "ok": true,
-      "summary": "sum_revenue per month by region (18 periods). Change from the first month (2024-01) to the last month (2025-06): North America: 68.61%; Europe: 21.15%; APAC: 74.21%; LATAM: 1.72%.",
+      "summary": "sum of revenue by region, change from the earlier period (2024-01-01 to 2024-06-30) to the later period (2025-01-01 to 2025-06-30). Positive change_pct means growth over time.",
       "scalars": {
-        "periods": 18,
-        "groups_shown": 4,
-        "first_period": "2024-01",
-        "last_period": "2025-06",
-        "change_pct_first_to_last_period[North America]": 68.61,
-        "first_period_value[North America]": 177815.36,
-        "last_period_value[North America]": 299821.91,
-        "change_pct_first_to_last_period[Europe]": 21.15,
-        "first_period_value[Europe]": 144996.83,
-        "last_period_value[Europe]": 175667.5,
-        "change_pct_first_to_last_period[APAC]": 74.21,
-        "first_period_value[APAC]": 82750.93,
-        "last_period_value[APAC]": 144160.81,
-        "change_pct_first_to_last_period[LATAM]": 1.72,
-        "first_period_value[LATAM]": 59927.85,
-        "last_period_value[LATAM]": 60960.29
+        "groups": 4,
+        "earlier_period": "2024-01-01 to 2024-06-30",
+        "later_period": "2025-01-01 to 2025-06-30"
       },
       "table": {
         "columns": [
-          "period",
-          "North America",
-          "Europe",
-          "APAC",
-          "LATAM"
+          "region",
+          "earlier",
+          "later",
+          "absolute_change",
+          "change_pct"
         ],
         "rows": [
           [
-            "2024-01",
-            177815.36,
-            144996.83,
-            82750.93,
-            59927.85
+            "North America",
+            1481490.96,
+            1794015.56,
+            312524.6,
+            21.1
           ],
           [
-            "2024-02",
-            215966.93,
-            114767.2,
-            177600.59,
-            26086.73
+            "Europe",
+            900329.35,
+            1088090.37,
+            187761.02,
+            20.85
           ],
           [
-            "2024-03",
-            205428.71,
-            139259.27,
-            69715.92,
-            73272.26
+            "APAC",
+            764316.79,
+            892800.49,
+            128483.7,
+            16.81
           ],
           [
-            "2024-04",
-            223480.82,
-            114536.65,
-            119602.41,
-            40865.83
-          ],
-          [
-            "2024-05",
-            225454.94,
-            173232.33,
-            159074.51,
-            74760.68
-          ],
-          [
-            "2024-06",
-            433344.2,
-            213537.07,
-            155572.43,
-            77026.95
-          ],
-          [
-            "2024-07",
-            213842.35,
-            241876.44,
-            129518.92,
-            50787.39
-          ],
-          [
-            "2024-08",
-            277427.09,
-            213609.59,
-            85434.04,
-            69611.47
-          ],
-          [
-            "2024-09",
-            339282.19,
-            238323.74,
-            124238.35,
-            75764.09
-          ],
-          [
-            "2024-10",
-            257334.0,
-            172839.04,
-            133802.38,
-            25714.86
-          ],
-          [
-            "2024-11",
-            253157.66,
-            201537.75,
-            97534.05,
-            68797.35
-          ],
-          [
-            "2024-12",
-            234492.63,
-            210255.28,
-            156384.33,
-            124736.67
-          ],
-          [
-            "2025-01",
-            286357.1,
-            204448.59,
-            110766.12,
-            36005.46
-          ],
-          [
-            "2025-02",
-            240786.03,
-            192438.9,
-            122800.91,
-            36362.17
-          ],
-          [
-            "2025-03",
-            242055.82,
-            140927.47,
-            132034.29,
-            39275.48
-          ],
-          [
-            "2025-04",
-            287630.93,
-            224368.21,
-            189848.79,
-            35628.72
-          ],
-          [
-            "2025-05",
-            437363.77,
-            150239.7,
-            193189.57,
-            26853.34
-          ],
-          [
-            "2025-06",
-            299821.91,
-            175667.5,
-            144160.81,
-            60960.29
+            "LATAM",
+            351940.3,
+            235085.46,
+            -116854.84,
+            -33.2
           ]
         ],
-        "total_rows": 18,
+        "total_rows": 4,
         "truncated": false
       },
       "notes": [
-        "The change figures compare only the single first month (2024-01) with the single last month (2025-06); individual periods can be noisy. Use compare_periods for growth between longer ranges."
+        "Earlier period: 2024-01-01 to 2024-06-30 (708 rows). Later period: 2025-01-01 to 2025-06-30 (879 rows)."
       ]
     },
     {
-      "id": "E4",
-      "tool": "compare_groups",
-      "label": "Testing whether revenue differs across region",
+      "id": "E3",
+      "tool": "rate_metric",
+      "label": "Calculating rate for status",
       "arguments": {
-        "value_column": "revenue",
-        "group_column": "region",
-        "group_a": "LATAM",
-        "group_b": "North America"
-      },
-      "ok": true,
-      "summary": "Mean revenue: LATAM = 4247.6169 (n=236) vs North America = 4990.7844 (n=972). Difference is statistically significant at the 5% level.",
-      "scalars": {
-        "group_a": "LATAM",
-        "group_b": "North America",
-        "n_a": 236,
-        "n_b": 972,
-        "mean_a": 4247.6169,
-        "mean_b": 4990.7844,
-        "median_a": 3780.695,
-        "median_b": 4470.18,
-        "mean_difference": -743.1675,
-        "t_statistic": -2.612,
-        "degrees_of_freedom": 815.4,
-        "p_value": 0.0092,
-        "cohens_d": -0.148,
-        "verdict": "statistically significant at the 5% level"
-      },
-      "table": null,
-      "notes": []
-    },
-    {
-      "id": "E5",
-      "tool": "time_anomalies",
-      "label": "Checking revenue for unusual periods",
-      "arguments": {
-        "date_column": "order_date",
-        "value_column": "revenue",
-        "freq": "M",
-        "filters": [
-          {
-            "column": "region",
-            "op": "eq",
-            "value": "LATAM"
-          }
+        "numerator_column": "status",
+        "success_value": "won",
+        "group_by": [
+          "region"
         ]
       },
       "ok": true,
-      "summary": "0 anomalous months out of 18 for sum_revenue where region eq LATAM (modified z-score > 3.5).",
+      "summary": "share of rows where status = won by region. Overall: 71.38%.",
       "scalars": {
-        "periods": 18,
-        "anomalies": 0,
-        "median": 55357.62,
-        "threshold": 3.5
+        "overall_rate_pct": 71.38,
+        "groups": 4
       },
-      "table": null,
+      "table": {
+        "columns": [
+          "region",
+          "numerator",
+          "denominator",
+          "rate_pct"
+        ],
+        "rows": [
+          [
+            "APAC",
+            377,
+            504,
+            74.8
+          ],
+          [
+            "North America",
+            712,
+            972,
+            73.25
+          ],
+          [
+            "LATAM",
+            162,
+            236,
+            68.64
+          ],
+          [
+            "Europe",
+            462,
+            688,
+            67.15
+          ]
+        ],
+        "total_rows": 4,
+        "truncated": false
+      },
+      "notes": []
+    },
+    {
+      "id": "E4",
+      "tool": "pivot",
+      "label": "Cross-tabulating revenue by region and channel",
+      "arguments": {
+        "rows": "region",
+        "columns": "channel",
+        "value": "revenue"
+      },
+      "ok": true,
+      "summary": "sum of revenue by region (rows) and channel (columns) over 2400 rows.",
+      "scalars": {
+        "row_groups": 4,
+        "column_groups": 3
+      },
+      "table": {
+        "columns": [
+          "region",
+          "Online",
+          "Retail",
+          "Partner"
+        ],
+        "rows": [
+          [
+            "North America",
+            2209731.63,
+            1469338.55,
+            1171972.26
+          ],
+          [
+            "Europe",
+            1531144.67,
+            1113848.32,
+            621868.57
+          ],
+          [
+            "APAC",
+            1145249.57,
+            756003.1,
+            482776.68
+          ],
+          [
+            "LATAM",
+            542618.42,
+            307106.52,
+            152712.65
+          ]
+        ],
+        "total_rows": 4,
+        "truncated": false
+      },
       "notes": []
     }
   ],
   "verification": {
     "status": "verified",
-    "numbers_checked": 16,
+    "numbers_checked": 35,
     "unverified_numbers": [],
+    "figures": [
+      {
+        "text": "4,851,042.44",
+        "place": "key_metrics[0].value",
+        "result": "checked",
+        "evidence_id": "E1",
+        "reason": null
+      },
+      {
+        "text": "3,266,861.56",
+        "place": "key_metrics[1].value",
+        "result": "checked",
+        "evidence_id": "E1",
+        "reason": null
+      },
+      {
+        "text": "2,384,029.35",
+        "place": "key_metrics[2].value",
+        "result": "checked",
+        "evidence_id": "E1",
+        "reason": null
+      },
+      {
+        "text": "1,002,437.59",
+        "place": "key_metrics[3].value",
+        "result": "checked",
+        "evidence_id": "E1",
+        "reason": null
+      },
+      {
+        "text": "-33.2%",
+        "place": "key_metrics[4].value",
+        "result": "checked",
+        "evidence_id": "E2",
+        "reason": null
+      },
+      {
+        "text": "68.64%",
+        "place": "key_metrics[5].value",
+        "result": "checked",
+        "evidence_id": "E3",
+        "reason": null
+      },
+      {
+        "text": "4,851,042.44",
+        "place": "executive_summary",
+        "result": "checked",
+        "evidence_id": "E1",
+        "reason": null
+      },
+      {
+        "text": "33.2%",
+        "place": "executive_summary",
+        "result": "checked",
+        "evidence_id": "E2",
+        "reason": null
+      },
+      {
+        "text": "235,085.46",
+        "place": "executive_summary",
+        "result": "checked",
+        "evidence_id": "E2",
+        "reason": null
+      },
+      {
+        "text": "16.8%",
+        "place": "executive_summary",
+        "result": "not_checked",
+        "evidence_id": "E2",
+        "reason": "E2 gives this for region = APAC, which the sentence does not say"
+      },
+      {
+        "text": "21.1%",
+        "place": "executive_summary",
+        "result": "not_checked",
+        "evidence_id": "E2",
+        "reason": "E2 gives this for region = North America, which the sentence does not say"
+      },
+      {
+        "text": "42.17%",
+        "place": "findings[0].detail",
+        "result": "checked",
+        "evidence_id": "E1",
+        "reason": null
+      },
+      {
+        "text": "4,851,042.44",
+        "place": "findings[0].detail",
+        "result": "checked",
+        "evidence_id": "E1",
+        "reason": null
+      },
+      {
+        "text": "28.4%",
+        "place": "findings[0].detail",
+        "result": "checked",
+        "evidence_id": "E1",
+        "reason": null
+      },
+      {
+        "text": "3,266,861.56",
+        "place": "findings[0].detail",
+        "result": "checked",
+        "evidence_id": "E1",
+        "reason": null
+      },
+      {
+        "text": "20.72%",
+        "place": "findings[0].detail",
+        "result": "checked",
+        "evidence_id": "E1",
+        "reason": null
+      },
+      {
+        "text": "2,384,029.35",
+        "place": "findings[0].detail",
+        "result": "checked",
+        "evidence_id": "E1",
+        "reason": null
+      },
+      {
+        "text": "8.71%",
+        "place": "findings[0].detail",
+        "result": "checked",
+        "evidence_id": "E1",
+        "reason": null
+      },
+      {
+        "text": "1,002,437.59",
+        "place": "findings[0].detail",
+        "result": "checked",
+        "evidence_id": "E1",
+        "reason": null
+      },
+      {
+        "text": "21.1%",
+        "place": "findings[1].detail",
+        "result": "checked",
+        "evidence_id": "E2",
+        "reason": null
+      },
+      {
+        "text": "1,794,015.56",
+        "place": "findings[1].detail",
+        "result": "checked",
+        "evidence_id": "E2",
+        "reason": null
+      },
+      {
+        "text": "20.85%",
+        "place": "findings[1].detail",
+        "result": "checked",
+        "evidence_id": "E2",
+        "reason": null
+      },
+      {
+        "text": "1,088,090.37",
+        "place": "findings[1].detail",
+        "result": "checked",
+        "evidence_id": "E2",
+        "reason": null
+      },
+      {
+        "text": "16.81%",
+        "place": "findings[1].detail",
+        "result": "checked",
+        "evidence_id": "E2",
+        "reason": null
+      },
+      {
+        "text": "892,800.49",
+        "place": "findings[1].detail",
+        "result": "checked",
+        "evidence_id": "E2",
+        "reason": null
+      },
+      {
+        "text": "-33.2%",
+        "place": "findings[1].detail",
+        "result": "checked",
+        "evidence_id": "E2",
+        "reason": null
+      },
+      {
+        "text": "235,085.46",
+        "place": "findings[1].detail",
+        "result": "checked",
+        "evidence_id": "E2",
+        "reason": null
+      },
+      {
+        "text": "74.8%",
+        "place": "findings[2].detail",
+        "result": "checked",
+        "evidence_id": "E3",
+        "reason": null
+      },
+      {
+        "text": "73.25%",
+        "place": "findings[2].detail",
+        "result": "checked",
+        "evidence_id": "E3",
+        "reason": null
+      },
+      {
+        "text": "68.64%",
+        "place": "findings[2].detail",
+        "result": "checked",
+        "evidence_id": "E3",
+        "reason": null
+      },
+      {
+        "text": "67.15%",
+        "place": "findings[2].detail",
+        "result": "checked",
+        "evidence_id": "E3",
+        "reason": null
+      },
+      {
+        "text": "2,209,731.63",
+        "place": "findings[3].detail",
+        "result": "checked",
+        "evidence_id": "E4",
+        "reason": null
+      },
+      {
+        "text": "1,531,144.67",
+        "place": "findings[3].detail",
+        "result": "checked",
+        "evidence_id": "E4",
+        "reason": null
+      },
+      {
+        "text": "1,145,249.57",
+        "place": "findings[3].detail",
+        "result": "checked",
+        "evidence_id": "E4",
+        "reason": null
+      },
+      {
+        "text": "542,618.42",
+        "place": "findings[3].detail",
+        "result": "checked",
+        "evidence_id": "E4",
+        "reason": null
+      },
+      {
+        "text": "-33.2%",
+        "place": "anomalies[0].detail",
+        "result": "checked",
+        "evidence_id": "E2",
+        "reason": null
+      },
+      {
+        "text": "2.92%",
+        "place": "data_quality[0]",
+        "result": "checked",
+        "evidence_id": "dataset",
+        "reason": null
+      }
+    ],
     "notes": [
-      "Every figure in the summary, key metrics, findings and anomalies was compared with the values computed by the analysis tools."
+      "Key metrics are copied from the computed results. Figures in the title, summary, findings, anomalies and data-quality notes were compared with the results they cite."
     ]
   },
   "model": "openai/gpt-oss-120b",
-  "generated_at": "2026-11-14T10:03:16.012140Z"
+  "generated_at": "2026-12-30T00:54:42.441624Z"
 }

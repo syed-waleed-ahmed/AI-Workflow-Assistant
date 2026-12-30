@@ -147,16 +147,16 @@ describe("DashboardView with data", () => {
     expect(api.calls.some((call) => call.method === "POST")).toBe(false);
   });
 
-  it("disables asking when the daily limit is reached and says why", async () => {
+  it("sends nothing when the daily limit is reached and says why", async () => {
     mockDashboard({ "GET /api/v1/users/me/usage": { ...usage, analyses_today: 10 } });
     renderWithClient(<DashboardView />);
 
     const box = await screen.findByLabelText("Question about the selected dataset");
-    await waitFor(() => expect(box).toBeDisabled());
-    expect(box).toHaveAttribute(
-      "placeholder",
-      "You have reached the analysis limit for the last 24 hours.",
-    );
+    expect(
+      await screen.findByText(/You have used all 10 analyses available in a 24-hour period/),
+    ).toBeInTheDocument();
+    await userEvent.type(box, "Which region grew?{Enter}");
+    expect(screen.getByRole("button", { name: "Ask" })).toBeDisabled();
     expect(
       screen.queryByRole("button", { name: SUGGESTIONS.questions[0] }),
     ).not.toBeInTheDocument();

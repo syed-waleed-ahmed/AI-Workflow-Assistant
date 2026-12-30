@@ -33,23 +33,19 @@ export function DeleteAccount() {
     remove.mutate(values, { onSuccess: () => hardNavigate("/") });
   });
   const pending = remove.isPending || remove.isSuccess;
+  const close = () => {
+    if (pending) return;
+    form.reset();
+    remove.reset();
+    setOpen(false);
+  };
 
   return (
     <>
       <Button variant="destructive" size="sm" onClick={() => setOpen(true)}>
         Delete account
       </Button>
-      <Dialog
-        open={open}
-        onOpenChange={(next) => {
-          if (pending) return;
-          if (!next) {
-            form.reset();
-            remove.reset();
-          }
-          setOpen(next);
-        }}
-      >
+      <Dialog open={open} onOpenChange={(next) => (next ? setOpen(true) : close())}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Delete your account?</DialogTitle>
@@ -74,7 +70,7 @@ export function DeleteAccount() {
               </InlineError>
             ) : null}
             <DialogFooter>
-              <Button variant="outline" onClick={() => setOpen(false)} disabled={pending}>
+              <Button variant="outline" onClick={close} disabled={pending}>
                 Cancel
               </Button>
               <Button type="submit" variant="destructive" loading={pending}>

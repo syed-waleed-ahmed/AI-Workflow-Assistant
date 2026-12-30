@@ -9,17 +9,9 @@ interface PaginationProps {
   onOffsetChange: (offset: number) => void;
   /** What is being paged, for the summary and button labels: "rows", "datasets"… */
   noun: string;
-  disabled?: boolean;
 }
 
-export function Pagination({
-  total,
-  limit,
-  offset,
-  onOffsetChange,
-  noun,
-  disabled = false,
-}: PaginationProps) {
+export function Pagination({ total, limit, offset, onOffsetChange, noun }: PaginationProps) {
   if (total === 0) return null;
   const first = offset + 1;
   const last = Math.min(offset + limit, total);
@@ -38,7 +30,7 @@ export function Pagination({
           <Button
             variant="outline"
             size="sm"
-            disabled={disabled || !hasPrevious}
+            disabled={!hasPrevious}
             onClick={() => onOffsetChange(Math.max(0, offset - limit))}
           >
             <ChevronLeft aria-hidden="true" />
@@ -47,7 +39,7 @@ export function Pagination({
           <Button
             variant="outline"
             size="sm"
-            disabled={disabled || !hasNext}
+            disabled={!hasNext}
             onClick={() => onOffsetChange(offset + limit)}
           >
             Next

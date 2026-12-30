@@ -42,6 +42,11 @@ export class ApiError extends Error {
   }
 }
 
+/** Whether what was asked for does not exist, so asking again is pointless. */
+export function isMissing(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 404;
+}
+
 /** Message for any thrown value, falling back to a generic sentence for unknown errors. */
 export function errorMessage(
   error: unknown,

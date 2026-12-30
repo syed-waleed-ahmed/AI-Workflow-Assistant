@@ -6,7 +6,7 @@ import { LoadingRegion, Skeleton } from "@/components/ui/skeleton";
 import type { Usage } from "@/lib/api/types";
 import { formatBytes, formatInteger } from "@/lib/format";
 import { useUsage } from "@/lib/query/hooks";
-import { dailyLimitReached, usageLevel } from "@/lib/usage";
+import { analysisBlocked, usageLevel } from "@/lib/usage";
 
 interface MeterProps {
   label: string;
@@ -39,11 +39,7 @@ function Meters({ usage }: { usage: Usage }) {
         label="Analyses (last 24 hours)"
         used={usage.analyses_today}
         limit={usage.daily_analysis_limit}
-        hint={
-          dailyLimitReached(usage)
-            ? "Daily limit reached. Each question, including follow-ups, counts as one."
-            : undefined
-        }
+        hint={analysisBlocked(usage) ?? "Each question, including follow-ups, counts as one."}
       />
       <Meter
         label="Storage"
@@ -68,7 +64,7 @@ export function UsageMeters() {
       </LoadingRegion>
     );
   }
-  if (usage.isError) {
+  if (usage.isLoadingError) {
     return (
       <ErrorState
         error={usage.error}

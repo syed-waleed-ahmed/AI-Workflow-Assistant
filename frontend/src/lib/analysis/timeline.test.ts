@@ -84,7 +84,7 @@ describe("buildTimeline", () => {
     const steps = buildTimeline(
       [
         tool("Finding outliers", "E1", "running"),
-        event("verification", "All 4 figures traced to computed results"),
+        event("verification", "4 figures checked against computed results"),
       ],
       "completed",
     );
@@ -145,7 +145,7 @@ describe("buildTimeline", () => {
     const steps = buildTimeline(
       [
         event("status", "Verifying figures against computed results"),
-        event("verification", "All 19 figures traced to computed results"),
+        event("verification", "19 figures checked against computed results"),
       ],
       "completed",
     );

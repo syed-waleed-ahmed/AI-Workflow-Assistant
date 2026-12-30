@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { Logo } from "@/components/brand/logo";
 import { SkipLink } from "@/components/common/links";
+import { RefreshNotice } from "@/components/common/refresh-notice";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -72,6 +73,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </header>
 
         <main id="main-content" tabIndex={-1} className="flex min-w-0 flex-1 flex-col outline-none">
+          <RefreshNotice />
           {children}
         </main>
       </div>
