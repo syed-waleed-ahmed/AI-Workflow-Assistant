@@ -56,6 +56,12 @@ export function hasData(step: WorkflowStep): boolean {
   return step.type === "get_data" || step.type === "transform";
 }
 
+/** The step whose table this step works on. */
+export function inputOf(step: WorkflowStep): string | null {
+  const works = step.type === "transform" || step.type === "compute" || step.type === "analyse";
+  return works ? (step.config.input ?? null) : null;
+}
+
 function unused(wanted: string, taken: ReadonlySet<string>, join: string): string {
   if (!taken.has(wanted)) return wanted;
   let number = 2;
@@ -86,16 +92,18 @@ function emptyConfig(type: StepType, input: string | null) {
 }
 
 /**
- * A new step that follows `after`. It gets the data of the nearest step that has some, which is
- * nearly always what is wanted.
+ * A new step that follows `after`: after a condition on its `branch`, which is yes unless said
+ * otherwise. It gets the data of the nearest step that has some, which is nearly always what is
+ * wanted.
  */
 export function newStep(
   type: StepType,
   steps: readonly WorkflowStep[],
   after: WorkflowStep | undefined,
+  branch: "yes" | "no" = "yes",
 ): WorkflowStep {
   const needs = after
-    ? [{ step: after.id, branch: after.type === "condition" ? ("yes" as const) : null }]
+    ? [{ step: after.id, branch: after.type === "condition" ? branch : null }]
     : [];
   const above = after ? [...stepsBefore(steps, after.id), after] : [];
   const input = above.findLast(hasData)?.id ?? null;

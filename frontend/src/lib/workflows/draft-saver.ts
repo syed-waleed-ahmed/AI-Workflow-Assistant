@@ -62,6 +62,11 @@ export class DraftSaver {
 
   getState = (): SaveState => this.state;
 
+  /** The revision of the workflow that the last save, or the last version taken over, has. */
+  get savedRevision(): number {
+    return this.revision;
+  }
+
   /** Whether something would be lost if the page closed now. */
   get isDirty(): boolean {
     return this.running !== null || Object.keys(difference(this.draft, this.stored)).length > 0;

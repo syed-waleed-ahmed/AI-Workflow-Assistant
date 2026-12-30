@@ -1,5 +1,6 @@
-import type { Scalar, StepOutput, StepType, WorkflowStep } from "@/lib/api/types";
+import type { Run, Scalar, StepOutput, StepType, WorkflowStep } from "@/lib/api/types";
 import { stepsBefore } from "./graph";
+import { inputOf, stepsOf } from "./steps";
 
 /** The values each kind of step always has. A calculation has its own, known after a run. */
 const FIXED_VALUES: Record<StepType, readonly (readonly [name: string, label: string])[]> = {
@@ -104,4 +105,96 @@ export function describePath(path: string, groups: readonly ValueGroup[]): strin
     if (option) return `${step.name}: ${option.label}`;
   }
   return path;
+}
+
+/** The paths between `{{` and `}}` in a text, as they are written. An open `{{` has none. */
+export function pathsIn(text: string): string[] {
+  const paths: string[] = [];
+  let position = 0;
+  for (;;) {
+    const start = text.indexOf("{{", position);
+    if (start === -1) return paths;
+    const end = text.indexOf("}}", start + 2);
+    const inside = end === -1 ? "" : text.slice(start + 2, end);
+    if (end === -1 || inside.includes("{{")) {
+      position = start + 2;
+    } else {
+      paths.push(inside);
+      position = end + 2;
+    }
+  }
+}
+
+/** The texts of a step in which values are filled in. */
+export function textsOf(step: WorkflowStep): string[] {
+  if (step.type === "approval") return [step.config.message];
+  if (step.type !== "deliver") return [];
+  return step.config.channel === "email"
+    ? [step.config.subject, step.config.message]
+    : [step.config.message];
+}
+
+/** The id of the step that a path reads from: `sales` in `sales.table[last].revenue`. */
+export const stepOfPath = (path: string): string => path.trim().split(".", 1)[0] ?? "";
+
+/** The steps that the step takes something from: the table it works on, and the values it reads. */
+function sourcesOf(step: WorkflowStep): Set<string> {
+  const sources = new Set(textsOf(step).flatMap(pathsIn).map(stepOfPath));
+  const input = inputOf(step);
+  if (input) sources.add(input);
+  if (step.type === "condition") {
+    const read = step.config.check === "value" ? stepOfPath(step.config.path) : step.config.step;
+    if (read) sources.add(read);
+  }
+  return sources;
+}
+
+/** The steps that work on the table of `id` or read one of its values. */
+export function usersOf(steps: readonly WorkflowStep[], id: string): WorkflowStep[] {
+  return steps.filter((step) => step.id !== id && sourcesOf(step).has(id));
+}
+
+/** Whether two settings are the same. What is not set counts as null, as the API stores it. */
+function same(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (a === null || a === undefined || b === null || b === undefined) {
+    return (a ?? null) === (b ?? null);
+  }
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+    return a.every((item, index) => same(item, b[index]));
+  }
+  if (typeof a !== "object" || typeof b !== "object") return false;
+  const left = a as Record<string, unknown>;
+  const right = b as Record<string, unknown>;
+  return [...new Set([...Object.keys(left), ...Object.keys(right)])].every((key) =>
+    same(left[key], right[key]),
+  );
+}
+
+/**
+ * The results of a run that still say something about the steps as they are now: those of steps
+ * whose settings have not changed since, and whose table comes from steps that have not changed
+ * either. A value of the old calculation beside the name of a new one would mislead.
+ */
+export function outputsOf(
+  run: Run | undefined,
+  steps: readonly WorkflowStep[],
+): Map<string, StepOutput> {
+  const outputs = new Map<string, StepOutput>();
+  if (!run) return outputs;
+  const now = new Map(steps.map((step) => [step.id, step]));
+  const then = new Map(stepsOf(run.definition).map((step) => [step.id, step]));
+  const unchanged = (id: string, seen: ReadonlySet<string> = new Set()): boolean => {
+    const step = now.get(id);
+    const before = then.get(id);
+    if (!step || !before || seen.has(id)) return false;
+    if (step.type !== before.type || !same(step.config, before.config)) return false;
+    const input = inputOf(step);
+    return input === null || unchanged(input, new Set([...seen, id]));
+  };
+  for (const { step_id: id, status, output } of run.steps) {
+    if (status === "succeeded" && output && unchanged(id)) outputs.set(id, output);
+  }
+  return outputs;
 }

@@ -21,6 +21,15 @@ export function columnsFrom(
   return columnsAfter(step, step.config.operations?.length ?? 0, start);
 }
 
+/** The name that the server gives a column it adds. It changes one that a group column has taken. */
+function freeName(name: string, taken: readonly string[]): string {
+  let candidate = name;
+  for (let number = 2; taken.includes(candidate); number += 1) {
+    candidate = number === 2 ? `${name} (calculated)` : `${name} (calculated ${number - 1})`;
+  }
+  return candidate;
+}
+
 /** The columns after the first `count` operations of a transform step. */
 export function columnsAfter(
   step: Extract<WorkflowStep, { type: "transform" }>,
@@ -35,9 +44,14 @@ export function columnsAfter(
     } else if (operation.op === "select") {
       columns = operation.columns?.slice() ?? [];
     } else if (operation.op === "aggregate") {
+      // One row per group: its columns, how many rows it had, and what was calculated for it.
+      const groups = operation.group_by ?? [];
       columns = [
-        ...(operation.group_by ?? []),
-        ...(operation.metrics ?? []).map((metric) => `${metric.agg}_${metric.column}`),
+        ...groups,
+        freeName("rows", groups),
+        ...(operation.metrics ?? []).map((metric) =>
+          freeName(`${metric.agg}_${metric.column}`, groups),
+        ),
       ];
     }
   }

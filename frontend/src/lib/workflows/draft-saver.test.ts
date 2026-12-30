@@ -78,6 +78,17 @@ describe("DraftSaver", () => {
     await expect(saver.flush()).resolves.toBe(5);
   });
 
+  it("knows the revision it has saved, so that a newer one from elsewhere can be told apart", async () => {
+    const saver = new DraftSaver(workflow, api());
+    expect(saver.savedRevision).toBe(4);
+    saver.change(named("One"));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(saver.savedRevision).toBe(5);
+    saver.rebase({ ...workflow, name: "Theirs", revision: 9 }, "theirs");
+    expect(saver.savedRevision).toBe(9);
+    expect(saver.isDirty).toBe(false);
+  });
+
   it("does not send an empty name, but everything else", async () => {
     const send = api();
     const saver = new DraftSaver(workflow, send);

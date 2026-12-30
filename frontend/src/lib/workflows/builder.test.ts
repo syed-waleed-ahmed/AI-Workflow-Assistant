@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { StepOutput, StepType, WorkflowStep } from "@/lib/api/types";
-import { columnsFrom } from "./columns";
+import type { Run, StepOutput, StepType, WorkflowStep } from "@/lib/api/types";
+import { columnsAfter, columnsFrom } from "./columns";
 import {
   ancestorsOf,
   canFollow,
@@ -13,8 +13,8 @@ import {
   stepsBefore,
 } from "./graph";
 import { change, redo, startHistory, undo } from "./history";
-import { newStep, STEP_TYPES } from "./steps";
-import { describePath, valueGroups } from "./values";
+import { inputOf, newStep, STEP_TYPES } from "./steps";
+import { describePath, outputsOf, pathsIn, usersOf, valueGroups } from "./values";
 
 /** Adds steps one after another, each behind the one before. */
 function chain(...types: StepType[]): WorkflowStep[] {
@@ -47,6 +47,22 @@ describe("new steps", () => {
       name: "Analyse 2",
       config: { input: "data" },
     });
+  });
+
+  it("follow the branch of a condition that was asked for", () => {
+    const steps = chain("get_data", "condition", "approval");
+    const check = find(steps, "check");
+    const other = newStep("deliver", steps, check, "no");
+    expect(other.needs).toEqual([{ step: "check", branch: "no" }]);
+    // The step on the yes branch stays where it is: the new one stands beside it.
+    const both = insertAfter(steps, other, check);
+    expect(find(both, "approval").needs).toEqual([{ step: "check", branch: "yes" }]);
+    // On the same branch it lands between the condition and the step that was there.
+    const first = insertAfter(steps, newStep("deliver", steps, check), check);
+    expect(find(first, "approval").needs).toEqual([{ step: "message", branch: null }]);
+    expect(newStep("deliver", steps, find(steps, "data"), "no").needs).toEqual([
+      { step: "data", branch: null },
+    ]);
   });
 
   it("have ids that the API accepts", () => {
@@ -149,6 +165,123 @@ describe("values of earlier steps", () => {
   });
 });
 
+describe("what a step takes from others", () => {
+  it("is found in its texts as the API reads them", () => {
+    expect(
+      pathsIn("Fell by {{ revenue.values.change }} to {{revenue.table[last].total}}."),
+    ).toEqual([" revenue.values.change ", "revenue.table[last].total"]);
+    expect(pathsIn("An open {{ sales.values.rows and {{ sales.values.columns }}")).toEqual([
+      " sales.values.columns ",
+    ]);
+    expect(pathsIn("No values, only } and {.")).toEqual([]);
+  });
+
+  it("names the steps that would miss a step", () => {
+    const steps = chain("get_data", "compute", "condition", "approval", "deliver").map((step) => {
+      if (step.type === "condition") {
+        return { ...step, config: { ...step.config, path: " result.values.total " } };
+      }
+      if (step.type === "approval") {
+        return { ...step, config: { message: "{{ data.values.rows }} rows. Send it?" } };
+      }
+      if (step.type === "deliver") {
+        return {
+          ...step,
+          config: {
+            channel: "email" as const,
+            message: "Done.",
+            subject: "{{ approval.values.comment }}",
+          },
+        };
+      }
+      return step;
+    });
+    expect(ids(usersOf(steps, "data"))).toEqual(["result", "approval"]);
+    expect(ids(usersOf(steps, "result"))).toEqual(["check"]);
+    expect(ids(usersOf(steps, "approval"))).toEqual(["message"]);
+    expect(usersOf(steps, "message")).toEqual([]);
+    expect(inputOf(find(steps, "result"))).toBe("data");
+    expect(inputOf(find(steps, "check"))).toBeNull();
+
+    const figures = steps.map((step) =>
+      step.type === "condition"
+        ? { ...step, config: { check: "figures_checked" as const, step: "data" } }
+        : step,
+    );
+    expect(ids(usersOf(figures, "data"))).toEqual(["result", "check", "approval"]);
+  });
+});
+
+describe("results of the last run", () => {
+  const steps = chain("get_data", "transform", "compute", "approval");
+  const done = (id: string, values: StepOutput["values"]): Run["steps"][number] => ({
+    id: `run-${id}`,
+    step_id: id,
+    name: id,
+    type: find(steps, id).type,
+    status: "succeeded",
+    attempts: 1,
+    available_at: "2026-12-30T10:00:00Z",
+    started_at: "2026-12-30T10:00:00Z",
+    finished_at: "2026-12-30T10:00:01Z",
+    error: null,
+    skip_reason: null,
+    output: { summary: "", values },
+  });
+  const run = (overrides: Partial<Run> = {}): Run => ({
+    id: "run",
+    workflow_id: "workflow",
+    workflow_name: "Weekly",
+    version: null,
+    is_test: true,
+    trigger: "test",
+    status: "succeeded",
+    cancel_requested: false,
+    created_at: "2026-12-30T10:00:00Z",
+    finished_at: "2026-12-30T10:00:05Z",
+    // As the API stores it: with every setting, also those that the builder leaves out.
+    definition: {
+      format: 1,
+      steps: steps.map((step) =>
+        step.type === "get_data" ? { ...step, config: { ...step.config, dataset_id: null } } : step,
+      ),
+    },
+    steps: [done("data", { rows: 12 }), done("table", { rows: 4 }), done("result", { total: 9 })],
+    ...overrides,
+  });
+  const change = (id: string, config: object) =>
+    steps.map((step) =>
+      step.id === id ? ({ ...step, config: { ...step.config, ...config } } as WorkflowStep) : step,
+    );
+
+  it("are used for steps that are as they were", () => {
+    expect([...outputsOf(run(), steps).keys()]).toEqual(["data", "table", "result"]);
+    expect(outputsOf(run(), steps).get("result")?.values).toEqual({ total: 9 });
+    expect(outputsOf(undefined, steps).size).toBe(0);
+  });
+
+  it("are not used for a step that changed, nor for the steps that work on its table", () => {
+    const other = change("table", { operations: [{ op: "select", columns: ["region"] }] });
+    expect([...outputsOf(run(), other).keys()]).toEqual(["data"]);
+    expect([...outputsOf(run(), change("result", { tool: "pivot" })).keys()]).toEqual([
+      "data",
+      "table",
+    ]);
+    // A step that only waits for the changed one keeps what it had.
+    const waiting = change("approval", { message: "Send?" });
+    expect([...outputsOf(run(), waiting).keys()]).toEqual(["data", "table", "result"]);
+  });
+
+  it("are not used for a step that did not end well, or that is another step by now", () => {
+    const failed = run({
+      steps: [done("data", { rows: 12 }), { ...done("table", {}), status: "failed", output: null }],
+    });
+    expect([...outputsOf(failed, steps).keys()]).toEqual(["data"]);
+    const renamed = steps.map((step) => (step.id === "result" ? { ...step, id: "other" } : step));
+    expect([...outputsOf(run(), renamed).keys()]).toEqual(["data", "table"]);
+  });
+});
+
 describe("columns", () => {
   const sources = new Map([["data", ["region", "price", "quantity"]]]);
 
@@ -171,9 +304,46 @@ describe("columns", () => {
           }
         : step,
     );
-    expect(columnsFrom(steps, "table", sources)).toEqual(["region", "sum_total"]);
-    expect(columnsFrom(steps, "table", new Map())).toEqual(["region", "sum_total"]);
+    expect(columnsFrom(steps, "table", sources)).toEqual(["region", "rows", "sum_total"]);
+    expect(columnsFrom(steps, "table", new Map())).toEqual(["region", "rows", "sum_total"]);
     expect(columnsFrom(steps, "data", new Map())).toBeUndefined();
+    const table = steps.find((step) => step.type === "transform");
+    expect(table && columnsAfter(table, 1, sources.get("data"))).toEqual([
+      "region",
+      "price",
+      "quantity",
+      "total",
+    ]);
+  });
+
+  it("of groups are named as the server names them, also when a name is taken", () => {
+    const steps = chain("get_data", "transform").map((step) =>
+      step.type === "transform"
+        ? {
+            ...step,
+            config: {
+              ...step.config,
+              operations: [
+                {
+                  op: "aggregate" as const,
+                  group_by: ["rows", "sum_price"],
+                  metrics: [
+                    { column: "price", agg: "sum" as const },
+                    { column: "price", agg: "mean" as const },
+                  ],
+                },
+              ],
+            },
+          }
+        : step,
+    );
+    expect(columnsFrom(steps, "table", sources)).toEqual([
+      "rows",
+      "sum_price",
+      "rows (calculated)",
+      "sum_price (calculated)",
+      "mean_price",
+    ]);
   });
 });
 
