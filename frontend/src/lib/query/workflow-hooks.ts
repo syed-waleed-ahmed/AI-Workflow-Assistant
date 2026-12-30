@@ -186,6 +186,8 @@ export function useRun(id: string) {
     queryFn: async ({ signal }) => {
       const key = queryKeys.runEvents(id);
       const previous = queryClient.getQueryData<RunProgress>(key);
+      // Noted before the request, because the run itself may be read again meanwhile.
+      const known = previous?.status ?? queryClient.getQueryData<Run>(queryKeys.run(id))?.status;
       const next = await readProgress(id, previous, signal);
       const run = queryClient.getQueryData<Run>(queryKeys.run(id));
       if (run && hasMoved(run, next)) {
@@ -196,10 +198,8 @@ export function useRun(id: string) {
           { cancelRefetch: false },
         );
       }
-      if (previous && previous.status !== next.status) {
-        refreshLists(queryClient);
-        if (!isActiveRun(next.status)) refreshResults(queryClient);
-      }
+      if (known !== next.status) refreshLists(queryClient);
+      if (isActiveRun(known) && !isActiveRun(next.status)) refreshResults(queryClient);
       return next;
     },
     refetchInterval: ({ state }) => {

@@ -173,6 +173,19 @@ describe("useRun", () => {
     expect(await screen.findByText("result 1,200 rows")).toBeInTheDocument();
   });
 
+  it("reads the approvals again when a quick run waits before the first poll", async () => {
+    // Started here, so the run is known as running, and no poll has seen it that way.
+    const client = createTestQueryClient();
+    client.setQueryData(queryKeys.run(RUN_ID), run("running", "running"));
+    client.setQueryData<ApprovalList>(queryKeys.approvals, { items: [], total: 0 });
+    const waiting = run("waiting", "waiting");
+    vi.spyOn(runsApi, "get").mockResolvedValue(waiting);
+    vi.spyOn(runsApi, "events").mockResolvedValue(answer(waiting, []));
+    renderWithClient(<RunProbe />, client);
+    expect(await screen.findByText("run waiting")).toBeInTheDocument();
+    expect(client.getQueryState(queryKeys.approvals)?.isInvalidated).toBe(true);
+  });
+
   it("lets a slow read of the results end, however many polls come meanwhile", async () => {
     const active = run("running", "running");
     const later = { ...active, steps: [{ ...step("succeeded") }] };
