@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Iterable
 from datetime import date, datetime
 from typing import Any
 
@@ -90,7 +91,7 @@ def to_scalar(value: Any, digits: int = 4) -> Scalar:
             return None
     except (TypeError, ValueError):
         pass
-    text = str(value)
+    text = str(value).replace("\x00", "")
     return text if len(text) <= MAX_CELL_CHARS else text[: MAX_CELL_CHARS - 1] + "…"
 
 
@@ -105,6 +106,18 @@ def frame_to_table(df: pd.DataFrame, max_rows: int = 50, total_rows: int | None 
         total_rows=total,
         truncated=total > len(rows),
     )
+
+
+def free_name(name: str, taken: Iterable[str]) -> str:
+    """A name for a column that a tool adds, changed when the file already uses it.
+
+    Without this, a file with a column called "rate_pct" would get the rate in place of its groups.
+    """
+    used, candidate, number = set(taken), name, 2
+    while candidate in used:
+        candidate = f"{name} (calculated)" if number == 2 else f"{name} (calculated {number - 1})"
+        number += 1
+    return candidate
 
 
 def require_columns(df: pd.DataFrame, columns: list[str]) -> None:
