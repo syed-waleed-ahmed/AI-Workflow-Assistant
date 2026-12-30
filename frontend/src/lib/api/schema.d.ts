@@ -813,6 +813,71 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Connections */
+        get: operations["list_connections_api_v1_connections_get"];
+        put?: never;
+        /**
+         * Create Connection
+         * @description Store sign-in details, encrypted. No answer ever contains them again.
+         */
+        post: operations["create_connection_api_v1_connections_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/connections/{connection_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Connection
+         * @description Delete a connection. A workflow that uses it fails at that step until it gets another one.
+         */
+        delete: operations["delete_connection_api_v1_connections__connection_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Change Connection
+         * @description Rename a connection or replace its details. New details need every secret again.
+         */
+        patch: operations["change_connection_api_v1_connections__connection_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/connections/{connection_id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test Connection
+         * @description Try a connection out without sending a message to anybody. `ok` tells whether it worked.
+         */
+        post: operations["test_connection_api_v1_connections__connection_id__test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -989,6 +1054,34 @@ export interface components {
             type: "approval";
             config: components["schemas"]["ApprovalConfig"];
         };
+        /** BasicLogin */
+        BasicLogin: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "basic";
+            /** User */
+            user: string;
+            /**
+             * Password
+             * Format: password
+             */
+            password: string;
+        };
+        /** BearerLogin */
+        BearerLogin: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "bearer";
+            /**
+             * Token
+             * Format: password
+             */
+            token: string;
+        };
         /** Body_upload_dataset_api_v1_datasets_post */
         Body_upload_dataset_api_v1_datasets_post: {
             /**
@@ -1019,6 +1112,16 @@ export interface components {
              * @default
              */
             expression: string;
+        };
+        /**
+         * ChangeConnectionRequest
+         * @description What is left out stays as it is. Details are replaced as a whole, with their secrets.
+         */
+        ChangeConnectionRequest: {
+            /** Name */
+            name?: string | null;
+            /** Details */
+            details?: (components["schemas"]["HttpDetails"] | components["schemas"]["PostgresDetails"] | components["schemas"]["SlackDetails"] | components["schemas"]["WebhookDetails"] | components["schemas"]["EmailDetails"]) | null;
         };
         /** ChangePasswordRequest */
         ChangePasswordRequest: {
@@ -1167,6 +1270,64 @@ export interface components {
             /** Config */
             config: components["schemas"]["CompareValue"] | components["schemas"]["FiguresChecked"];
         };
+        /** ConnectionList */
+        ConnectionList: {
+            /** Items */
+            items: components["schemas"]["ConnectionOut"][];
+            /** Total */
+            total: number;
+        };
+        /**
+         * ConnectionOut
+         * @description A connection without its sign-in details, which never leave the server again.
+         */
+        ConnectionOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "http" | "postgresql" | "slack" | "webhook" | "email";
+            /**
+             * Summary
+             * @description Where it leads, such as a host, a channel or the recipients.
+             */
+            summary: string;
+            /** Tested At */
+            tested_at: string | null;
+            /**
+             * Test Error
+             * @description What went wrong in the last test. None: it worked, or was never made.
+             */
+            test_error: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** ConnectionTest */
+        ConnectionTest: {
+            /** Ok */
+            ok: boolean;
+            /**
+             * Message
+             * @description What works, or what does not. No message was sent to find out.
+             */
+            message: string;
+            connection: components["schemas"]["ConnectionOut"];
+        };
         /** CreateAnalysisRequest */
         CreateAnalysisRequest: {
             /**
@@ -1176,6 +1337,13 @@ export interface components {
             dataset_id: string;
             /** Question */
             question: string;
+        };
+        /** CreateConnectionRequest */
+        CreateConnectionRequest: {
+            /** Name */
+            name: string;
+            /** Details */
+            details: components["schemas"]["HttpDetails"] | components["schemas"]["PostgresDetails"] | components["schemas"]["SlackDetails"] | components["schemas"]["WebhookDetails"] | components["schemas"]["EmailDetails"];
         };
         /** CreateWorkflowRequest */
         CreateWorkflowRequest: {
@@ -1388,6 +1556,26 @@ export interface components {
              */
             subject: string;
         };
+        /**
+         * EmailDetails
+         * @description Email through Resend. The recipients belong to the connection, so no text can add one.
+         */
+        EmailDetails: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "email";
+            /**
+             * Api Key
+             * Format: password
+             */
+            api_key: string;
+            /** Sender */
+            sender: string;
+            /** Recipients */
+            recipients: string[];
+        };
         /** EventOut */
         EventOut: {
             /** Id */
@@ -1590,6 +1778,21 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** HeaderLogin */
+        HeaderLogin: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "header";
+            /** Name */
+            name: string;
+            /**
+             * Value
+             * Format: password
+             */
+            value: string;
+        };
         /** Health */
         Health: {
             /**
@@ -1599,6 +1802,26 @@ export interface components {
             status: "ok";
             /** Version */
             version: string;
+        };
+        /**
+         * HttpDetails
+         * @description A sign-in for files on one server. It is sent to exactly this server and only over https.
+         */
+        HttpDetails: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "http";
+            /** Host */
+            host: string;
+            /**
+             * Port
+             * @default 443
+             */
+            port: number;
+            /** Login */
+            login: components["schemas"]["BearerLogin"] | components["schemas"]["BasicLogin"] | components["schemas"]["HeaderLogin"];
         };
         JsonValue: unknown;
         /** KeyMetric */
@@ -1711,6 +1934,43 @@ export interface components {
              * @default
              */
             sql: string;
+        };
+        /**
+         * PostgresDetails
+         * @description A PostgreSQL database.
+         *
+         *     `encrypted` is what most hosted databases can offer: their certificates are signed by an
+         *     authority of their own, so nobody can read along, but the server cannot be proved to be the
+         *     right one. `verified` proves that too, with the public authorities.
+         */
+        PostgresDetails: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "postgresql";
+            /** Host */
+            host: string;
+            /**
+             * Port
+             * @default 5432
+             */
+            port: number;
+            /** Database */
+            database: string;
+            /** User */
+            user: string;
+            /**
+             * Password
+             * Format: password
+             */
+            password: string;
+            /**
+             * Tls
+             * @default encrypted
+             * @enum {string}
+             */
+            tls: "verified" | "encrypted" | "off";
         };
         /** Problem */
         Problem: {
@@ -2032,6 +2292,48 @@ export interface components {
             description?: string | null;
             definition?: components["schemas"]["WorkflowDefinition"] | null;
         };
+        /** SavedConnection */
+        SavedConnection: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "http" | "postgresql" | "slack" | "webhook" | "email";
+            /**
+             * Summary
+             * @description Where it leads, such as a host, a channel or the recipients.
+             */
+            summary: string;
+            /** Tested At */
+            tested_at: string | null;
+            /**
+             * Test Error
+             * @description What went wrong in the last test. None: it worked, or was never made.
+             */
+            test_error: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /**
+             * Signing Secret
+             * @description Only for a webhook whose secret was made by the server, and only in this answer. Store it now.
+             */
+            signing_secret?: string | null;
+        };
         /** SavedDataset */
         SavedDataset: {
             /**
@@ -2069,6 +2371,24 @@ export interface components {
              * @enum {string}
              */
             channel: "slack";
+        };
+        /**
+         * SlackDetails
+         * @description An incoming webhook. Its address is the secret: who has it can post to the channel.
+         */
+        SlackDetails: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "slack";
+            /**
+             * Url
+             * Format: password
+             */
+            url: string;
+            /** Label */
+            label: string;
         };
         /**
          * StepOutput
@@ -2311,6 +2631,11 @@ export interface components {
             max_datasets: number;
             /** Storage Used Bytes */
             storage_used_bytes: number;
+            /**
+             * Storage Used By Runs Bytes
+             * @default 0
+             */
+            storage_used_by_runs_bytes: number;
             /** Storage Quota Bytes */
             storage_quota_bytes: number;
             /** Reports */
@@ -2436,6 +2761,29 @@ export interface components {
              * @enum {string}
              */
             channel: "webhook";
+        };
+        /**
+         * WebhookDetails
+         * @description An address of the user's own that takes messages. The path of such an address is often a
+         *     secret itself, so only the host is ever shown.
+         */
+        WebhookDetails: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "webhook";
+            /**
+             * Url
+             * Format: password
+             */
+            url: string;
+            /**
+             * Signing Secret
+             * Format: password
+             * @description Made by the server when it is left out or empty.
+             */
+            signing_secret?: string;
         };
         /** WorkflowDefinition */
         WorkflowDefinition: {
@@ -4056,6 +4404,166 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_connections_api_v1_connections_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_connection_api_v1_connections_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateConnectionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedConnection"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_connection_api_v1_connections__connection_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_connection_api_v1_connections__connection_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeConnectionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedConnection"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_connection_api_v1_connections__connection_id__test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionTest"];
                 };
             };
             /** @description Validation Error */
