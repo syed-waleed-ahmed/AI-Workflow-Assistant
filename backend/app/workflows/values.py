@@ -36,6 +36,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.schemas.report import ReportContent
 from app.tools.types import Scalar, Table
+from app.utils.dataframe_utils import plain_number
 from app.utils.plain_text import without_control_characters
 from app.workflows.definition import STEP_ID, Branch, StepType
 
@@ -150,7 +151,7 @@ def _cell(table: Table, path: ValuePath) -> Scalar:
     kept = len(table.rows)
     number = path.row if isinstance(path.row, int) else 1 if path.row == "first" else table.total_rows
     if number > table.total_rows:
-        raise PathError(f"The table of step '{path.step}' has only {table.total_rows} rows, not {number}.")
+        raise PathError(f"The table of step '{path.step}' ends at row {table.total_rows}, so it has no row {number}.")
     if number > kept:
         # The last row kept is not the last row of the table: a cut-off list would give a wrong value.
         raise PathError(
@@ -224,7 +225,7 @@ def format_value(value: Scalar) -> str:
         return f"{value:.0f}" if abs(value) < 10_000 else f"{value:,.0f}"
     if abs(value) >= 1:
         return f"{value:,.2f}"
-    return f"{value:.4g}" if abs(value) >= 0.0001 else f"{value:.2e}"
+    return plain_number(float(f"{value:.4g}"))
 
 
 def neutralise(text: str, markup: Markup = "plain") -> str:

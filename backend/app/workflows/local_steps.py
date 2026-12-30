@@ -43,12 +43,16 @@ COMPARISONS = {
 }
 
 
+def _count(number: int, noun: str) -> str:
+    return f"{number:,} {noun}{'' if number == 1 else 's'}"
+
+
 def describe_table(frame: pd.DataFrame, summary: str = "") -> StepOutput:
     """The output of a step that hands on a table. The table itself is stored by the engine."""
     rows, columns = frame.shape
     preview = min(PREVIEW_ROWS, max(1, PREVIEW_CELLS // max(columns, 1)))
     return StepOutput(
-        summary=summary or f"{rows:,} rows and {columns:,} columns.",
+        summary=summary or f"{_count(rows, 'row')} and {_count(columns, 'column')}.",
         values={"rows": rows, "columns": columns},
         table=frame_to_table(frame, max_rows=preview),
     )
@@ -60,7 +64,7 @@ def _apply(frame: pd.DataFrame, operation: Operation) -> tuple[pd.DataFrame, str
         if not operation.filters:
             raise ToolInputError("Choose at least one condition for the filter.")
         kept = apply_filters(frame, list(operation.filters))
-        return kept, f"Kept {len(kept):,} of {len(frame):,} rows."
+        return kept, f"Kept {len(kept):,} of {_count(len(frame), 'row')}."
     if isinstance(operation, CalculateColumn):
         derived = Derived(name=operation.name, expression=operation.expression)
         return apply_derived(frame, [derived]), f"Calculated '{operation.name.strip()}'."
@@ -68,12 +72,13 @@ def _apply(frame: pd.DataFrame, operation: Operation) -> tuple[pd.DataFrame, str
         if not operation.columns or len(set(operation.columns)) != len(operation.columns):
             raise ToolInputError("Choose at least one column, and each column only once.")
         require_columns(frame, operation.columns)
-        return frame[operation.columns], f"Kept {len(operation.columns)} of {frame.shape[1]} columns."
+        return frame[operation.columns], f"Kept {len(operation.columns)} of {_count(frame.shape[1], 'column')}."
     if not operation.group_by:
         raise ToolInputError("Choose at least one column to group by.")
     # An empty table gives no groups. That is a result, which a condition can test with `rows`.
     groups = group_rows(frame, list(operation.metrics), operation.group_by)
-    return groups, f"Grouped {len(frame):,} rows by {', '.join(operation.group_by)}: {len(groups):,} groups."
+    names = ", ".join(operation.group_by)
+    return groups, f"Grouped {_count(len(frame), 'row')} by {names}: {_count(len(groups), 'group')}."
 
 
 def run_transform(config: TransformConfig, frame: pd.DataFrame) -> tuple[pd.DataFrame, StepOutput]:
