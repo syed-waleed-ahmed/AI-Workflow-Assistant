@@ -28,7 +28,8 @@ export function AddStepMenu({ heading, children, onAdd, onAdded }: AddStepMenuPr
     <DropdownMenu>
       <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
       <DropdownMenuContent
-        align="end"
+        align="start"
+        collisionPadding={8}
         className="w-96 max-w-[calc(100vw-2rem)]"
         onCloseAutoFocus={(event) => {
           if (!added.current) return;
