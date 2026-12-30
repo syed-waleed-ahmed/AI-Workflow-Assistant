@@ -25,6 +25,7 @@ from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import dataclass
 from functools import lru_cache
+from itertools import zip_longest
 
 import httpx
 
@@ -37,9 +38,10 @@ MAX_ADDRESSES = 4
 # The only block of IPv6 in use for public addresses. Everything that carries an IPv4 address in
 # another form (mapped, NAT64, compatible) lies outside; 6to4 and Teredo are not `is_global`.
 _PUBLIC_IPV6 = ipaddress.IPv6Network("2000::/3")
+# Public by its number, but on Azure every machine finds the services of the platform there.
+_PLATFORM = ipaddress.IPv4Address("168.63.129.16")
 # Browsers and libraries read a name that ends in a number as an address: 2130706433, 0x7f.1, 127.1.
 _ENDS_IN_NUMBER = re.compile(r"(?:^|\.)(?:\d+|0x[0-9a-f]*)\.?$", re.IGNORECASE)
-
 
 _LABEL = r"[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?"
 _HOST = re.compile(rf"(?=.{{1,253}}$){_LABEL}(?:\.{_LABEL})*", re.IGNORECASE)
@@ -74,7 +76,15 @@ def is_public(address: str) -> bool:
         return False
     if isinstance(parsed, ipaddress.IPv6Address) and parsed not in _PUBLIC_IPV6:
         return False
-    return parsed.is_global and not parsed.is_multicast and not parsed.is_reserved
+    return parsed.is_global and not parsed.is_multicast and not parsed.is_reserved and parsed != _PLATFORM
+
+
+def _in_turns(addresses: list[str]) -> list[str]:
+    """IPv6 and IPv4 one after the other. On a host that has no way out for one of the two, all
+    tries could otherwise go to addresses that it cannot reach."""
+    kinds = [[address for address in addresses if (":" in address) is six] for six in (True, False)]
+    kinds.sort(key=lambda kind: addresses[0] not in kind)  # the order of the system decides which is first
+    return [address for pair in zip_longest(*kinds) for address in pair if address]
 
 
 def _no_public_server(host: str) -> StepError:
@@ -119,7 +129,7 @@ class Network:
         addresses = list(dict.fromkeys(self._addresses(host, port, deadline)))
         if not addresses or not all(is_public(address) for address in addresses):
             raise _no_public_server(host)
-        return [self.route(address, port) for address in addresses[:MAX_ADDRESSES]]
+        return [self.route(address, port) for address in _in_turns(addresses)[:MAX_ADDRESSES]]
 
     def connect(self, host: str, port: int, deadline: Deadline) -> socket.socket:
         """An open connection to the first of the checked addresses that answers."""

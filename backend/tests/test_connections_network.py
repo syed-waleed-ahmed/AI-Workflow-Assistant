@@ -56,6 +56,7 @@ def test_public_addresses_are_allowed(address):
         "224.0.0.1",
         "240.0.0.1",
         "255.255.255.255",
+        "168.63.129.16",  # Azure's own services, seen from a machine there
         "::1",
         "::",
         "::ffff:127.0.0.1",
@@ -155,6 +156,18 @@ def test_the_next_address_is_tried_when_the_first_is_silent(internet):
     assert get(internet).content == b"a,b"
 
 
+def test_both_kinds_of_addresses_get_their_turn():
+    """A host without a way out for IPv6 would otherwise find no server that has many of them."""
+    six = [f"2606:4700::{number}" for number in range(1, 7)]
+    for found, tried in (
+        ([*six, "8.8.8.8"], [six[0], "8.8.8.8", six[1], six[2]]),
+        (["8.8.8.8", "8.8.4.4", *six], ["8.8.8.8", six[0], "8.8.4.4", six[1]]),
+        (["8.8.8.8", "8.8.8.8", "8.8.4.4"], ["8.8.8.8", "8.8.4.4"]),
+    ):
+        network = Network(look_up=lambda host, port, found=found: found)
+        assert network.find("files.example.com", 443, Deadline(5)) == [(address, 443) for address in tried]
+
+
 def test_a_missing_name_and_an_internal_one_cannot_be_told_apart(internet):
     internet.name("db.internal.example.com", ["10.0.0.5"])
     texts = set()
@@ -242,6 +255,8 @@ def test_redirects_are_followed_within_a_limit(internet):
         "file:///etc/passwd",
         "https://user:password@files.example.com/",
         "https://files.example.com:22/",
+        'http:////"[',
+        "https://[",
     ],
 )
 def test_a_redirect_goes_through_the_same_checks(internet, location):

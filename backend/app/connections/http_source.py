@@ -98,7 +98,10 @@ def _given_name(headers: httpx.Headers) -> str:
         return ""
     message = Message()
     message["Content-Disposition"] = " ".join(headers["content-disposition"].split())
-    return (message.get_filename() or "").strip()
+    try:
+        return (message.get_filename() or "").strip()
+    except (TypeError, ValueError):
+        return ""  # the library gives up on some headers that are not well formed
 
 
 def _last_part(url: httpx.URL) -> str:

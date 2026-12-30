@@ -126,7 +126,7 @@ def parse_url(text: str) -> httpx.URL:
 def _next_url(url: httpx.URL, location: str) -> httpx.URL:
     try:
         target = parse_url(str(url.join(location)))
-    except (httpx.InvalidURL, StepError):
+    except (httpx.InvalidURL, ValueError):
         raise StepError("The address forwards to a place that is not a web address.") from None
     if url.scheme == "https" and target.scheme != "https":
         raise StepError("The address forwards from a secure connection to one that is not encrypted.")

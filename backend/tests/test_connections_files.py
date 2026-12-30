@@ -59,6 +59,8 @@ def workbook() -> bytes:
         ("/x", {"Content_Disposition": "attachment; filename*=UTF-8''Umsatz%20M%C3%A4rz.csv"}, "Umsatz März.csv"),
         ("/x", {"Content_Disposition": 'attachment; filename="../../etc/passwd"'}, "passwd.csv"),
         ("/x", {"Content_Disposition": "attachment"}, "x.csv"),
+        ("/x", {"Content_Disposition": "attachment; filename*0=a; filename*=b"}, "x.csv"),
+        ("/x", {"Content_Disposition": "attachment; filename*=%00''a"}, "x.csv"),
         ("/sales.csv", {"Content_Type": "application/octet-stream"}, "sales.csv"),
         ("/" + "a" * 400 + ".csv", {}, "a" * 150 + ".csv"),
     ],
