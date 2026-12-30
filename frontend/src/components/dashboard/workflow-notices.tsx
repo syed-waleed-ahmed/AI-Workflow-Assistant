@@ -23,9 +23,12 @@ export function WorkflowNotices() {
   const now = useNow(60_000);
 
   const waiting = approvals.data?.total ?? 0;
-  const lately = (failed.data?.items ?? []).filter(
+  const { items: runs, total } = failed.data ?? { items: [], total: 0 };
+  const lately = runs.filter(
     (run) => run.finished_at !== null && now - new Date(run.finished_at).getTime() < DAY_MS,
   );
+  // The API lists a hundred at most, so there may be more.
+  const atLeast = lately.length === runs.length && total > runs.length ? "At least " : "";
   const notices: Notice[] = [];
   if (waiting > 0) {
     notices.push({
@@ -38,7 +41,7 @@ export function WorkflowNotices() {
   }
   if (lately.length > 0) {
     notices.push({
-      text: `${pluralize(lately.length, "run has", "runs have")} failed in the last 24 hours`,
+      text: `${atLeast}${pluralize(lately.length, "run has", "runs have")} failed in the last 24 hours`,
       href: lately.length === 1 ? `/app/runs/${lately[0]!.id}` : "/app/runs?status=failed",
       action: lately.length === 1 ? "Open the run" : "Show them",
       icon: CircleAlert,

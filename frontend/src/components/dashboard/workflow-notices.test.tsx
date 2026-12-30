@@ -58,6 +58,14 @@ describe("WorkflowNotices", () => {
     expect(screen.queryByText(/approval/)).not.toBeInTheDocument();
   });
 
+  it("does not give a number as exact when the API has not listed all of them", async () => {
+    serve({ "GET /api/v1/runs": { items: [failed("a", 1), failed("b", 2)], total: 130 } });
+    renderWithClient(<WorkflowNotices />);
+    expect(
+      await screen.findByRole("link", { name: /At least 2 runs have failed in the last 24 hours/ }),
+    ).toHaveAttribute("href", "/app/runs?status=failed");
+  });
+
   it("shows nothing when there is nothing", async () => {
     const api = serve({ "GET /api/v1/runs": { items: [failed("old", 30)], total: 1 } });
     const { container } = renderWithClient(<WorkflowNotices />);
