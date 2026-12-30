@@ -1,8 +1,8 @@
 """Shared fixtures.
 
 The environment is configured before any application module is imported, so the app under test
-uses SQLite, local-disk storage in a temp directory, no background worker threads and no model
-key. Tests that run analyses call `worker.process_next()` themselves with a scripted gateway.
+uses a SQLite file and local-disk storage in a temp directory, no background worker threads and no
+model key. Tests that run analyses call `worker.process_next()` themselves with a scripted gateway.
 """
 
 from __future__ import annotations
@@ -18,8 +18,9 @@ _STORAGE = tempfile.TemporaryDirectory(prefix="awa-tests-", ignore_cleanup_error
 os.environ.update(
     {
         "ENVIRONMENT": "test",
+        # A file and not ":memory:", where all threads share one connection and with it one transaction.
         # CI also runs the suite against PostgreSQL by setting TEST_DATABASE_URL.
-        "DATABASE_URL": os.environ.get("TEST_DATABASE_URL", "sqlite://"),
+        "DATABASE_URL": os.environ.get("TEST_DATABASE_URL", f"sqlite:///{_STORAGE.name}/test.db"),
         "STORAGE_BACKEND": "local",
         "LOCAL_STORAGE_DIR": _STORAGE.name,
         "WORKER_ENABLED": "false",
@@ -62,6 +63,10 @@ def _clean_state() -> Iterator[None]:
     frame_cache.clear()
     yield
     worker.gateway_factory = _no_gateway
+
+
+def pytest_sessionfinish() -> None:
+    get_engine().dispose()  # Windows deletes no file that is still open
 
 
 def _no_gateway() -> Any:
