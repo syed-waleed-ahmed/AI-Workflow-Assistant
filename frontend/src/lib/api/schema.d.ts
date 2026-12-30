@@ -883,6 +883,37 @@ export interface components {
             /** Notes */
             notes?: string[];
         };
+        /**
+         * FigureCheck
+         * @description What came of comparing one stated figure with the results.
+         */
+        FigureCheck: {
+            /**
+             * Text
+             * @description The figure as written.
+             */
+            text: string;
+            /**
+             * Place
+             * @description Where it stands, such as 'findings[0].detail'.
+             */
+            place: string;
+            /**
+             * Result
+             * @enum {string}
+             */
+            result: "checked" | "not_checked" | "mismatch";
+            /**
+             * Evidence Id
+             * @description The result it agrees with, or 'dataset'.
+             */
+            evidence_id?: string | null;
+            /**
+             * Reason
+             * @description Why it was not checked or does not agree.
+             */
+            reason?: string | null;
+        };
         /** Finding */
         Finding: {
             /** Title */
@@ -922,26 +953,24 @@ export interface components {
         };
         /** KeyMetric */
         KeyMetric: {
-            /**
-             * Label
-             * @description Short name of the metric, e.g. 'Total revenue'.
-             */
+            /** Label */
             label: string;
-            /**
-             * Value
-             * @description The value exactly as computed by a tool, formatted for reading.
-             */
+            /** Value */
             value: string;
-            /**
-             * Context
-             * @description One short clause of context, or an empty string.
-             */
+            /** Context */
             context: string;
-            /**
-             * Evidence Ids
-             * @description Ids of the tool results this value comes from.
-             */
+            /** Evidence Ids */
             evidence_ids: string[];
+            /**
+             * Check
+             * @description Absent in reports written before version 1.3.
+             */
+            check?: ("checked" | "not_checked" | "mismatch") | null;
+            /**
+             * Check Reason
+             * @description Why the label does not fit the value, or may not.
+             */
+            check_reason?: string | null;
         };
         /** LoginRequest */
         LoginRequest: {
@@ -1206,13 +1235,25 @@ export interface components {
         Verification: {
             /**
              * Status
+             * @description `verified` when no figure contradicts the results it cites.
              * @enum {string}
              */
             status: "verified" | "partially_verified";
-            /** Numbers Checked */
+            /**
+             * Numbers Checked
+             * @description Figures that were compared, including those that do not agree.
+             */
             numbers_checked: number;
-            /** Unverified Numbers */
+            /**
+             * Unverified Numbers
+             * @description Figures that do not agree.
+             */
             unverified_numbers?: string[];
+            /**
+             * Figures
+             * @description Every figure. Empty in reports written before version 1.3.
+             */
+            figures?: components["schemas"]["FigureCheck"][];
             /** Notes */
             notes?: string[];
         };

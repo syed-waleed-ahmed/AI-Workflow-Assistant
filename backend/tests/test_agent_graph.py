@@ -25,6 +25,7 @@ from app.agents.llm import (
 )
 from app.agents.runner import run_analysis
 from app.agents.state import AnalysisFailed, Plan, RunDeps, RunLimits
+from app.schemas.report import MetricReference
 from app.tools.dataset_overview import profile_dataframe
 from tests.conftest import AGGREGATE_BY_REGION, DONE, ScriptedGateway, batch, simple_draft, tool_call
 
@@ -66,7 +67,12 @@ def test_happy_path_produces_a_verified_report_backed_by_real_computation(sales)
     assert evidence.table.rows[0][:3] == ["NA", 5, 8200]
     assert report.visualizations[0].evidence_id == "E1"
     assert report.visualizations[0].chart.data[0] == {"group": "NA", "sum_revenue": 8200}
-    assert report.verification.status == "verified" and report.verification.numbers_checked >= 1
+    assert report.verification.status == "verified" and report.verification.numbers_checked == 2
+    assert [(metric.value, metric.check) for metric in report.key_metrics] == [("8,200", "checked")]
+    assert [(figure.place, figure.evidence_id) for figure in report.verification.figures] == [
+        ("key_metrics[0].value", "E1"),
+        ("findings[0].detail", "E1"),
+    ]
     assert report.dataset_overview.rows == 12 and report.model == "scripted-test-model"
     assert report.plan == ["Aggregate revenue by region"]
     assert result.tool_calls == 1 and result.llm_calls == 4  # plan, agent x2, report
@@ -203,8 +209,29 @@ def test_ungrounded_number_is_sent_back_and_corrected(sales):
     assert report.executive_summary == "NA leads with revenue of 8,200."
     assert report.verification.status == "verified" and report.verification.unverified_numbers == []
     revision_prompt = gateway.structured_requests[-1][1][-1].content
-    assert "9,999" in revision_prompt and "do not appear in the evidence" in revision_prompt
-    assert any("could not be traced" in label for _, label, _ in events)
+    assert "9,999 in executive_summary: no cited result has this value." in revision_prompt
+    assert ("verification", "1 figure did not match the computed results; correcting", None) in events
+    assert events[-1] == ("verification", "3 figures checked against computed results", None)
+
+
+def test_a_figure_given_to_the_wrong_group_is_sent_back(sales):
+    """8,200 was computed, but for NA. A plain search for the number would accept it."""
+    bad = simple_draft(summary="EU leads with revenue of 8,200.")
+    good = simple_draft(summary="NA leads with revenue of 8,200.")
+    gateway = ScriptedGateway(chat=[batch(AGGREGATE_BY_REGION), DONE], drafts=[bad, good])
+    deps, _ = make_deps(sales, gateway)
+    assert run_analysis(deps).report.executive_summary == "NA leads with revenue of 8,200."
+    assert "E1 gives this for NA, not for EU" in gateway.structured_requests[-1][1][-1].content
+
+
+def test_a_key_metric_that_points_nowhere_is_corrected(sales):
+    nowhere = MetricReference(label="Revenue", evidence_id="E1", field="turnover", row="NA", context="")
+    gateway = ScriptedGateway(
+        chat=[batch(AGGREGATE_BY_REGION), DONE], drafts=[simple_draft(key_metrics=[nowhere]), simple_draft()]
+    )
+    deps, _ = make_deps(sales, gateway)
+    assert [metric.value for metric in run_analysis(deps).report.key_metrics] == ["8,200"]
+    assert "E1 has no value or column 'turnover'" in gateway.structured_requests[-1][1][-1].content
 
 
 def test_persistently_ungrounded_number_is_flagged_not_hidden(sales):
@@ -214,7 +241,7 @@ def test_persistently_ungrounded_number_is_flagged_not_hidden(sales):
     report = run_analysis(deps).report
     assert report.verification.status == "partially_verified"
     assert report.verification.unverified_numbers == ["9,999"]
-    assert any("9,999" in note and "could not be traced" in note for note in report.limitations)
+    assert any("9,999" in note and "do not agree with the computed results" in note for note in report.limitations)
     report_requests = [schema for schema, _ in gateway.structured_requests if schema.__name__ == "ReportDraft"]
     assert len(report_requests) == 2  # exactly one correction attempt, then stop
 

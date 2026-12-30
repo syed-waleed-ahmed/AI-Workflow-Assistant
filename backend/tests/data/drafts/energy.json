@@ -1,0 +1,127 @@
+{
+  "model": "openai/gpt-oss-120b",
+  "wrong": [],
+  "draft": {
+    "title": "Unusually High Electricity Use and Temperature Relationship for Plant A and Plant B in 2025",
+    "executive_summary": "Plant A experienced three anomalously high electricity‑use days (April 8, April 9, and September 1, 2025) with usage far above its typical daily sum of 1,605.3 kWh. The overall correlation between electricity use and temperature across both plants is moderate and negative (r = ‑0.479), indicating that higher usage tends to occur on cooler days, but the relationship is not strong enough to explain the spikes. Monthly totals show no sustained upward trend; both plants ended the year near the levels of January. Consequently, the spikes appear isolated events rather than a temperature‑driven pattern.",
+    "key_metrics": [
+      {
+        "label": "Typical daily sum kWh, Plant A",
+        "evidence_id": "E1",
+        "field": "typical_value",
+        "row": "",
+        "context": ""
+      },
+      {
+        "label": "Anomalous day 2025‑04‑09, Plant A",
+        "evidence_id": "E1",
+        "field": "sum_kwh",
+        "row": "",
+        "context": ""
+      },
+      {
+        "label": "Anomalous day 2025‑04‑08, Plant A",
+        "evidence_id": "E1",
+        "field": "sum_kwh",
+        "row": "",
+        "context": ""
+      },
+      {
+        "label": "Anomalous day 2025‑09‑01, Plant A",
+        "evidence_id": "E1",
+        "field": "sum_kwh",
+        "row": "",
+        "context": ""
+      },
+      {
+        "label": "Pearson correlation kWh vs temperature_c (all sites)",
+        "evidence_id": "E2",
+        "field": "r",
+        "row": "",
+        "context": ""
+      },
+      {
+        "label": "Total kWh, Plant A (2025)",
+        "evidence_id": "E4",
+        "field": "sum_kwh",
+        "row": "Plant A",
+        "context": ""
+      }
+    ],
+    "findings": [
+      {
+        "title": "Three high‑usage days for Plant A",
+        "detail": "On 2025‑04‑09 Plant A used 3,384.6 kWh, 110.84% above its typical daily sum of 1,605.3 kWh (modified z‑score 7.09). On 2025‑04‑08 usage was 3,093.8 kWh (+92.72%, z 5.93) and on 2025‑09‑01 it was 2,706.6 kWh (+68.6%, z 4.39). All three deviations are classified as high.",
+        "significance": "high",
+        "evidence_ids": [
+          "E1"
+        ]
+      },
+      {
+        "title": "Overall negative association between usage and temperature",
+        "detail": "Across the 730 daily records for both plants, the Pearson correlation between kWh and temperature_c is –0.479 (moderate strength, p = 0.0), indicating that higher electricity use tends to occur on cooler days, but the relationship is only moderate.",
+        "significance": "medium",
+        "evidence_ids": [
+          "E2"
+        ]
+      },
+      {
+        "title": "Monthly electricity use shows no sustained increase",
+        "detail": "Plant A’s monthly sum fell from 59,343.3 kWh in January to 59,074.3 kWh in December (‑0.45%). Plant B fell from 40,270.5 kWh to 39,398.5 kWh (‑2.17%). The changes are small and individual months are noisy.",
+        "significance": "low",
+        "evidence_ids": [
+          "E3"
+        ]
+      },
+      {
+        "title": "Overall contribution of each plant",
+        "detail": "Plant A contributed 605,110.9 kWh (59.78% share) while Plant B contributed 407,096.4 kWh (40.22% share) over the year.",
+        "significance": "low",
+        "evidence_ids": [
+          "E4"
+        ]
+      }
+    ],
+    "anomalies": [
+      {
+        "title": "High‑usage anomalies for Plant A",
+        "detail": "Three days exceed the modified z‑score threshold of 3.5, all on the high side.",
+        "evidence_ids": [
+          "E1"
+        ]
+      }
+    ],
+    "data_quality": [
+      "Temperature and kWh are recorded daily for the full year, so coverage is complete.",
+      "Anomaly detection uses a modified z‑score based on daily sums; extreme values are flagged but the cause cannot be inferred from the data."
+    ],
+    "chart_evidence_ids": [
+      "E1",
+      "E2",
+      "E3",
+      "E4"
+    ],
+    "recommendations": [
+      {
+        "action": "Investigate the operational logs for Plant A on 2025‑04‑08, 2025‑04‑09, and 2025‑09‑01 to identify specific causes of the spikes.",
+        "rationale": "The three high‑usage days are far above typical levels and are the only identified anomalies.",
+        "priority": "high"
+      },
+      {
+        "action": "Monitor temperature alongside electricity use on a finer time scale (e.g., hourly) to better understand the moderate negative correlation.",
+        "rationale": "The overall correlation is moderate; finer granularity may reveal stronger patterns.",
+        "priority": "medium"
+      },
+      {
+        "action": "Collect additional environmental and operational variables (e.g., humidity, equipment runtime) for future analyses.",
+        "rationale": "Current data cannot explain the spikes beyond temperature association.",
+        "priority": "low"
+      }
+    ],
+    "limitations": [
+      "Correlation does not imply causation; other factors (e.g., equipment failures) may drive spikes.",
+      "Only one year of data limits assessment of longer‑term patterns.",
+      "Temperature is the only environmental variable available; other weather factors are not considered."
+    ]
+  }
+}

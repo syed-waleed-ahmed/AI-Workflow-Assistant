@@ -56,6 +56,7 @@ def data_quality(df: pd.DataFrame) -> ToolResult:
             "missing_cells_pct": pct(missing_cells, cells) or 0.0,
             "columns_with_missing": len(with_missing),
             "rows_with_missing": incomplete_rows,
+            "rows_with_missing_pct": pct(incomplete_rows, rows) or 0.0,
             "duplicate_rows": duplicate_rows,
             "duplicate_rows_pct": pct(duplicate_rows, rows) or 0.0,
         },

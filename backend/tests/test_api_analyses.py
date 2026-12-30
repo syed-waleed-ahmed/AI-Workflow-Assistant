@@ -71,7 +71,9 @@ def test_progress_events_can_be_polled_incrementally(alice, dataset_id, scripted
     labels = [event["label"] for event in body["events"]]
     assert body["status"] == "completed"
     assert labels[0] == "Loading the dataset" and "Planning the analysis" in labels
-    assert "Calculating sum of revenue by region" in labels and labels[-1].startswith("All ")
+    assert (
+        "Calculating sum of revenue by region" in labels and labels[-1] == "2 figures checked against computed results"
+    )
     plan_event = next(event for event in body["events"] if event["kind"] == "plan")
     assert plan_event["detail"]["steps"] == ["Aggregate revenue by region"]
     tool_events = [event for event in body["events"] if event["kind"] == "tool"]

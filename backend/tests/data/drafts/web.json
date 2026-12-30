@@ -1,0 +1,104 @@
+{
+  "model": "openai/gpt-oss-120b",
+  "wrong": [],
+  "draft": {
+    "title": "Budget Allocation Recommendation for Marketing Channels",
+    "executive_summary": "Email delivers the highest conversion ratio (0.058) and the strongest session growth (+29.53%) while Paid ads show a decline in sessions (-16.68%). Organic search and Social have lower conversion ratios and modest growth. Based on these metrics, increasing budget for Email is advisable, whereas Paid ads may warrant a review.",
+    "key_metrics": [
+      {
+        "label": "Email conversion ratio",
+        "evidence_id": "E1",
+        "field": "ratio",
+        "row": "Email",
+        "context": ""
+      },
+      {
+        "label": "Organic search conversion ratio",
+        "evidence_id": "E1",
+        "field": "ratio",
+        "row": "Organic search",
+        "context": ""
+      },
+      {
+        "label": "Paid ads conversion ratio",
+        "evidence_id": "E1",
+        "field": "ratio",
+        "row": "Paid ads",
+        "context": ""
+      },
+      {
+        "label": "Social conversion ratio",
+        "evidence_id": "E1",
+        "field": "ratio",
+        "row": "Social",
+        "context": ""
+      },
+      {
+        "label": "Email session growth",
+        "evidence_id": "E3",
+        "field": "change_pct",
+        "row": "Email",
+        "context": ""
+      },
+      {
+        "label": "Paid ads session decline",
+        "evidence_id": "E3",
+        "field": "change_pct",
+        "row": "Paid ads",
+        "context": ""
+      }
+    ],
+    "findings": [
+      {
+        "title": "Conversion efficiency",
+        "detail": "Email achieves a conversion ratio of 0.058, the highest among channels; Organic search records 0.0313, Paid ads 0.0241, and Social 0.0111 (E1).",
+        "significance": "high",
+        "evidence_ids": [
+          "E1"
+        ]
+      },
+      {
+        "title": "Session share",
+        "detail": "Organic search accounts for 42.33% of sessions, Email 12.8%, Paid ads 24.56% and Social 20.32% (E2).",
+        "significance": "medium",
+        "evidence_ids": [
+          "E2"
+        ]
+      },
+      {
+        "title": "Recent growth trends",
+        "detail": "Email sessions grew 29.53% from the earlier to the later period, while Paid ads fell 16.68%; Organic search and Social grew modestly (7.3% and 6.92%) (E3).",
+        "significance": "high",
+        "evidence_ids": [
+          "E3"
+        ]
+      }
+    ],
+    "anomalies": [],
+    "data_quality": [
+      "Dataset covers 2025-10-01 to 2026-06-30 only; seasonal effects cannot be assessed.",
+      "No cost or revenue per channel data, so ROI cannot be calculated."
+    ],
+    "chart_evidence_ids": [
+      "E1",
+      "E2",
+      "E3"
+    ],
+    "recommendations": [
+      {
+        "action": "Increase budget for Email channel",
+        "rationale": "Email shows the highest conversion ratio (0.058) and the strongest session growth (+29.53%).",
+        "priority": "high"
+      },
+      {
+        "action": "Review and possibly reduce spend on Paid ads",
+        "rationale": "Paid ads experienced a session decline of -16.68% and have a lower conversion ratio (0.0241).",
+        "priority": "medium"
+      }
+    ],
+    "limitations": [
+      "Findings rely on session and order counts; they do not reflect spend efficiency.",
+      "Small sample of 1092 rows per channel may limit statistical confidence."
+    ]
+  }
+}

@@ -1,0 +1,128 @@
+{
+  "model": "openai/gpt-oss-120b",
+  "wrong": [
+    {
+      "place": "executive_summary",
+      "text": "3.34",
+      "why": "Returns has the lowest average, 2.90"
+    },
+    {
+      "place": "findings[1].detail",
+      "text": "3.34",
+      "why": "Returns has the lowest average, 2.90"
+    }
+  ],
+  "draft": {
+    "title": "Support Team Performance and Satisfaction Analysis",
+    "executive_summary": "The Technical team has the longest median resolution time (23.5 hours) among all teams, indicating it is the slowest. This slower response coincides with the lowest average customer satisfaction (3.34) compared to other teams. Reopened tickets are also relatively higher for Technical (8.52%) than for Billing (6.94%). The data contains 13% missing satisfaction scores, which limits certainty about the exact satisfaction levels.",
+    "key_metrics": [
+      {
+        "label": "Median hours to resolve, Technical",
+        "evidence_id": "E1",
+        "field": "median_hours_to_resolve",
+        "row": "Technical",
+        "context": ""
+      },
+      {
+        "label": "Mean satisfaction, Technical",
+        "evidence_id": "E1",
+        "field": "mean_satisfaction",
+        "row": "Technical",
+        "context": ""
+      },
+      {
+        "label": "Reopened rate, Technical",
+        "evidence_id": "E2",
+        "field": "rate_pct",
+        "row": "Technical",
+        "context": ""
+      },
+      {
+        "label": "Mean satisfaction, Returns",
+        "evidence_id": "E1",
+        "field": "mean_satisfaction",
+        "row": "Returns",
+        "context": ""
+      },
+      {
+        "label": "Mean satisfaction, Onboarding",
+        "evidence_id": "E1",
+        "field": "mean_satisfaction",
+        "row": "Onboarding",
+        "context": ""
+      },
+      {
+        "label": "Reopened rate, Returns",
+        "evidence_id": "E2",
+        "field": "rate_pct",
+        "row": "Returns",
+        "context": ""
+      }
+    ],
+    "findings": [
+      {
+        "title": "Technical team is the slowest",
+        "detail": "Technical has a median resolution time of 23.5 hours, which is higher than Returns (20.35), Onboarding (16.2) and Billing (9.95).",
+        "significance": "high",
+        "evidence_ids": [
+          "E1"
+        ]
+      },
+      {
+        "title": "Slower resolution aligns with lower satisfaction",
+        "detail": "Technical’s mean satisfaction is 3.34, the lowest among teams; Billing (4.03), Onboarding (4.37) and Returns (2.90) vary, with the slowest team also having the lowest satisfaction.",
+        "significance": "medium",
+        "evidence_ids": [
+          "E1"
+        ]
+      },
+      {
+        "title": "Reopened tickets are more common for slower teams",
+        "detail": "Technical’s reopened rate is 8.52%, higher than Billing (6.94%) and Onboarding (4.17%), while Returns has the highest at 22.56%.",
+        "significance": "medium",
+        "evidence_ids": [
+          "E2"
+        ]
+      },
+      {
+        "title": "Significant satisfaction gap between Returns and Onboarding",
+        "detail": "Mean satisfaction for Returns (2.90) is significantly lower than for Onboarding (4.37), with a statistically significant difference at the 5% level.",
+        "significance": "high",
+        "evidence_ids": [
+          "E4"
+        ]
+      }
+    ],
+    "anomalies": [],
+    "data_quality": [
+      "Satisfaction scores are missing for 13.0% of tickets, which may bias mean satisfaction values.",
+      "Median and mean hours to resolve are based on all 900 tickets; no outlier removal is noted."
+    ],
+    "chart_evidence_ids": [
+      "E1",
+      "E2",
+      "E3"
+    ],
+    "recommendations": [
+      {
+        "action": "Investigate root causes of longer resolution times in the Technical team.",
+        "rationale": "Technical shows the highest median hours to resolve and the lowest mean satisfaction, suggesting process inefficiencies.",
+        "priority": "high"
+      },
+      {
+        "action": "Implement targeted training or resource allocation for Technical to reduce reopen rates.",
+        "rationale": "Technical’s reopened rate (8.52%) exceeds Billing and Onboarding, indicating possible quality issues.",
+        "priority": "medium"
+      },
+      {
+        "action": "Address satisfaction drivers for Returns, which has the lowest mean satisfaction (2.90) and a high reopened rate (22.56%).",
+        "rationale": "A significant satisfaction gap exists between Returns and Onboarding, highlighting a need for improvement.",
+        "priority": "medium"
+      }
+    ],
+    "limitations": [
+      "Missing satisfaction data limits confidence in satisfaction comparisons.",
+      "The analysis does not control for ticket complexity or priority, which could affect resolution time."
+    ]
+  }
+}

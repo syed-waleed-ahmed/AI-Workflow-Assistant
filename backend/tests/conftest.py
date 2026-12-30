@@ -45,7 +45,7 @@ from app.core.config import get_settings  # noqa: E402
 from app.core.db import Base, get_engine  # noqa: E402
 from app.core.rate_limit import rate_limiter  # noqa: E402
 from app.main import app  # noqa: E402
-from app.schemas.report import Finding, KeyMetric, Recommendation, ReportDraft  # noqa: E402
+from app.schemas.report import Finding, MetricReference, Recommendation, ReportDraft  # noqa: E402
 from app.services.dataset_service import frame_cache  # noqa: E402
 from app.workers.analysis_worker import worker  # noqa: E402
 
@@ -206,7 +206,9 @@ def simple_draft(summary: str = "NA leads on revenue.", **overrides: Any) -> Rep
     fields: dict[str, Any] = {
         "title": "Regional revenue",
         "executive_summary": summary,
-        "key_metrics": [KeyMetric(label="Top region revenue", value="8200", context="NA", evidence_ids=["E1"])],
+        "key_metrics": [
+            MetricReference(label="Revenue, NA", evidence_id="E1", field="sum_revenue", row="NA", context="")
+        ],
         "findings": [
             Finding(title="NA leads", detail="NA has revenue of 8200.", significance="high", evidence_ids=["E1"])
         ],

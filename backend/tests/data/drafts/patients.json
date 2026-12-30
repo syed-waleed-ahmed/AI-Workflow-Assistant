@@ -1,0 +1,119 @@
+{
+  "model": "openai/gpt-oss-120b",
+  "wrong": [],
+  "draft": {
+    "title": "Waiting Time Overview and Data Trustworthiness",
+    "executive_summary": "Waiting times have a mean of 17.06 minutes and a median of 14.5 minutes across all clinics, but the distribution is strongly right‑skewed with a maximum of 101 minutes. South clinic patients wait longer on average (21.74 minutes) than East (15.15 minutes) and North (14.24 minutes). The dataset contains 3.74% missing cells, 21.02% missing weight values, and 1.48% duplicated rows, which modestly limit confidence in the waiting‑time analysis.",
+    "key_metrics": [
+      {
+        "label": "Mean waiting minutes, all clinics",
+        "evidence_id": "E3",
+        "field": "mean",
+        "row": "",
+        "context": ""
+      },
+      {
+        "label": "Median waiting minutes, all clinics",
+        "evidence_id": "E3",
+        "field": "median",
+        "row": "",
+        "context": ""
+      },
+      {
+        "label": "Maximum waiting minutes, all clinics",
+        "evidence_id": "E3",
+        "field": "max",
+        "row": "",
+        "context": ""
+      },
+      {
+        "label": "Mean waiting minutes, South clinic",
+        "evidence_id": "E2",
+        "field": "mean_waiting_minutes",
+        "row": "South",
+        "context": ""
+      },
+      {
+        "label": "Missing cells overall",
+        "evidence_id": "E1",
+        "field": "missing_cells_pct",
+        "row": "",
+        "context": ""
+      },
+      {
+        "label": "Duplicate rows",
+        "evidence_id": "E1",
+        "field": "duplicate_rows_pct",
+        "row": "",
+        "context": ""
+      }
+    ],
+    "findings": [
+      {
+        "title": "Overall waiting‑time distribution",
+        "detail": "The 1,218 waiting_minutes values have a mean of 17.06 minutes, a median of 14.5 minutes, and a maximum of 101 minutes; the distribution is strongly right‑skewed (skewness = 1.697) with 62.07% of observations falling between 1 and 17.67 minutes and only 0.08% above 84.33 minutes.",
+        "significance": "high",
+        "evidence_ids": [
+          "E3"
+        ]
+      },
+      {
+        "title": "Clinic‑level differences",
+        "detail": "South clinic (429 rows) shows the longest average wait at 21.74 minutes, East clinic (240 rows) averages 15.15 minutes, and North clinic (549 rows) averages 14.24 minutes; median waits follow the same order (South = 18, East = 14, North = 13).",
+        "significance": "medium",
+        "evidence_ids": [
+          "E2"
+        ]
+      },
+      {
+        "title": "Data‑quality concerns",
+        "detail": "There are 319 missing cells (3.74% of the table) across weight_kg and phone columns, 21.02% of weight_kg values are missing, and 18 duplicated rows represent 1.48% of the dataset; 307 rows (25.2%) have at least one missing value, which may affect analyses that join on those fields.",
+        "significance": "high",
+        "evidence_ids": [
+          "E1"
+        ]
+      }
+    ],
+    "anomalies": [
+      {
+        "title": "Extreme waiting time",
+        "detail": "A single observation records a waiting time of 101 minutes, far above the 95th percentile (41.15 minutes).",
+        "evidence_ids": [
+          "E3"
+        ]
+      }
+    ],
+    "data_quality": [
+      "Weight values missing for 21.02% of rows; phone numbers missing for 5.17% of rows.",
+      "18 duplicated rows (1.48% of total) may inflate counts if not removed."
+    ],
+    "chart_evidence_ids": [
+      "E1",
+      "E2",
+      "E3",
+      "E4"
+    ],
+    "recommendations": [
+      {
+        "action": "Investigate and possibly remove duplicate rows before further analysis.",
+        "rationale": "Duplicates constitute 1.48% of records and could distort clinic‑level waiting‑time averages.",
+        "priority": "high"
+      },
+      {
+        "action": "Examine the outlier waiting time of 101 minutes for data entry errors or special cases.",
+        "rationale": "The extreme value lies far beyond the 95th percentile and may skew summary statistics.",
+        "priority": "medium"
+      },
+      {
+        "action": "Consider using median waiting times for reporting typical patient experience.",
+        "rationale": "The distribution is strongly right‑skewed, making the median a more robust central measure.",
+        "priority": "medium"
+      }
+    ],
+    "limitations": [
+      "Missing weight and phone data do not affect waiting_minutes directly but indicate overall data completeness issues.",
+      "The right‑skewed distribution means the mean is pulled upward; median may better represent typical wait.",
+      "Duplicate rows could bias clinic‑level aggregates if duplicates are not de‑duplicated."
+    ]
+  }
+}

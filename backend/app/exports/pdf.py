@@ -10,7 +10,7 @@ from fpdf import FPDF
 from fpdf.enums import XPos, YPos
 from fpdf.fonts import FontFace
 
-from app.exports.wording import figures_checked
+from app.exports.wording import disagreements, figures_checked
 from app.schemas.report import ReportContent
 from app.tools.types import Chart, ChartSeries, Scalar, Table
 from app.utils.dataframe_utils import plain_number
@@ -283,6 +283,8 @@ def _write_key_metrics(pdf: ReportPDF, content: ReportContent) -> None:
     for metric in content.key_metrics:
         pdf.paragraph(metric.value, style="B", size=11, colour=_ACCENT, line_height=6)
         detail = metric.label + (f" — {metric.context}" if metric.context else "")
+        if metric.check == "mismatch":
+            detail += " (label does not fit)"
         pdf.paragraph(detail + _references(metric.evidence_ids), size=9, colour=_MUTED)
         pdf.ln(1)
 
@@ -329,11 +331,10 @@ def _write_methodology(pdf: ReportPDF, content: ReportContent) -> None:
 
 def _write_verification(pdf: ReportPDF, content: ReportContent) -> None:
     verification = content.verification
-    status = "All figures verified." if verification.status == "verified" else "Partially verified."
     pdf.heading("Verification")
-    pdf.paragraph(f"{status} {figures_checked(verification)}")
-    if verification.unverified_numbers:
-        pdf.paragraph("Unverified: " + ", ".join(verification.unverified_numbers) + ".")
+    pdf.paragraph(figures_checked(verification))
+    for line in disagreements(verification):
+        pdf.note(line)
     pdf.paragraph(f"Model: {content.model}", size=8, colour=_MUTED)
 
 
