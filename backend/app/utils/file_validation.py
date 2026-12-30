@@ -13,7 +13,9 @@ import io
 import re
 import unicodedata
 import zipfile
+from collections.abc import Iterator
 from dataclasses import dataclass, field
+from itertools import islice
 from pathlib import PurePosixPath, PureWindowsPath
 from typing import Any, Literal
 
@@ -39,6 +41,12 @@ MAX_ZIP_ENTRIES = 2000
 MAX_ZIP_UNCOMPRESSED_BYTES = 300 * 1024 * 1024
 MAX_ZIP_RATIO = 250
 MAX_COLUMN_NAME_CHARS = 100
+# Empty columns and rows are dropped after parsing and do not count towards the limits, so a file may
+# hold a few times as many before it is refused unread.
+EMPTY_COLUMNS_ALLOWANCE = 5
+EMPTY_CELLS_ALLOWANCE = 2
+MAX_LINE_CHARS = 2_000_000
+_LINE = re.compile(r"[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+$")
 # Markers treated as missing. pandas' default list also contains "NA" and "None", which are
 # legitimate values in real data ("NA" = North America), so the list is spelled out instead.
 NA_VALUES = ["", "NULL", "null", "NaN", "nan", "N/A", "n/a", "#N/A", "#NA", "<NA>"]
@@ -125,8 +133,42 @@ def _check_xlsx_archive(content: bytes) -> None:
         raise UnprocessableError("This workbook is corrupted and cannot be read.", code="invalid_file") from exc
 
 
+@dataclass(frozen=True)
+class _Limits:
+    rows: int
+    columns: int
+    cells: int
+
+    def too_many_columns(self, found: int) -> PayloadTooLargeError:
+        return PayloadTooLargeError(
+            f"This dataset has {found} columns; the limit is {self.columns}.", code="too_many_columns"
+        )
+
+    def too_many_cells(self) -> PayloadTooLargeError:
+        return PayloadTooLargeError(
+            f"This dataset has more than {self.cells:,} cells, which is the current limit.", code="too_many_cells"
+        )
+
+    def rows_to_read(self, columns: int) -> int:
+        """How many rows of this width may be parsed. pandas fills a short row up to the full width."""
+        if columns > self.columns * EMPTY_COLUMNS_ALLOWANCE:
+            raise self.too_many_columns(columns)
+        return min(self.rows, self.cells * EMPTY_CELLS_ALLOWANCE // max(columns, 1))
+
+
+def _lines(text: str) -> Iterator[str]:
+    """The lines of a text one by one, without a second copy of the whole file in memory."""
+    for match in _LINE.finditer(text):
+        if match.end() - match.start() > MAX_LINE_CHARS:
+            raise UnprocessableError(
+                f"The file has a line of more than {MAX_LINE_CHARS:,} characters, which is too long for a table.",
+                code="malformed_file",
+            )
+        yield match.group()
+
+
 def _sniff_delimiter(text: str) -> str:
-    header, *rows = [line for line in text.splitlines()[:50] if line.strip()] or [""]
+    header, *rows = [line.rstrip("\r\n") for line in islice(_lines(text), 50) if line.strip()] or [""]
     lines = [header]
     for row in rows:
         # Separators after the last column would make the rows look different from the header.
@@ -141,34 +183,37 @@ def _sniff_delimiter(text: str) -> str:
         return ","
 
 
-def _named_columns(text: str, delimiter: str) -> int | None:
-    """How many columns to read when the first data row is longer than the header, else None.
+def _count_columns(text: str, delimiter: str) -> tuple[int, int | None]:
+    """The width of the table, and how many columns to read when a data row is longer than the header.
 
     pandas takes the first columns of such a table for row labels, so every value gets the wrong
     name. Values without a name are ignored where they are empty, and refused where they are not:
     "North,12,50" may be a decimal comma as well as a missing name.
     """
-    lines = csv.reader(io.StringIO(text, newline=None), delimiter=delimiter)
+    lines = csv.reader(_lines(text), delimiter=delimiter)
     rows = (row for row in lines if len(row) > 1 or (row and row[0].strip()))
     named, first = len(next(rows, [])), next(rows, [])
     if len(first) <= named:
-        return None
+        return named, None
     if any(cell.strip() for row in (first, *rows) for cell in row[named:]):
         raise UnprocessableError(
             "The file has rows with more values than the first row has column names. Give every column a name, "
             "and put quotes around numbers that contain the separator.",
             code="malformed_file",
         )
-    return named
+    return named, named
 
 
-def _read_csv(content: bytes, max_rows: int, notes: list[str]) -> tuple[pd.DataFrame, str, pd.DataFrame]:
+def _read_csv(content: bytes, limits: _Limits, notes: list[str]) -> tuple[pd.DataFrame, str, pd.DataFrame]:
     """The table, its delimiter, and the original text of the columns read as decimals.
 
     pandas takes "1.250" for 1.25. In a file with decimal commas that is 1250, so the text is kept
     for the type inference to decide. Comma-separated files do not need it.
     """
     text, encoding = decode_text(content)
+    if unreadable := text.count("\x00"):
+        text = text.replace("\x00", "")
+        notes.append(f"Removed {unreadable} unreadable character{'' if unreadable == 1 else 's'} (NUL).")
     delimiter = _sniff_delimiter(text)
     if encoding != "utf-8":
         notes.append(f"Text encoding detected as {encoding}.")
@@ -176,12 +221,12 @@ def _read_csv(content: bytes, max_rows: int, notes: list[str]) -> tuple[pd.DataF
         names = {";": "semicolon", "\t": "tab", "|": "pipe"}
         notes.append(f"Detected {names.get(delimiter, delimiter)}-separated values.")
 
-    def read(**options: Any) -> pd.DataFrame:
+    def read(rows: int, **options: Any) -> pd.DataFrame:
         table: pd.DataFrame = pd.read_csv(
             io.StringIO(text),
             sep=delimiter,
             index_col=False,
-            nrows=max_rows + 1,
+            nrows=rows + 1,
             on_bad_lines="error",
             skip_blank_lines=True,
             keep_default_na=False,
@@ -191,12 +236,15 @@ def _read_csv(content: bytes, max_rows: int, notes: list[str]) -> tuple[pd.DataF
         return table
 
     try:
-        named = _named_columns(text, delimiter)
-        frame = read() if named is None else read(usecols=range(named))
+        width, named = _count_columns(text, delimiter)
+        rows = limits.rows_to_read(width)
+        frame = read(rows) if named is None else read(rows, usecols=range(named))
+        if rows < len(frame) <= limits.rows:
+            raise limits.too_many_cells()
         decimals = [position for position, dtype in enumerate(frame.dtypes) if pd.api.types.is_float_dtype(dtype)]
         written = frame[[]]
         if delimiter != "," and decimals:
-            written = read(dtype="string", usecols=decimals)
+            written = read(rows, dtype="string", usecols=decimals)
             written.columns = frame.columns[decimals]
         return frame, delimiter, written
     except pd.errors.EmptyDataError as exc:
@@ -206,7 +254,31 @@ def _read_csv(content: bytes, max_rows: int, notes: list[str]) -> tuple[pd.DataF
         raise UnprocessableError(f"The file could not be parsed as a table: {detail}", code="malformed_file") from exc
 
 
-def _read_excel(content: bytes, file_format: FileFormat, sheet: str | None, max_rows: int) -> tuple[pd.DataFrame, str]:
+def _limit_sheet(sheet: Any, limits: _Limits) -> None:
+    """Make a worksheet stop at the limits while pandas reads it.
+
+    pandas fills every row up to the widest one. A single value in the last column would turn a
+    sheet of 100,000 short rows into 1.6 billion cells.
+    """
+    read = sheet.iter_rows
+
+    def limited(*args: Any, **kwargs: Any) -> Iterator[Any]:
+        widest = 0
+        for number, row in enumerate(read(*args, **kwargs), start=1):
+            filled = len(row)
+            while filled > widest and row[filled - 1].value is None:
+                filled -= 1
+            widest = max(widest, filled)
+            if number > limits.rows_to_read(widest) + 1 and number <= limits.rows + 1:
+                raise limits.too_many_cells()
+            yield row[:widest]
+
+    sheet.iter_rows = limited
+
+
+def _read_excel(
+    content: bytes, file_format: FileFormat, sheet: str | None, limits: _Limits
+) -> tuple[pd.DataFrame, str]:
     engine: Literal["openpyxl", "xlrd"] = "openpyxl" if file_format == "xlsx" else "xlrd"
     if file_format == "xlsx":
         _check_xlsx_archive(content)
@@ -222,8 +294,10 @@ def _read_excel(content: bytes, file_format: FileFormat, sheet: str | None, max_
                 sheet = sheets[0]
             elif sheet not in sheets:
                 raise UnprocessableError(f"Sheet '{sheet[:80]}' does not exist in this workbook.", code="unknown_sheet")
+            if file_format == "xlsx":
+                _limit_sheet(workbook.book[sheet], limits)
             frame = pd.read_excel(
-                workbook, sheet_name=sheet, nrows=max_rows + 1, keep_default_na=False, na_values=NA_VALUES
+                workbook, sheet_name=sheet, nrows=limits.rows + 1, keep_default_na=False, na_values=NA_VALUES
             )
     except (SheetSelectionRequired, UnprocessableError, PayloadTooLargeError):
         raise
@@ -265,13 +339,14 @@ def parse_upload(
     `AppError` subclasses (safe to show to the user) for everything that is wrong with the file.
     """
     file_format = detect_format(filename, content)
+    limits = _Limits(rows=max_rows, columns=max_columns, cells=max_cells)
     notes: list[str] = []
     sheet_name: str | None = None
     delimiter, written = ",", pd.DataFrame()
     if file_format == "csv":
-        frame, delimiter, written = _read_csv(content, max_rows, notes)
+        frame, delimiter, written = _read_csv(content, limits, notes)
     else:
-        frame, sheet_name = _read_excel(content, file_format, sheet, max_rows)
+        frame, sheet_name = _read_excel(content, file_format, sheet, limits)
 
     if len(frame) > max_rows:
         raise PayloadTooLargeError(
@@ -285,13 +360,9 @@ def parse_upload(
     if frame.empty or frame.shape[1] == 0:
         raise UnprocessableError("The file contains no data rows.", code="empty_file")
     if frame.shape[1] > max_columns:
-        raise PayloadTooLargeError(
-            f"This dataset has {frame.shape[1]} columns; the limit is {max_columns}.", code="too_many_columns"
-        )
+        raise limits.too_many_columns(frame.shape[1])
     if frame.shape[0] * frame.shape[1] > max_cells:
-        raise PayloadTooLargeError(
-            f"This dataset has more than {max_cells:,} cells, which is the current limit.", code="too_many_cells"
-        )
+        raise limits.too_many_cells()
 
     originals = list(frame.columns)
     frame = _clean_column_names(frame)

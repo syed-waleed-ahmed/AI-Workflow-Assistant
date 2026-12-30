@@ -11,6 +11,7 @@ from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 
+from app.core import capacity
 from app.core.config import get_settings
 
 _hasher = PasswordHasher()  # Argon2id with the library's recommended parameters
@@ -22,12 +23,14 @@ UPLOAD_TICKET_TTL_SECONDS = 300
 
 
 def hash_password(password: str) -> str:
-    return _hasher.hash(password)
+    with capacity.hashing.hold():
+        return _hasher.hash(password)
 
 
 def verify_password(password: str, password_hash: str | None) -> bool:
     try:
-        return _hasher.verify(password_hash or _DUMMY_HASH, password) and password_hash is not None
+        with capacity.hashing.hold():
+            return _hasher.verify(password_hash or _DUMMY_HASH, password) and password_hash is not None
     except (VerificationError, InvalidHashError):
         return False
 

@@ -14,17 +14,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from app import __version__
 from app.api.v1 import router as api_router
 from app.api.v1.health import root_router as health_router
-from app.core.config import Settings, get_settings
+from app.core.body_limit import BodyLimitMiddleware
+from app.core.config import get_settings
 from app.core.error_tracking import configure_error_tracking
-from app.core.exceptions import error_response, internal_error_response, register_exception_handlers
+from app.core.exceptions import internal_error_response, register_exception_handlers
 from app.core.logging import configure_logging, request_id_var
 from app.workers.analysis_worker import worker
 
 logger = logging.getLogger("app.request")
 
-# Uploads are multipart, so the request is slightly larger than the file itself.
-_MULTIPART_OVERHEAD = 1024 * 1024
-_JSON_BODY_LIMIT = 64 * 1024
 _DOCS_PATHS = ("/docs", "/redoc", "/openapi.json")
 
 
@@ -35,17 +33,6 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         worker.start(settings.worker_concurrency)
     yield
     worker.stop()
-
-
-def _reject_oversized(request: Request, settings: Settings) -> Response | None:
-    """The response to a request whose declared body is too large, so that it is never read."""
-    declared = request.headers.get("content-length", "")
-    is_upload = request.method == "POST" and request.url.path.rstrip("/") == "/api/v1/datasets"
-    limit = settings.max_upload_bytes + _MULTIPART_OVERHEAD if is_upload else _JSON_BODY_LIMIT
-    if not declared.isdigit() or int(declared) <= limit:
-        return None
-    message = f"Files are limited to {settings.max_upload_mb} MB." if is_upload else "The request body is too large."
-    return error_response(413, "payload_too_large", message)
 
 
 def _add_security_headers(response: Response, path: str, *, is_production: bool) -> None:
@@ -62,7 +49,7 @@ def _add_security_headers(response: Response, path: str, *, is_production: bool)
 
 
 async def _request_context(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
-    """Give every request an id, a size limit, safe headers and one line in the log."""
+    """Give every request an id, safe headers and one line in the log."""
     settings = get_settings()
     path = request.url.path
     request_id = uuid.uuid4().hex
@@ -71,7 +58,7 @@ async def _request_context(request: Request, call_next: Callable[[Request], Awai
     status_code = 500
     try:
         try:
-            response = _reject_oversized(request, settings) or await call_next(request)
+            response = await call_next(request)
         except Exception:
             # Handled here rather than in an exception handler so the response still gets the
             # request id and security headers. The stack trace goes to the log only.
@@ -108,6 +95,7 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
     register_exception_handlers(app)
+    app.add_middleware(BodyLimitMiddleware)
     app.middleware("http")(_request_context)
     # Browsers reach the API through the frontend's same-origin proxy, so CORS is only needed
     # for direct file uploads, which authenticate with an upload ticket instead of cookies.
