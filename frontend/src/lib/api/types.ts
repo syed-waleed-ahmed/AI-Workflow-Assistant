@@ -65,6 +65,16 @@ export type Delivery = Schemas["DeliveryOut"];
 export type Approval = Schemas["ApprovalOut"];
 export type ApprovalList = Schemas["ApprovalList"];
 
+export type Connection = Schemas["ConnectionOut"];
+/** A connection as the API returns it once, right after it was stored. */
+export type SavedConnection = Schemas["SavedConnection"];
+export type ConnectionList = Schemas["ConnectionList"];
+export type ConnectionTest = Schemas["ConnectionTest"];
+export type ConnectionKind = Connection["kind"];
+/** The sign-in details of one kind. The API takes them and never returns them. */
+export type ConnectionDetails = Schemas["CreateConnectionRequest"]["details"];
+export type DetailsOf<Kind extends ConnectionKind> = Extract<ConnectionDetails, { kind: Kind }>;
+
 /** A single cell value as produced by the analysis tools. */
 export type Scalar = string | number | boolean | null;
 

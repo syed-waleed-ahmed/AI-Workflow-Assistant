@@ -28,4 +28,5 @@ export const queryKeys = {
   run: (id: string) => ["runs", "detail", id] as const,
   runEvents: (id: string) => ["runs", "events", id] as const,
   approvals: ["approvals"] as const,
+  connections: ["connections"] as const,
 };

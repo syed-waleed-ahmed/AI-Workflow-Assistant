@@ -5,6 +5,9 @@ import type {
   AnalysisList,
   AnalysisSummary,
   ApprovalList,
+  ConnectionDetails,
+  ConnectionList,
+  ConnectionTest,
   Dataset,
   DatasetList,
   DatasetPreview,
@@ -14,6 +17,7 @@ import type {
   RunEvents,
   RunList,
   RunStatus,
+  SavedConnection,
   SuggestedQuestions,
   ToolList,
   UploadTicket,
@@ -145,4 +149,19 @@ export const approvalsApi = {
   list: (params: PageParams = {}) => apiFetch<ApprovalList>("/approvals", { query: { ...params } }),
   decide: (approvalId: string, body: { decision: "approve" | "reject"; comment?: string }) =>
     apiFetch<Run>(`/approvals/${id(approvalId)}`, { method: "POST", body }),
+};
+
+export const connectionsApi = {
+  list: (params: PageParams = {}) =>
+    apiFetch<ConnectionList>("/connections", { query: { ...params } }),
+  create: (body: { name: string; details: ConnectionDetails }) =>
+    apiFetch<SavedConnection>("/connections", { method: "POST", body }),
+  /** New details replace the old ones as a whole, so they need every secret again. */
+  change: (connectionId: string, body: { name?: string; details?: ConnectionDetails }) =>
+    apiFetch<SavedConnection>(`/connections/${id(connectionId)}`, { method: "PATCH", body }),
+  /** Tries the connection out. Nobody gets a message from it. */
+  test: (connectionId: string) =>
+    apiFetch<ConnectionTest>(`/connections/${id(connectionId)}/test`, { method: "POST" }),
+  remove: (connectionId: string) =>
+    apiFetch<void>(`/connections/${id(connectionId)}`, { method: "DELETE" }),
 };
