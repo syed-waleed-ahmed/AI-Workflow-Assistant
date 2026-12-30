@@ -8,9 +8,11 @@ import type {
   ConnectionDetails,
   ConnectionList,
   ConnectionTest,
+  CreatedTrigger,
   Dataset,
   DatasetList,
   DatasetPreview,
+  NewTrigger,
   Report,
   ReportList,
   Run,
@@ -20,6 +22,9 @@ import type {
   SavedConnection,
   SuggestedQuestions,
   ToolList,
+  Trigger,
+  TriggerChanges,
+  TriggerList,
   UploadTicket,
   Usage,
   User,
@@ -164,4 +169,17 @@ export const connectionsApi = {
     apiFetch<ConnectionTest>(`/connections/${id(connectionId)}/test`, { method: "POST" }),
   remove: (connectionId: string) =>
     apiFetch<void>(`/connections/${id(connectionId)}`, { method: "DELETE" }),
+};
+
+export const triggersApi = {
+  list: (workflowId: string) => apiFetch<TriggerList>(`/workflows/${id(workflowId)}/triggers`),
+  /** For a webhook the answer carries its address and its signing secret. No later answer does. */
+  create: (workflowId: string, body: NewTrigger) =>
+    apiFetch<CreatedTrigger>(`/workflows/${id(workflowId)}/triggers`, { method: "POST", body }),
+  change: (triggerId: string, body: TriggerChanges) =>
+    apiFetch<Trigger>(`/triggers/${id(triggerId)}`, { method: "PATCH", body }),
+  remove: (triggerId: string) => apiFetch<void>(`/triggers/${id(triggerId)}`, { method: "DELETE" }),
+  /** A new address and a new signing secret for a webhook. The old ones stop working at once. */
+  rotate: (triggerId: string) =>
+    apiFetch<CreatedTrigger>(`/triggers/${id(triggerId)}/rotate`, { method: "POST" }),
 };

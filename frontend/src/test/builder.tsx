@@ -13,6 +13,7 @@ import type {
   Run,
   StepOutput,
   ToolList,
+  Trigger,
   Workflow,
   WorkflowDefinition,
   WorkflowProblems,
@@ -95,6 +96,8 @@ interface State {
   /** The newest run of the workflow, if it has run. */
   run: Run | null;
   connections: Connection[];
+  /** The triggers of the workflow, the oldest first. */
+  triggers: Trigger[];
   /** What the API answers to a save instead of storing it. Null: it stores. */
   refusal: Response | null;
 }
@@ -110,6 +113,7 @@ export function serveBuilder(first: Workflow = workflow(), overrides: Record<str
     check: () => state.workflow.problems,
     run: null,
     connections: [],
+    triggers: [],
     refusal: null,
   };
   const refused = () => errorResponse(409, "workflow_changed", CHANGED_ELSEWHERE);
@@ -139,6 +143,7 @@ export function serveBuilder(first: Workflow = workflow(), overrides: Record<str
     [`GET /api/v1/runs/${RUN_ID}`]: () =>
       state.run ? jsonResponse(state.run) : errorResponse(404, "not_found", "Run not found."),
     [`GET ${PATH}`]: () => jsonResponse(state.workflow),
+    [`GET ${PATH}/triggers`]: () => jsonResponse({ items: state.triggers }),
     [`PATCH ${PATH}`]: ({ body }) => {
       if (state.refusal) return state.refusal.clone();
       const changes = body as WorkflowChanges;

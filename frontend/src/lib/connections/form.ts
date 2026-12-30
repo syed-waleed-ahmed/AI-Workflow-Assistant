@@ -1,4 +1,4 @@
-import { ApiError, errorMessage } from "@/lib/api/client";
+import { errorMessage, saidAboutPlaces } from "@/lib/api/client";
 import type { ConnectionDetails, ConnectionKind, DetailsOf } from "@/lib/api/types";
 
 type Login = DetailsOf<"http">["login"];
@@ -177,18 +177,6 @@ export interface Refusal {
   fields: Partial<Record<ConnectionField, string>>;
   /** What it said about the request as a whole, or about something that the form does not show. */
   general: string | null;
-}
-
-function saidAboutPlaces(error: unknown): { field: string; message: string }[] {
-  if (!(error instanceof ApiError) || error.code !== "validation_error") return [];
-  if (!Array.isArray(error.details)) return [];
-  const said: { field: string; message: string }[] = [];
-  for (const item of error.details as unknown[]) {
-    if (!item || typeof item !== "object") continue;
-    const { field, message } = item as { field?: unknown; message?: unknown };
-    if (typeof field === "string" && typeof message === "string") said.push({ field, message });
-  }
-  return said;
 }
 
 /**

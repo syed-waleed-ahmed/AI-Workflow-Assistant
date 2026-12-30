@@ -56,6 +56,22 @@ export function errorMessage(
   return fallback;
 }
 
+/**
+ * What the API said about single places of a request that it refused as not valid, in its
+ * order. It names a place by its path, such as `details.postgresql.host` or `schedule.minute`.
+ */
+export function saidAboutPlaces(error: unknown): { field: string; message: string }[] {
+  if (!(error instanceof ApiError) || error.code !== "validation_error") return [];
+  if (!Array.isArray(error.details)) return [];
+  const said: { field: string; message: string }[] = [];
+  for (const item of error.details as unknown[]) {
+    if (!item || typeof item !== "object") continue;
+    const { field, message } = item as { field?: unknown; message?: unknown };
+    if (typeof field === "string" && typeof message === "string") said.push({ field, message });
+  }
+  return said;
+}
+
 export function readCookie(name: string): string | null {
   if (typeof document === "undefined") return null;
   const prefix = `${name}=`;

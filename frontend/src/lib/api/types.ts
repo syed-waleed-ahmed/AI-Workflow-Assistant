@@ -79,6 +79,16 @@ export type ConnectionKind = Connection["kind"];
 export type ConnectionDetails = Schemas["CreateConnectionRequest"]["details"];
 export type DetailsOf<Kind extends ConnectionKind> = Extract<ConnectionDetails, { kind: Kind }>;
 
+export type Trigger = Schemas["TriggerOut"];
+/** A trigger as the API returns it once: a webhook with its address and its signing secret. */
+export type CreatedTrigger = Schemas["TriggerCreated"];
+export type TriggerList = Schemas["TriggerList"];
+export type TriggerKind = Trigger["kind"];
+export type Schedule = Schemas["Schedule"];
+export type NewTrigger =
+  Schemas["ScheduleTrigger"] | Schemas["WebhookTrigger"] | Schemas["DatasetTrigger"];
+export type TriggerChanges = Schemas["ChangeTriggerRequest"];
+
 /** A single cell value as produced by the analysis tools. */
 export type Scalar = string | number | boolean | null;
 

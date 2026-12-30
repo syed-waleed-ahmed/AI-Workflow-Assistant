@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { PageContainer } from "@/components/common/page-header";
+import { TriggersButton } from "@/components/workflows/triggers/triggers-button";
 import type { StepOutput, Workflow, WorkflowStep } from "@/lib/api/types";
 import { useLastOutputs, useSourceColumns } from "@/lib/query/builder-hooks";
 import { useMediaQuery } from "@/lib/use-media-query";
@@ -97,6 +98,14 @@ export function Builder({ workflow: read }: { workflow: Workflow }) {
   const counts = useMemo(() => countProblems(problems), [problems]);
   const outputs = useLastOutputs(workflow.id, steps);
   const sources = useSourceColumns(steps, outputs);
+
+  // What a trigger for a new dataset most likely waits for: a name that a step asks for.
+  const datasetNames = useMemo(() => {
+    const names = steps.flatMap((step) =>
+      step.type === "get_data" && step.config.source === "newest_dataset" ? [step.config.name] : [],
+    );
+    return [...new Set(names.map((name) => name.trim()).filter(Boolean))];
+  }, [steps]);
 
   const chosen = steps.find((step) => step.id === editor.selected) ?? null;
   // Beside the list there is room for the settings of a step at all times, so the first is shown.
@@ -211,6 +220,13 @@ export function Builder({ workflow: read }: { workflow: Workflow }) {
           canUndo={editor.canUndo}
           canRedo={editor.canRedo}
           busy={busyOf(action)}
+          triggers={
+            <TriggersButton
+              workflowId={workflow.id}
+              published={workflow.published_version !== null}
+              datasetNames={datasetNames}
+            />
+          }
           onName={(name) => edit((current) => ({ ...current, name }), "name")}
           onDescription={(description) =>
             edit((current) => ({ ...current, description }), "description")

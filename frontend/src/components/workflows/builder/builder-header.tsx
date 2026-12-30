@@ -1,7 +1,7 @@
 "use client";
 
 import { FlaskConical, Play, Redo2, Undo2, Upload } from "lucide-react";
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import { BackLink } from "@/components/common/links";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -28,6 +28,8 @@ interface BuilderHeaderProps {
   canUndo: boolean;
   canRedo: boolean;
   busy: Busy;
+  /** The button that opens the triggers of the workflow. It stands after "Run". */
+  triggers?: ReactNode;
   onName: (name: string) => void;
   onDescription: (description: string) => void;
   onUndo: () => void;
@@ -56,6 +58,7 @@ export function BuilderHeader({
   canUndo,
   canRedo,
   busy,
+  triggers,
   onName,
   onDescription,
   onUndo,
@@ -164,6 +167,7 @@ export function BuilderHeader({
               Run
             </Button>
           )}
+          {triggers}
         </div>
       </div>
       <div className="space-y-1 text-sm leading-6 text-muted-foreground">
