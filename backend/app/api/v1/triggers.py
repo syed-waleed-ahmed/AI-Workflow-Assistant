@@ -15,8 +15,9 @@ from app.core.exceptions import NotFoundError
 from app.core.rate_limit import rate_limiter
 from app.schemas.trigger import ChangeTriggerRequest, HookAnswer, NewTrigger, TriggerCreated, TriggerList, TriggerOut
 from app.services import trigger_service, workflow_service
+from app.utils.webhook_signature import SIGNATURE_HEADER, TIMESTAMP_HEADER
 from app.workers.workflow_worker import workflow_worker
-from app.workflows.webhook_auth import SIGNATURE_HEADER, TOLERANCE_SECONDS
+from app.workflows.webhook_auth import TOLERANCE_SECONDS
 
 router = APIRouter(tags=["triggers"], dependencies=[Depends(workflows_on)])
 # Without sign-in and without a CSRF token: the address itself is the secret, and the signature where one is required.
@@ -103,12 +104,21 @@ async def receive_hook(
     response: Response,
     db: DbSession,
     found: Annotated[trigger_service.Listening, Depends(_listening)],
+    timestamp: Annotated[
+        str | None,
+        Header(
+            alias=TIMESTAMP_HEADER,
+            description="For a webhook that requires a signature: when the request was signed, in seconds since "
+            f"1970. Accepted when it is at most {TOLERANCE_SECONDS} seconds away from the time of this server.",
+        ),
+    ] = None,
     signature: Annotated[
         str | None,
         Header(
             alias=SIGNATURE_HEADER,
-            description="`t=<seconds since 1970>,v1=<HMAC-SHA256 in hex>`, over `<t>.` and the body exactly as it is "
-            f"sent, with the signing secret as the key. Accepted for {TOLERANCE_SECONDS} seconds.",
+            description="For a webhook that requires a signature: `sha256=` and the HMAC-SHA256, in hex, of the "
+            "timestamp as it stands in its header, a full stop and the body exactly as it is sent, with the signing "
+            "secret as the key. The same signed request starts a run once only.",
         ),
     ] = None,
     idempotency_key: Annotated[
@@ -122,8 +132,10 @@ async def receive_hook(
 ) -> HookAnswer:
     """Start a run of the workflow behind this address. For senders outside: no sign-in, no CSRF token.
 
-    The body may be anything up to 64 KB. This version uses it only to check the signature: it is
-    not handed to the run. A request that is refused starts nothing later either; send it again.
+    The signature is the one that a webhook message of a workflow carries, so a "Deliver: webhook"
+    step that has this address and the signing secret can start the workflow. The body may be
+    anything up to 64 KB. This version uses it only to check the signature: it is not handed to the
+    run. A request that is refused starts nothing later either; send it again.
     """
     body = await request.body()
     received = await run_in_threadpool(
@@ -131,6 +143,7 @@ async def receive_hook(
         db,
         found,
         body=body,
+        timestamp=timestamp,
         signature=signature,
         idempotency_key=idempotency_key,
         now=utcnow(),

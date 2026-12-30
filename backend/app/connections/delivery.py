@@ -29,8 +29,6 @@ not taken:
 
 from __future__ import annotations
 
-import hashlib
-import hmac
 import json
 import re
 import time
@@ -45,6 +43,7 @@ from app.connections.details import Details, EmailDetails, SlackDetails, Webhook
 from app.connections.http_client import Broken, Reply, parse_url, request
 from app.connections.network import INTERNET, Network
 from app.utils.plain_text import without_control_characters
+from app.utils.webhook_signature import SIGNATURE_HEADER, TIMESTAMP_HEADER, sign
 from app.workflows.errors import OutcomeUnknown, StepError, TransientError
 
 SEND_SECONDS = 30.0
@@ -93,8 +92,8 @@ def _to_webhook(details: WebhookDetails, message: Message, network: Network, sec
     )
     headers = {
         "Idempotency-Key": message.id,
-        "X-Workflow-Timestamp": str(now),
-        "X-Workflow-Signature": sign(details.signing_secret.get_secret_value(), str(now), body),
+        TIMESTAMP_HEADER: str(now),
+        SIGNATURE_HEADER: sign(details.signing_secret.get_secret_value(), str(now), body),
     }
     name = f"'{details.target}'"
     # What the server answers is not shown: it may be anything, and the status says enough.
@@ -112,10 +111,6 @@ def _to_email(details: EmailDetails, message: Message, network: Network, seconds
     if refusal.code in ("concurrent_idempotent_requests", "service_unavailable"):
         raise TransientError("Resend is not taking the email at the moment.")
     _judge(reply, "Resend", refusal)
-
-
-def sign(secret: str, timestamp: str, body: bytes) -> str:
-    return "sha256=" + hmac.new(secret.encode(), f"{timestamp}.".encode() + body, hashlib.sha256).hexdigest()
 
 
 def resend_login(details: EmailDetails) -> dict[str, str]:

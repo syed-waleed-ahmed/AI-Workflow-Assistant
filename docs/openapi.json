@@ -2735,7 +2735,7 @@
           "triggers"
         ],
         "summary": "Receive Hook",
-        "description": "Start a run of the workflow behind this address. For senders outside: no sign-in, no CSRF token.\n\nThe body may be anything up to 64 KB. This version uses it only to check the signature: it is\nnot handed to the run. A request that is refused starts nothing later either; send it again.",
+        "description": "Start a run of the workflow behind this address. For senders outside: no sign-in, no CSRF token.\n\nThe signature is the one that a webhook message of a workflow carries, so a \"Deliver: webhook\"\nstep that has this address and the signing secret can start the workflow. The body may be\nanything up to 64 KB. This version uses it only to check the signature: it is not handed to the\nrun. A request that is refused starts nothing later either; send it again.",
         "operationId": "receive_hook_api_v1_hooks__token__post",
         "parameters": [
           {
@@ -2748,7 +2748,7 @@
             }
           },
           {
-            "name": "X-AWA-Signature",
+            "name": "X-Workflow-Timestamp",
             "in": "header",
             "required": false,
             "schema": {
@@ -2760,10 +2760,28 @@
                   "type": "null"
                 }
               ],
-              "description": "`t=<seconds since 1970>,v1=<HMAC-SHA256 in hex>`, over `<t>.` and the body exactly as it is sent, with the signing secret as the key. Accepted for 300 seconds.",
-              "title": "X-Awa-Signature"
+              "description": "For a webhook that requires a signature: when the request was signed, in seconds since 1970. Accepted when it is at most 300 seconds away from the time of this server.",
+              "title": "X-Workflow-Timestamp"
             },
-            "description": "`t=<seconds since 1970>,v1=<HMAC-SHA256 in hex>`, over `<t>.` and the body exactly as it is sent, with the signing secret as the key. Accepted for 300 seconds."
+            "description": "For a webhook that requires a signature: when the request was signed, in seconds since 1970. Accepted when it is at most 300 seconds away from the time of this server."
+          },
+          {
+            "name": "X-Workflow-Signature",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "For a webhook that requires a signature: `sha256=` and the HMAC-SHA256, in hex, of the timestamp as it stands in its header, a full stop and the body exactly as it is sent, with the signing secret as the key. The same signed request starts a run once only.",
+              "title": "X-Workflow-Signature"
+            },
+            "description": "For a webhook that requires a signature: `sha256=` and the HMAC-SHA256, in hex, of the timestamp as it stands in its header, a full stop and the body exactly as it is sent, with the signing secret as the key. The same signed request starts a run once only."
           },
           {
             "name": "Idempotency-Key",

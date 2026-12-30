@@ -661,7 +661,10 @@ def test_the_same_request_twice_at_the_same_moment_starts_one_run(report, orders
 
     def receive(db: Session) -> str:
         found = trigger_service.find_by_token(db, webhook.address.removeprefix(trigger_service.HOOK_PATH))
-        return trigger_service.receive(db, found, body=b"", signature=None, idempotency_key="order 17", now=NINE).status
+        received = trigger_service.receive(
+            db, found, body=b"", timestamp=None, signature=None, idempotency_key="order 17", now=NINE
+        )
+        return received.status
 
     assert sorted(race(receive, monkeypatch)) == ["accepted", "duplicate"]
     assert len(runs(webhook.id)) == 1

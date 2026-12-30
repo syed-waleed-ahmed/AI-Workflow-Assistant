@@ -30,6 +30,8 @@ EVERY_DAY = {"frequency": "daily", "hour": 9, "minute": 0, "timezone": "Europe/R
 NOBODY = "/api/v1/hooks/" + "x" * 43  # an address that was never given out
 BODY = b'{"event": "order.paid", "id": 1}'
 SECRETS = ("address", "signing_secret")
+# The two headers of a signed request, the same that a webhook message of a workflow carries.
+TIMESTAMP, SIGNATURE = "X-Workflow-Timestamp", "X-Workflow-Signature"
 
 
 @pytest.fixture(autouse=True)
@@ -71,14 +73,27 @@ def listed(client, workflow_id: str) -> list[dict[str, Any]]:
 
 def signed(secret: str, body: bytes, at: float | None = None) -> dict[str, str]:
     """What a sender does: HMAC-SHA256 over the time, a dot and the body, with the signing secret as the key."""
-    timestamp = int(time.time() if at is None else at)
+    timestamp = str(int(time.time() if at is None else at))
     code = hmac.new(secret.encode(), f"{timestamp}.".encode() + body, hashlib.sha256).hexdigest()
-    return {"X-AWA-Signature": f"t={timestamp},v1={code}"}
+    return {TIMESTAMP: timestamp, SIGNATURE: f"sha256={code}"}
 
 
 def send(client, address: str, body: bytes = BODY, headers: dict[str, str] | None = None) -> Any:
     """A request from outside: to the address as it was shown, with no CSRF token."""
     return client.http.post(address, content=body, headers=headers or {})
+
+
+def receive(db: Any, found: trigger_service.Listening, headers: dict[str, str]) -> trigger_service.Received:
+    """What the route does with a request, once it has found the webhook."""
+    return trigger_service.receive(
+        db,
+        found,
+        body=BODY,
+        timestamp=headers.get(TIMESTAMP),
+        signature=headers.get(SIGNATURE),
+        idempotency_key=None,
+        now=utcnow(),
+    )
 
 
 def error(response: Any) -> tuple[int, str, str]:
@@ -336,13 +351,12 @@ def test_a_request_that_was_on_its_way_while_the_owner_changed_the_webhook_gets_
         found = trigger_service.find_by_token(db, token)
         required = alice.patch(f"/triggers/{open_one['id']}", json={"require_signature": True})
         assert required.status_code == 200
-        with pytest.raises(AuthenticationError, match="header is missing"):
-            trigger_service.receive(db, found, body=BODY, signature=None, idempotency_key=None, now=utcnow())
+        with pytest.raises(AuthenticationError, match="At least one of them is missing"):
+            receive(db, found, {})
 
         assert alice.post(f"/triggers/{open_one['id']}/rotate").status_code == 200
-        header = signed(open_one["signing_secret"], BODY)["X-AWA-Signature"]
         with pytest.raises(NotFoundError):
-            trigger_service.receive(db, found, body=BODY, signature=header, idempotency_key=None, now=utcnow())
+            receive(db, found, signed(open_one["signing_secret"], BODY))
     assert alice.get("/runs").json()["total"] == 0
 
 
@@ -365,8 +379,7 @@ def test_a_signed_request_starts_a_run_and_the_same_request_starts_none_again(al
 
     again = send(anon, address, BODY, headers)
     assert (again.status_code, again.json()) == (200, {"status": "duplicate"})
-    timestamp, code = (part.partition("=")[2] for part in headers["X-AWA-Signature"].split(","))
-    respelled = {"X-AWA-Signature": f"v1={code.upper()} , t=0{timestamp}"}
+    respelled = headers | {SIGNATURE: "sha256=" + headers[SIGNATURE].removeprefix("sha256=").upper()}
     assert send(anon, address, BODY, respelled).json() == {"status": "duplicate"}, (
         "the same signature, written otherwise"
     )
@@ -385,24 +398,30 @@ def test_a_signed_request_starts_a_run_and_the_same_request_starts_none_again(al
 
 def test_a_request_without_a_valid_signature_starts_nothing(alice, anon, report, webhook):
     address, secret = webhook["address"], webhook["signing_secret"]
-    good = signed(secret, BODY)["X-AWA-Signature"]
+    good = signed(secret, BODY)
     now = time.time()
-    for header, body, said in (
-        (None, BODY, "The X-AWA-Signature header is missing."),
-        ("", BODY, "The X-AWA-Signature header is missing."),
-        ("t=soon,v1=" + "0" * 64, BODY, "header is malformed"),
-        (good.split(",")[1], BODY, "header is malformed"),
-        ("sha256=" + good.split("v1=")[1], BODY, "header is malformed"),
-        (signed("whsec_" + "0" * 43, BODY)["X-AWA-Signature"], BODY, "The signature is wrong"),
+    missing = "the headers X-Workflow-Timestamp and X-Workflow-Signature. At least one of them is missing."
+    malformed = "The signature is malformed. X-Workflow-Timestamp is the time in seconds since 1970"
+    for headers, body, said in (
+        ({}, BODY, missing),
+        ({SIGNATURE: good[SIGNATURE]}, BODY, missing),
+        ({TIMESTAMP: good[TIMESTAMP]}, BODY, missing),
+        (good | {SIGNATURE: ""}, BODY, missing),
+        (good | {TIMESTAMP: "soon"}, BODY, malformed),
+        (good | {TIMESTAMP: good[TIMESTAMP] + "000"}, BODY, malformed),
+        (good | {SIGNATURE: good[SIGNATURE].removeprefix("sha256=")}, BODY, malformed),
+        (good | {SIGNATURE: f"t={good[TIMESTAMP]},v1={good[SIGNATURE][7:]}"}, BODY, malformed),
+        (signed("whsec_" + "0" * 43, BODY), BODY, "The signature is wrong"),
+        (good | {TIMESTAMP: str(int(good[TIMESTAMP]) + 1)}, BODY, "The signature is wrong"),
         (good, BODY.replace(b" ", b""), "The signature is wrong"),
         (good, BODY + b"\n", "The signature is wrong"),
         (good, b"", "The signature is wrong"),
-        (signed(secret, BODY, now - 310)["X-AWA-Signature"], BODY, "The signature has expired"),
-        (signed(secret, BODY, now + 310)["X-AWA-Signature"], BODY, "The signature has expired"),
+        (signed(secret, BODY, now - 310), BODY, "The signature has expired"),
+        (signed(secret, BODY, now + 310), BODY, "The signature has expired"),
     ):
-        refused = send(anon, address, body, {} if header is None else {"X-AWA-Signature": header})
+        refused = send(anon, address, body, headers)
         assert refused.status_code == 401 and refused.json()["error"]["code"] == "signature_invalid", refused.text
-        assert said in refused.json()["error"]["message"], header
+        assert said in refused.json()["error"]["message"], headers
         assert secret not in refused.text
     assert alice.get("/runs").json()["total"] == 0 and listed(alice, report)[0]["note"] is None
     with session_scope() as db:
@@ -442,7 +461,7 @@ def test_a_webhook_without_signature_starts_a_run_for_whoever_has_the_address(al
     address = created["address"]
     assert send(anon, address).status_code == 202
     work()
-    assert send(alice, address, headers={"X-AWA-Signature": "nonsense"}).status_code == 202, "not looked at"
+    assert send(alice, address, headers={TIMESTAMP: "soon", SIGNATURE: "nonsense"}).status_code == 202, "not looked at"
     work()
 
     named = {"Idempotency-Key": "order 17"}

@@ -42,6 +42,7 @@ from app.schemas.trigger import (
 )
 from app.schemas.workflow import LastRun
 from app.services import workflow_service
+from app.utils.webhook_signature import SIGNATURE_HEADER, TIMESTAMP_HEADER
 from app.workflows import webhook_auth
 from app.workflows.engine import StartedBy
 from app.workflows.schedule import Schedule, describe, last_run, next_run
@@ -61,16 +62,19 @@ _CANNOT_CHECK = (
     "Requests are refused: the signing secret cannot be read any more. Replace the address to get a new one."
 )
 _SIGNATURE_PROBLEMS: dict[webhook_auth.Reason, str] = {
-    "missing": f"The {webhook_auth.SIGNATURE_HEADER} header is missing.",
+    "missing": (
+        f"This webhook requires a signature: the headers {TIMESTAMP_HEADER} and {SIGNATURE_HEADER}. "
+        "At least one of them is missing."
+    ),
     "malformed": (
-        f"The {webhook_auth.SIGNATURE_HEADER} header is malformed. "
-        "Its form is t=<seconds since 1970>,v1=<HMAC-SHA256 in hex>."
+        f"The signature is malformed. {TIMESTAMP_HEADER} is the time in seconds since 1970, and "
+        f"{SIGNATURE_HEADER} is sha256=<HMAC-SHA256 in hex>."
     ),
     "expired": (
         f"The signature has expired: its time is more than {webhook_auth.TOLERANCE_SECONDS} seconds "
         "away from the time of this server."
     ),
-    "wrong": "The signature is wrong for this body and the signing secret of this webhook.",
+    "wrong": "The signature is wrong for this time, this body and the signing secret of this webhook.",
 }
 
 
@@ -485,34 +489,48 @@ def find_by_token(db: Session, token: str) -> Listening | None:
 
 
 def receive(
-    db: Session, found: Listening, *, body: bytes, signature: str | None, idempotency_key: str | None, now: datetime
+    db: Session,
+    found: Listening,
+    *,
+    body: bytes,
+    timestamp: str | None,
+    signature: str | None,
+    idempotency_key: str | None,
+    now: datetime,
 ) -> Received:
     """Start a run for a request to the webhook it has found, unless the same request has started one before.
 
+    `timestamp`, `signature` and `idempotency_key` are the headers of the request, as they arrived.
     Raises 401 `signature_invalid`, 409 `run_active`, the refusal of a limit, and 404 when the
     address was replaced or switched off while the request was on its way.
     """
     try:
-        return _receive(db, found, body, signature, idempotency_key, now)
+        return _receive(db, found, body, timestamp, signature, idempotency_key, now)
     except AppError:
         db.rollback()  # the trigger is no longer held; a note is saved by then
         raise
 
 
 def _receive(
-    db: Session, found: Listening, body: bytes, signature: str | None, idempotency_key: str | None, now: datetime
+    db: Session,
+    found: Listening,
+    body: bytes,
+    timestamp: str | None,
+    signature: str | None,
+    idempotency_key: str | None,
+    now: datetime,
 ) -> Received:
     # Everything that the request is checked against is read here, when nobody else can change it any more.
     trigger = _hold(db, found.trigger_id)
     if trigger is None or not trigger.enabled or trigger.token_hash != found.address:
         raise NotFoundError("Not found.")
     # What is remembered of this request. A webhook without signature only knows the ones that name themselves.
-    key = webhook_auth.replay_key(idempotency_key) if idempotency_key else None
+    key = webhook_auth.named_key(idempotency_key) if idempotency_key else None
     if trigger.require_signature is not False:  # only the owner's explicit choice opens the address
-        problem = webhook_auth.check(signature, _signing_secret(db, trigger), body, now=now.timestamp())
+        problem = webhook_auth.check(timestamp, signature, _signing_secret(db, trigger), body, now=now.timestamp())
         if problem is not None:
             raise AuthenticationError(_SIGNATURE_PROBLEMS[problem], code="signature_invalid")
-        key = webhook_auth.replay_key(signature or "")
+        key = webhook_auth.replay_key(timestamp or "", signature or "")
     if key is not None:
         if db.get(TriggerEvent, (trigger.id, key)) is not None:
             db.rollback()
