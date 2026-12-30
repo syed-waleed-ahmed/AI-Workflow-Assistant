@@ -9,12 +9,13 @@ import {
   inOrder,
   insertAfter,
   needLabel,
+  placeLabel,
   removeStep,
   stepsBefore,
 } from "./graph";
 import { change, redo, startHistory, undo } from "./history";
 import { inputOf, newStep, STEP_TYPES } from "./steps";
-import { describePath, outputsOf, pathsIn, usersOf, valueGroups } from "./values";
+import { describePath, optionAt, outputsOf, pathsIn, usersOf, valueGroups } from "./values";
 
 /** Adds steps one after another, each behind the one before. */
 function chain(...types: StepType[]): WorkflowStep[] {
@@ -124,6 +125,27 @@ describe("connections", () => {
       config: { input: null },
     });
   });
+
+  it("are said in the list only where a step does not follow the one above it", () => {
+    let steps = chain("get_data", "condition", "approval");
+    const check = find(steps, "check");
+    steps = insertAfter(steps, newStep("deliver", steps, check, "no"), check);
+    steps = [...steps, newStep("get_data", steps, undefined)];
+    steps = connect(steps, "message", { step: "data_2", branch: null });
+    const ordered = inOrder(steps);
+    const places = Object.fromEntries(
+      ordered.map((step, index) => [step.id, placeLabel(steps, ordered, index)]),
+    );
+    expect(places).toEqual({
+      data: null,
+      // It follows the step above it, and nothing else.
+      check: null,
+      // A second step that waits for nothing does not follow the one above it either.
+      data_2: "Starts with the run",
+      approval: "After Condition (yes)",
+      message: "After Condition (no) and Get data 2",
+    });
+  });
 });
 
 describe("values of earlier steps", () => {
@@ -149,6 +171,9 @@ describe("values of earlier steps", () => {
     ]);
     expect(describePath("result.table[last].month", groups)).toBe("Compute: month, last row");
     expect(describePath("gone.values.x", groups)).toBe("gone.values.x");
+    // As the API reads a path: without the spaces around it.
+    expect(optionAt(" result.values.last_value ", groups)?.example).toBe(12.5);
+    expect(optionAt("gone.values.x", groups)).toBeUndefined();
   });
 
   it("offer no last row when the table was cut off", () => {

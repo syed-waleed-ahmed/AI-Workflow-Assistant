@@ -149,3 +149,23 @@ export function needLabel(steps: readonly WorkflowStep[], need: StepNeed): strin
   const name = steps.find((step) => step.id === need.step)?.name ?? need.step;
   return need.branch ? `${name} (${need.branch})` : name;
 }
+
+/**
+ * Where a step stands when it does not simply follow the one above it in the list: "After Enough
+ * rows? (yes)", or that it waits for nothing. Null for a step that follows the one above.
+ */
+export function placeLabel(
+  steps: readonly WorkflowStep[],
+  ordered: readonly WorkflowStep[],
+  index: number,
+): string | null {
+  const step = ordered[index];
+  if (!step) return null;
+  const needs = needsOf(step);
+  if (needs.length === 0) return index === 0 ? null : "Starts with the run";
+  const [only] = needs;
+  if (needs.length === 1 && only && !only.branch && only.step === ordered[index - 1]?.id) {
+    return null;
+  }
+  return `After ${needs.map((need) => needLabel(steps, need)).join(" and ")}`;
+}

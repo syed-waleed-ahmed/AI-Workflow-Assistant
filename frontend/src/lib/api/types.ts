@@ -42,6 +42,10 @@ export type StepType = WorkflowStep["type"];
 /** The step of one type, such as `StepOf<"deliver">`. */
 export type StepOf<Type extends StepType> = Extract<WorkflowStep, { type: Type }>;
 export type StepNeed = Schemas["Need"];
+/** One operation of a transform step. */
+export type TransformOperation = NonNullable<Schemas["TransformConfig"]["operations"]>[number];
+export type FilterCondition = Schemas["FilterCondition"];
+export type GroupMetric = Schemas["GroupMetric"];
 export type Problem = Schemas["Problem"];
 export type WorkflowProblems = Schemas["ValidationResult"];
 export type WorkflowVersion = Schemas["VersionOut"];

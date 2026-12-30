@@ -107,6 +107,11 @@ export function describePath(path: string, groups: readonly ValueGroup[]): strin
   return path;
 }
 
+/** The value that a path names, when it is one of those on offer. */
+export function optionAt(path: string, groups: readonly ValueGroup[]): ValueOption | undefined {
+  return groups.flatMap((group) => group.options).find((option) => option.path === path.trim());
+}
+
 /** The paths between `{{` and `}}` in a text, as they are written. An open `{{` has none. */
 export function pathsIn(text: string): string[] {
   const paths: string[] = [];

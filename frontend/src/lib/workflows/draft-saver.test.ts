@@ -89,6 +89,26 @@ describe("DraftSaver", () => {
     expect(saver.isDirty).toBe(false);
   });
 
+  it("says what is saved, and tells its listeners when that changes", async () => {
+    const saver = new DraftSaver(workflow, api());
+    const steps = { format: 1 as const, steps: [] };
+    const told = vi.fn();
+    saver.subscribe(told);
+    expect(saver.getStored().definition).toBe(workflow.definition);
+
+    saver.change({ ...start, definition: steps });
+    expect(saver.getStored().definition).toBe(workflow.definition);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(saver.getStored().definition).toBe(steps);
+
+    // Taking over a newer version changes what is saved, while the state stays "saved".
+    told.mockClear();
+    const newest = { ...workflow, revision: 9 };
+    saver.rebase(newest, "theirs");
+    expect(saver.getStored().definition).toBe(newest.definition);
+    expect(told).toHaveBeenCalled();
+  });
+
   it("does not send an empty name, but everything else", async () => {
     const send = api();
     const saver = new DraftSaver(workflow, send);

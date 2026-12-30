@@ -62,6 +62,9 @@ export class DraftSaver {
 
   getState = (): SaveState => this.state;
 
+  /** The draft as it is saved. Another object whenever something else is saved. */
+  getStored = (): Draft => this.stored;
+
   /** The revision of the workflow that the last save, or the last version taken over, has. */
   get savedRevision(): number {
     return this.revision;
@@ -104,6 +107,7 @@ export class DraftSaver {
     this.stored = draftOf(workflow);
     if (keep === "theirs") this.draft = this.stored;
     this.set({ kind: this.isDirty ? "unsaved" : "saved" });
+    this.tell();
     if (this.isDirty) this.schedule(0);
   }
 
@@ -115,6 +119,7 @@ export class DraftSaver {
       const workflow = await this.send({ ...changes, revision: this.revision });
       this.revision = workflow.revision;
       this.stored = changes.name === undefined ? { ...draft, name: this.stored.name } : draft;
+      this.tell();
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) {
         this.set({ kind: "conflict" });
@@ -136,6 +141,10 @@ export class DraftSaver {
   private set(state: SaveState): void {
     if (state.kind === this.state.kind && state.kind !== "failed") return;
     this.state = state;
+    this.tell();
+  }
+
+  private tell(): void {
     for (const listener of this.listeners) listener();
   }
 }
