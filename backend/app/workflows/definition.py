@@ -193,7 +193,10 @@ class WebhookDelivery(_Delivery):
 
 class EmailDelivery(_Delivery):
     channel: Literal["email"]
-    subject: str = Field(default="", max_length=200, description="Empty: the name of the step.")
+    # One line: a line break in a subject could add a header to the email.
+    subject: Annotated[str, BeforeValidator(_one_line)] = Field(
+        default="", max_length=200, description="Empty: the name of the step."
+    )
 
 
 DeliverConfig = Annotated[SlackDelivery | WebhookDelivery | EmailDelivery, Field(discriminator="channel")]

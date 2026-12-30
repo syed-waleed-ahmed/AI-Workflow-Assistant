@@ -100,6 +100,9 @@ def test_text_and_numbers_that_cannot_be_stored_are_removed_or_refused():
     assert approve.name == "Approve it"
     assert approve.config.model_dump() == {"message": "ab\nc"}
 
+    email = sales_alert(notify={"config": {"channel": "email", "subject": "Alert\r\nBcc: x@example.com"}})
+    assert parse(email).model_dump()["steps"][4]["config"]["subject"] == "Alert Bcc: x@example.com"
+
     def args(value: Any) -> dict[str, Any]:
         return sales_alert(revenue_by_month={"config": {"input": "sales", "tool": "x", "args": {"a\x00": value}}})
 
