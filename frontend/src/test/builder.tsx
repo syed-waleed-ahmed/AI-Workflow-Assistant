@@ -1,7 +1,7 @@
 import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import { Activity, useCallback, useEffect, useState } from "react";
-import { Toaster } from "sonner";
+import { toast, Toaster } from "sonner";
 import { afterEach, vi } from "vitest";
 import type { StepScope } from "@/components/workflows/builder/scope";
 import { StepSettings } from "@/components/workflows/builder/step-settings";
@@ -279,6 +279,10 @@ export function showStep(steps: readonly WorkflowStep[], id: string, options: St
 const matchMedia = window.matchMedia;
 afterEach(() => {
   window.matchMedia = matchMedia;
+  // Messages are kept outside React, and a page that opens shows those that are still up.
+  act(() => {
+    toast.dismiss();
+  });
 });
 
 function answerMedia(matches: boolean): void {
