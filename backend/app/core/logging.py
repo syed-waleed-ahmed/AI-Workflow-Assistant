@@ -18,6 +18,13 @@ _RESERVED = set(logging.makeLogRecord({}).__dict__) | {"message", "asctime"}
 _SENSITIVE_KEY = re.compile(r"password|token|secret|authorization|cookie|api_?key|ticket", re.IGNORECASE)
 # How many tokens a model call used is a number to watch, not a credential.
 _TOKEN_COUNT = re.compile(r"(^|_)tokens$", re.IGNORECASE)
+# The address of a webhook trigger ends in a token, and whoever has it can ask for a run.
+_HOOK_ADDRESS = re.compile(r"(/api/v1/hooks/)[^/?#]+")
+
+
+def without_hook_token(address: str) -> str:
+    """A path or a URL as it may be written down: without the token of a webhook trigger."""
+    return _HOOK_ADDRESS.sub(r"\1[redacted]", address)
 
 
 def _is_secret(key: str, value: Any) -> bool:

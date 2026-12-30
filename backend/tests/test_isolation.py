@@ -25,7 +25,8 @@ from tests.workflow_examples import approval, step
 
 @pytest.fixture
 def alice_resources(alice, sales_csv, scripted, settings) -> dict[str, str]:
-    """Alice owns a dataset, a completed analysis, a report, a connection and a workflow with a run that waits for her."""
+    """Alice owns a dataset, a completed analysis, a report, a connection, and a workflow with a webhook trigger
+    and a run that waits for her."""
     settings.workflows_enabled = True
     settings.credentials_keys = Fernet.generate_key().decode()
     connection_id = alice.post("/connections", json={"name": "Revenue", "details": DETAILS["slack"]}).json()["id"]
@@ -47,16 +48,17 @@ def _workflow_resources(alice, dataset_id: str) -> dict[str, str]:
     ]
     workflow_id = alice.post("/workflows", json={"name": "Revenue", "definition": {"steps": steps}}).json()["id"]
     assert alice.post(f"/workflows/{workflow_id}/publish", json={"revision": 1}).status_code == 200
+    trigger_id = alice.post(f"/workflows/{workflow_id}/triggers", json={"kind": "webhook"}).json()["id"]
     run_id = alice.post(f"/workflows/{workflow_id}/runs").json()["id"]
     steps_worker = WorkflowWorker()
     assert steps_worker.process_next(HEAVY_STEPS) and steps_worker.process_next(LIGHT_STEPS)
     approval_id = alice.get("/approvals").json()["items"][0]["id"]
-    return {"workflow": workflow_id, "run": run_id, "approval": approval_id}
+    return {"workflow": workflow_id, "run": run_id, "approval": approval_id, "trigger": trigger_id}
 
 
 def cross_user_requests(ids: dict[str, str]) -> list[tuple[str, str, dict | None, dict | None]]:
     d, a, r = ids["dataset"], ids["analysis"], ids["report"]
-    w, run, waiting, c = ids["workflow"], ids["run"], ids["approval"], ids["connection"]
+    w, run, waiting, c, t = ids["workflow"], ids["run"], ids["approval"], ids["connection"], ids["trigger"]
     return [
         ("GET", f"/datasets/{d}", None, None),
         ("GET", f"/datasets/{d}/preview", None, None),
@@ -93,6 +95,11 @@ def cross_user_requests(ids: dict[str, str]) -> list[tuple[str, str, dict | None
         ("PATCH", f"/connections/{c}", {"name": "stolen", "details": DETAILS["slack"]}, None),
         ("DELETE", f"/connections/{c}", None, None),
         ("POST", f"/connections/{c}/test", None, None),
+        ("GET", f"/workflows/{w}/triggers", None, None),
+        ("POST", f"/workflows/{w}/triggers", {"kind": "dataset", "dataset_name": "stolen"}, None),
+        ("PATCH", f"/triggers/{t}", {"enabled": False, "require_signature": False}, None),
+        ("POST", f"/triggers/{t}/rotate", None, None),
+        ("DELETE", f"/triggers/{t}", None, None),
     ]
 
 
@@ -153,8 +160,11 @@ def test_filtering_a_list_by_someone_elses_dataset_returns_nothing(alice_resourc
 
 
 def test_failed_cross_user_attempts_change_nothing(alice_resources, alice, bob):
+    triggers = alice.get(f"/workflows/{alice_resources['workflow']}/triggers").json()
     for method, path, body, params in cross_user_requests(alice_resources):
         bob.request(method, path, json=body, params=params)
+    assert len(triggers["items"]) == 1 and triggers["items"][0]["require_signature"]
+    assert alice.get(f"/workflows/{alice_resources['workflow']}/triggers").json() == triggers
     dataset = alice.get(f"/datasets/{alice_resources['dataset']}").json()
     assert dataset["name"] == "sales"
     assert alice.get(f"/analyses/{alice_resources['analysis']}").json()["status"] == "completed"
@@ -202,7 +212,11 @@ def test_a_run_only_ever_sees_its_own_dataset(alice, bob, sales_csv, scripted):
 
 
 def test_every_route_with_an_id_is_tried_as_the_wrong_user(alice_resources):
-    """A new route that takes an id has to be added to the list above."""
+    """A new route that takes an id has to be added to the list above.
+
+    The address of a webhook trigger is the one exception. It takes no id but a secret, and whoever
+    has that secret is meant to be answered, signed in or not: see tests/test_api_triggers.py.
+    """
     tried = {
         (method, re.sub(r"[0-9a-f-]{36}|(?<=/versions/)1", "{}", path))
         for method, path, _, _ in cross_user_requests(alice_resources)
@@ -213,4 +227,4 @@ def test_every_route_with_an_id_is_tried_as_the_wrong_user(alice_resources):
         for method in methods
         if "{" in path
     }
-    assert routes - tried == set()
+    assert routes - tried == {("POST", "/hooks/{}")}

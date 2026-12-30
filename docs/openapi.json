@@ -2481,6 +2481,354 @@
           }
         }
       }
+    },
+    "/api/v1/workflows/{workflow_id}/triggers": {
+      "get": {
+        "tags": [
+          "triggers"
+        ],
+        "summary": "List Triggers",
+        "operationId": "list_triggers_api_v1_workflows__workflow_id__triggers_get",
+        "parameters": [
+          {
+            "name": "workflow_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workflow Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TriggerList"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "triggers"
+        ],
+        "summary": "Create Trigger",
+        "description": "Let a schedule, a webhook or an upload start the published version. 409 before the first publishing.\n\nFor a webhook the answer carries `address` and `signing_secret`. No later answer contains them.",
+        "operationId": "create_trigger_api_v1_workflows__workflow_id__triggers_post",
+        "parameters": [
+          {
+            "name": "workflow_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Workflow Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/ScheduleTrigger"
+                  },
+                  {
+                    "$ref": "#/components/schemas/WebhookTrigger"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DatasetTrigger"
+                  }
+                ],
+                "discriminator": {
+                  "propertyName": "kind",
+                  "mapping": {
+                    "schedule": "#/components/schemas/ScheduleTrigger",
+                    "webhook": "#/components/schemas/WebhookTrigger",
+                    "dataset": "#/components/schemas/DatasetTrigger"
+                  }
+                },
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TriggerCreated"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/triggers/{trigger_id}": {
+      "patch": {
+        "tags": [
+          "triggers"
+        ],
+        "summary": "Change Trigger",
+        "description": "Switch a trigger on or off, or change its schedule, its dataset name or whether it requires a signature.",
+        "operationId": "change_trigger_api_v1_triggers__trigger_id__patch",
+        "parameters": [
+          {
+            "name": "trigger_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Trigger Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeTriggerRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TriggerOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "triggers"
+        ],
+        "summary": "Delete Trigger",
+        "description": "Delete a trigger. A run that it has started goes on.",
+        "operationId": "delete_trigger_api_v1_triggers__trigger_id__delete",
+        "parameters": [
+          {
+            "name": "trigger_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Trigger Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/triggers/{trigger_id}/rotate": {
+      "post": {
+        "tags": [
+          "triggers"
+        ],
+        "summary": "Rotate Trigger",
+        "description": "Give a webhook a new address and a new signing secret. The old ones stop working at once.",
+        "operationId": "rotate_trigger_api_v1_triggers__trigger_id__rotate_post",
+        "parameters": [
+          {
+            "name": "trigger_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Trigger Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TriggerCreated"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/hooks/{token}": {
+      "post": {
+        "tags": [
+          "triggers"
+        ],
+        "summary": "Receive Hook",
+        "description": "Start a run of the workflow behind this address. For senders outside: no sign-in, no CSRF token.\n\nThe body may be anything up to 64 KB. This version uses it only to check the signature: it is\nnot handed to the run. A request that is refused starts nothing later either; send it again.",
+        "operationId": "receive_hook_api_v1_hooks__token__post",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Token"
+            }
+          },
+          {
+            "name": "X-AWA-Signature",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`t=<seconds since 1970>,v1=<HMAC-SHA256 in hex>`, over `<t>.` and the body exactly as it is sent, with the signing secret as the key. Accepted for 300 seconds.",
+              "title": "X-Awa-Signature"
+            },
+            "description": "`t=<seconds since 1970>,v1=<HMAC-SHA256 in hex>`, over `<t>.` and the body exactly as it is sent, with the signing secret as the key. Accepted for 300 seconds."
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "For a webhook without a signature: a request that repeats a key of the last 24 hours starts nothing.",
+              "title": "Idempotency-Key"
+            },
+            "description": "For a webhook without a signature: a request that repeats a key of the last 24 hours starts nothing."
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "A run has started.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HookAnswer"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "This request has started a run before. Nothing is started again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HookAnswer"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`signature_invalid`: the signature is missing, malformed, expired or wrong."
+          },
+          "404": {
+            "description": "No webhook listens on this address, or it is switched off."
+          },
+          "409": {
+            "description": "`run_active`: the run that this webhook started before is still going."
+          },
+          "429": {
+            "description": "Too many requests, or a limit of the account. Nothing was started."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3150,6 +3498,60 @@
           "new_password"
         ],
         "title": "ChangePasswordRequest"
+      },
+      "ChangeTriggerRequest": {
+        "properties": {
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled",
+            "description": "Switching it on again starts the count of failures anew."
+          },
+          "schedule": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Schedule"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dataset_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dataset Name"
+          },
+          "require_signature": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Require Signature"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ChangeTriggerRequest",
+        "description": "What is left out stays as it is. A field that belongs to another kind of trigger is refused."
       },
       "Chart": {
         "properties": {
@@ -4122,6 +4524,29 @@
         ],
         "title": "DatasetSummary"
       },
+      "DatasetTrigger": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "dataset",
+            "title": "Kind"
+          },
+          "dataset_name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Dataset Name",
+            "description": "A run starts when a dataset with exactly this name is uploaded."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "dataset_name"
+        ],
+        "title": "DatasetTrigger"
+      },
       "DecisionRequest": {
         "properties": {
           "decision": {
@@ -4941,6 +5366,36 @@
           "version"
         ],
         "title": "Health"
+      },
+      "HookAnswer": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "accepted",
+              "duplicate"
+            ],
+            "title": "Status",
+            "description": "`duplicate`: this request has started a run before."
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "HookAnswer"
       },
       "HttpDetails": {
         "properties": {
@@ -6262,6 +6717,102 @@
         ],
         "title": "SavedDataset"
       },
+      "Schedule": {
+        "properties": {
+          "frequency": {
+            "type": "string",
+            "enum": [
+              "hourly",
+              "daily",
+              "weekly",
+              "monthly"
+            ],
+            "title": "Frequency"
+          },
+          "minute": {
+            "type": "integer",
+            "maximum": 59.0,
+            "minimum": 0.0,
+            "title": "Minute"
+          },
+          "hour": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 23.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hour",
+            "description": "Not for a schedule that runs hourly."
+          },
+          "weekday": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 6.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weekday",
+            "description": "Only weekly: 0 is Monday, 6 is Sunday."
+          },
+          "day": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 31.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Day",
+            "description": "Only monthly. A month without this day runs on its last day."
+          },
+          "timezone": {
+            "type": "string",
+            "maxLength": 64,
+            "title": "Timezone",
+            "description": "An IANA name, such as Europe/Rome or UTC."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "frequency",
+          "minute",
+          "timezone"
+        ],
+        "title": "Schedule",
+        "description": "A time that comes round every hour, day, week or month, on the clocks of one time zone."
+      },
+      "ScheduleTrigger": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "schedule",
+            "title": "Kind"
+          },
+          "schedule": {
+            "$ref": "#/components/schemas/Schedule"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "schedule"
+        ],
+        "title": "ScheduleTrigger"
+      },
       "SelectColumns": {
         "properties": {
           "op": {
@@ -6958,6 +7509,341 @@
         ],
         "title": "TransformStep"
       },
+      "TriggerCreated": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "workflow_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Workflow Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "schedule",
+              "webhook",
+              "dataset"
+            ],
+            "title": "Kind"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note",
+            "description": "The last time that was skipped, or why the trigger was switched off."
+          },
+          "schedule": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Schedule"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "schedule_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schedule Text",
+            "description": "The schedule in words: 'every Monday at 09:00 (Europe/Rome)'."
+          },
+          "next_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next At",
+            "description": "When the schedule is due next."
+          },
+          "dataset_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dataset Name"
+          },
+          "require_signature": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Require Signature"
+          },
+          "address_hint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address Hint",
+            "description": "The last 4 characters of the address of the webhook."
+          },
+          "last_run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LastRun"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest run that this trigger has started."
+          },
+          "schedules_exact": {
+            "type": "boolean",
+            "title": "Schedules Exact",
+            "description": "Whether this server is awake at every minute. If not, a schedule that falls into its sleep runs when the server wakes up."
+          },
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address",
+            "description": "The path that requests go to. It ends in the token."
+          },
+          "signing_secret": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signing Secret",
+            "description": "The key of the signature. Empty when the server cannot store one."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "workflow_id",
+          "kind",
+          "enabled",
+          "created_at",
+          "note",
+          "schedule",
+          "schedule_text",
+          "next_at",
+          "dataset_name",
+          "require_signature",
+          "address_hint",
+          "last_run",
+          "schedules_exact"
+        ],
+        "title": "TriggerCreated",
+        "description": "A trigger with the two secrets of a webhook. No later answer contains them again."
+      },
+      "TriggerList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TriggerOut"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "TriggerList"
+      },
+      "TriggerOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "workflow_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Workflow Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "schedule",
+              "webhook",
+              "dataset"
+            ],
+            "title": "Kind"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note",
+            "description": "The last time that was skipped, or why the trigger was switched off."
+          },
+          "schedule": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Schedule"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "schedule_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schedule Text",
+            "description": "The schedule in words: 'every Monday at 09:00 (Europe/Rome)'."
+          },
+          "next_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next At",
+            "description": "When the schedule is due next."
+          },
+          "dataset_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dataset Name"
+          },
+          "require_signature": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Require Signature"
+          },
+          "address_hint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address Hint",
+            "description": "The last 4 characters of the address of the webhook."
+          },
+          "last_run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LastRun"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest run that this trigger has started."
+          },
+          "schedules_exact": {
+            "type": "boolean",
+            "title": "Schedules Exact",
+            "description": "Whether this server is awake at every minute. If not, a schedule that falls into its sleep runs when the server wakes up."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "workflow_id",
+          "kind",
+          "enabled",
+          "created_at",
+          "note",
+          "schedule",
+          "schedule_text",
+          "next_at",
+          "dataset_name",
+          "require_signature",
+          "address_hint",
+          "last_run",
+          "schedules_exact"
+        ],
+        "title": "TriggerOut"
+      },
       "UpdateProfileRequest": {
         "properties": {
           "name": {
@@ -7400,6 +8286,27 @@
         ],
         "title": "WebhookDetails",
         "description": "An address of the user's own that takes messages. The path of such an address is often a\nsecret itself, so only the host is ever shown."
+      },
+      "WebhookTrigger": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "webhook",
+            "title": "Kind"
+          },
+          "require_signature": {
+            "type": "boolean",
+            "title": "Require Signature",
+            "description": "Whether a request must be signed with the signing secret of this webhook.",
+            "default": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "title": "WebhookTrigger"
       },
       "WorkflowDefinition": {
         "properties": {
