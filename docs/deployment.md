@@ -201,6 +201,5 @@ The container applies migrations on start. CI applies them to a fresh PostgreSQL
 ## Rollback
 
 Render and Vercel each keep previous deployments and can redeploy one from their dashboards.
-The single migration creates the schema; for a later migration that must be undone, run
-`alembic downgrade -1` against the production `DATABASE_URL` before redeploying the older
-image.
+A release that changes the database brings one migration. To undo it, run `alembic downgrade -1`
+against the production `DATABASE_URL` before redeploying the older image.

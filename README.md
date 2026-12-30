@@ -208,25 +208,26 @@ such as US, Italian, German and French files and Excel workbooks, and compares 5
 notation with answers computed in plain Python. All 510 match. It does not measure which tool the
 model picks for a question, or its wording.
 
-A second group measures the figure check. `python -m scripts.check_verification` takes ten reports
-written by `gpt-oss-120b` on ten datasets, confirms that none of their 324 right figures is flagged
-as wrong, and then plants one mistake at a time:
+A second group measures the figure check. `python -m scripts.check_verification` takes eleven
+reports written by `gpt-oss-120b` on ten datasets, one of them after the check had sent its first
+version back. It confirms that none of their 348 right figures is flagged as wrong, and then plants
+one mistake at a time:
 
 | Planted mistake | Tried | Flagged | Left open as "not checked" | Missed |
 | --- | --- | --- | --- | --- |
-| Figure altered by 2, 10 or 25% | 1,502 | 99.5% | 0.3% | 0.3% |
-| Invented whole percentage | 816 | 97.8% | 1.6% | 0.6% |
-| Amount written as a percentage | 141 | 100% | 0% | 0% |
-| Opposite direction or rank | 44 | 100% | 0% | 0% |
-| Value of another group | 409 | 89.5% | 8.3% | 2.2% |
+| Figure altered by 2, 10 or 25% | 1,602 | 99.5% | 0.2% | 0.2% |
+| Invented whole percentage | 824 | 97.8% | 1.6% | 0.6% |
+| Amount written as a percentage | 157 | 100% | 0% | 0% |
+| Opposite direction or rank | 46 | 100% | 0% | 0% |
+| Value of another group | 439 | 90.2% | 7.7% | 2.1% |
 | Value of another period | 115 | 76.5% | 22.6% | 0.9% |
-| Value of another measure of the same group | 190 | 53.7% | 13.7% | 32.6% |
+| Value of another measure of the same group | 215 | 52.6% | 15.8% | 31.6% |
 
-The rules were developed on these ten reports, so expect somewhat weaker results on others: on the
-last two, before they were used for that, 2 of about 62 right figures were flagged by mistake.
+The rules were developed on these reports, so expect somewhat weaker results on others: on the last
+three, before they were used for that, 3 of about 86 right figures were flagged by mistake.
 
-Two further tests call the real Groq API and
-run only on request: `LIVE_GROQ_API_KEY=... pytest -m live`.
+Two further tests call the real Groq API and run only on request:
+`LIVE_GROQ_API_KEY=... pytest -m live`.
 
 Three scripts check a running deployment. Each makes throwaway accounts and deletes them
 afterwards:

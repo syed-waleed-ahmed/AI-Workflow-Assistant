@@ -15,7 +15,7 @@ The check of the figures in a report was too easy to pass: it accepted any numbe
 - **Key metrics are copied from the computed results** by the server. The model only points to the cell.
 - **Figures in the text must fit their sentence**: value, unit, precision, group, period, measure, direction and rank. Before, half of all invented whole percentages passed, and so did "grew" for a decline.
 - **Three results instead of two**: checked, not checked and mismatch, each with a reason. The report, the website and all exports show them. The API has them in `verification.figures` and in `check` of each key metric.
-- `python -m scripts.check_verification` plants mistakes in ten real reports and measures how many are noticed. The results and the known gaps are in the README.
+- `python -m scripts.check_verification` plants mistakes in eleven real reports and measures how many are noticed. The results and the known gaps are in the README.
 
 ### Fixed: server
 
@@ -39,6 +39,8 @@ The check of the figures in a report was too easy to pass: it accepted any numbe
 - A conversation opened at its end instead of at the top.
 - Screen readers got no progress, and the keyboard focus was lost after sending a question.
 - Years and ids were shown as "2,024".
+- On a phone, a long analysis title made the dashboard wider than the screen.
+- The website and the PDF export said that every figure in a report is computed. They now say what is true: the results are computed, and the figures in the text are compared with them.
 
 ### What to do
 

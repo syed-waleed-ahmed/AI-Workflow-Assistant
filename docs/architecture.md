@@ -47,13 +47,14 @@ backend/
     utils/             upload validation, column types, DataFrame helpers
   migrations/          Alembic migrations
   tests/               pytest suite
-  scripts/             smoke test of a running deployment, accuracy check of the figures
+  scripts/             measurements of the figures and of the figure check; smoke and memory
+                       tests of a running deployment
 frontend/              Next.js application (layout in frontend/README.md)
 docs/                  this document, the deployment guide, OpenAPI schema, screenshots
 data/                  sample datasets for the command line
 ```
 
-There is no separate repository layer. Services use SQLAlchemy sessions directly; with eight
+There is no separate repository layer. Services use SQLAlchemy sessions directly; with nine
 tables and queries that are each used once, a repository per model would be indirection
 without a second caller.
 
@@ -94,7 +95,8 @@ null and keeps the analysis and its reports, which carry a snapshot of the datas
 Usage records deliberately do not reference analyses, so quota history survives deletions.
 
 Indexes cover the queries that exist: listings by `(user_id, created_at)`, the job queue by
-`(status, queued_at)`, and event polling by `(analysis_id, id)`.
+`(status, queued_at)`, event polling by `(analysis_id, id)`, and the count of model requests by
+`created_at`.
 
 ## Datasets
 
