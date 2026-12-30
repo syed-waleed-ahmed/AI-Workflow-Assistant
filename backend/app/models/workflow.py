@@ -37,6 +37,12 @@ class DeliveryStatus(enum.StrEnum):
     UNKNOWN = "unknown"  # may have arrived; only a person can decide to send it again
 
 
+class TriggerKind(enum.StrEnum):
+    SCHEDULE = "schedule"
+    WEBHOOK = "webhook"  # a request to a secret address
+    DATASET = "dataset"  # the upload of a dataset with a certain name
+
+
 ACTIVE_RUN_STATUSES = (RunStatus.RUNNING.value, RunStatus.WAITING.value)
 
 
@@ -89,7 +95,12 @@ class WorkflowRun(Base):
     version: Mapped[int | None] = mapped_column(Integer, default=None)
     # A copy, so that a run always follows and shows what it was started with.
     definition: Mapped[dict[str, Any]] = mapped_column(deferred=True)
+    # "manual", "test", or the kind of the trigger that started it.
     trigger: Mapped[str] = mapped_column(String(20), default="manual")
+    # Empty for a start by hand, and again when the trigger is deleted.
+    trigger_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("triggers.id", ondelete="SET NULL"), index=True, default=None
+    )
     status: Mapped[str] = mapped_column(String(20), default=RunStatus.RUNNING.value)
     cancel_requested: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
@@ -160,6 +171,52 @@ class RunStart(Base):
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
+class Trigger(Base):
+    """What starts runs of a workflow without a person: a schedule, a request to a secret address, or an upload.
+
+    A row fills the columns of its kind and leaves the others empty.
+    """
+
+    __tablename__ = "triggers"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    workflow_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workflows.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(20))  # a `TriggerKind`
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    # What its owner should know: the last time that was skipped, or why it was switched off.
+    note: Mapped[str | None] = mapped_column(String(500), default=None)
+    # Runs up to this time are not counted as failures in a row: it was enabled again since.
+    failures_after: Mapped[datetime | None] = mapped_column(UTCDateTime, default=None)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+    # A `Schedule`, and when it is due next. Empty while the trigger is switched off.
+    schedule: Mapped[dict[str, Any] | None] = mapped_column(default=None)
+    next_at: Mapped[datetime | None] = mapped_column(UTCDateTime, index=True, default=None)
+
+    # Webhook. The address ends in a token that only its owner has; here is its SHA-256.
+    token_hash: Mapped[str | None] = mapped_column(String(64), unique=True, default=None)
+    address_hint: Mapped[str | None] = mapped_column(String(4), default=None)  # the end of the token
+    require_signature: Mapped[bool | None] = mapped_column(Boolean, default=None)
+    signing_secret: Mapped[str | None] = mapped_column(Text, default=None)  # encrypted like a connection
+
+    dataset_name: Mapped[str | None] = mapped_column(String(200), default=None)
+
+
+class TriggerEvent(Base):
+    """A request that a webhook trigger has accepted, so that the same request starts nothing again.
+
+    The key is a hash of its signature or of its Idempotency-Key. The pair is the primary key: the
+    database itself refuses a second one. Rows are kept for a day.
+    """
+
+    __tablename__ = "trigger_events"
+
+    trigger_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("triggers.id", ondelete="CASCADE"), primary_key=True)
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, index=True, default=utcnow)
 
 
 class Connection(Base):
