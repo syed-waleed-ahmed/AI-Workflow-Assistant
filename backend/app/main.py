@@ -20,6 +20,7 @@ from app.core.error_tracking import configure_error_tracking
 from app.core.exceptions import internal_error_response, register_exception_handlers
 from app.core.logging import configure_logging, request_id_var
 from app.workers.analysis_worker import worker
+from app.workers.workflow_worker import workflow_worker
 
 logger = logging.getLogger("app.request")
 
@@ -30,8 +31,14 @@ _DOCS_PATHS = ("/docs", "/redoc", "/openapi.json")
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     if settings.worker_enabled:
+        if settings.workflows_enabled:
+            worker.other_job = workflow_worker.process_heavy
+            worker.on_turn_ended = workflow_worker.wake
+            workflow_worker.wake_heavy_lane = worker.notify
+            workflow_worker.start()
         worker.start(settings.worker_concurrency)
     yield
+    workflow_worker.stop()
     worker.stop()
 
 

@@ -73,6 +73,14 @@ class WorkerStopping(RuntimeError):
     """The process is shutting down; the turn goes back into the queue."""
 
 
+def _no_job() -> bool:
+    return False
+
+
+def _nothing() -> None:
+    pass
+
+
 def _default_gateway() -> ModelGateway:
     return GroqGateway(get_settings())
 
@@ -279,6 +287,10 @@ class AnalysisWorker:
         self._threads: list[threading.Thread] = []
         self._held: dict[uuid.UUID, Lease] = {}
         self._cleaned_at = float("-inf")
+        # Set by `main` when workflows are on. The heavy steps of workflows run in this thread, one after
+        # each turn, so that only one job at a time needs much memory.
+        self.other_job: Callable[[], bool] = _no_job
+        self.on_turn_ended: Callable[[], None] = _nothing
 
     # ------------------------------------------------------------------ lifecycle
     def start(self, concurrency: int) -> None:
@@ -320,7 +332,8 @@ class AnalysisWorker:
             try:
                 self.recover_stale()
                 self.clean_up()
-                if self.process_next():
+                analysed = self.process_next()
+                if self.other_job() or analysed:
                     continue
             except Exception:
                 logger.exception("analysis worker iteration failed")
@@ -410,6 +423,7 @@ class AnalysisWorker:
         finally:
             self._held.pop(lease.row_id, None)
             analysis_id_var.reset(token)
+            self.on_turn_ended()
         return True
 
     # ------------------------------------------------------------------ execution

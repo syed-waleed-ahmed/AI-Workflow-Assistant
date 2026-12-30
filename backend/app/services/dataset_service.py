@@ -7,6 +7,7 @@ import logging
 import threading
 import uuid
 from collections import OrderedDict
+from datetime import datetime
 from typing import Any, BinaryIO
 
 import pandas as pd
@@ -15,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.core import capacity
 from app.core.config import get_settings
-from app.core.db import count_rows, lock_row
+from app.core.db import count_rows, lock_row, session_scope, utcnow
 from app.core.exceptions import (
     NotFoundError,
     PayloadTooLargeError,
@@ -26,7 +27,7 @@ from app.models import Dataset, User
 from app.services.storage_service import ObjectNotFoundError, StorageError, get_storage
 from app.tools.dataset_overview import profile_dataframe
 from app.utils.dataframe_utils import frame_to_table
-from app.utils.file_validation import dataset_label, parse_upload, safe_display_name
+from app.utils.file_validation import ParsedFile, dataset_label, parse_upload, safe_display_name
 
 logger = logging.getLogger(__name__)
 
@@ -79,7 +80,8 @@ def storage_used_bytes(db: Session, user_id: uuid.UUID) -> int:
 
 
 def dataset_count(db: Session, user_id: uuid.UUID) -> int:
-    return count_rows(db, Dataset, Dataset.user_id == user_id)
+    """The user's own datasets, without the tables of workflow runs."""
+    return count_rows(db, Dataset, Dataset.user_id == user_id, Dataset.expires_at.is_(None))
 
 
 def get_dataset(db: Session, user_id: uuid.UUID, dataset_id: uuid.UUID) -> Dataset:
@@ -94,7 +96,7 @@ def list_datasets(db: Session, user_id: uuid.UUID, limit: int, offset: int) -> t
     total = dataset_count(db, user_id)
     rows = db.scalars(
         select(Dataset)
-        .where(Dataset.user_id == user_id)
+        .where(Dataset.user_id == user_id, Dataset.expires_at.is_(None))
         .order_by(Dataset.created_at.desc())
         .limit(limit)
         .offset(offset)
@@ -196,6 +198,77 @@ def create_dataset(
         extra={"dataset_id": str(dataset_id), "rows": dataset.row_count, "columns": dataset.column_count},
     )
     return dataset
+
+
+def parse_file(filename: str, content: bytes, *, sheet: str | None, wait_seconds: float) -> ParsedFile:
+    """Parse a file that a workflow has fetched, by the rules for an upload."""
+    settings = get_settings()
+    with capacity.parsing.hold(wait_seconds=wait_seconds):
+        return parse_upload(
+            safe_display_name(filename),
+            content,
+            sheet=sheet,
+            max_rows=settings.max_rows,
+            max_columns=settings.max_columns,
+            max_cells=settings.max_cells,
+        )
+
+
+def prepare_run_table(user_id: uuid.UUID, *, name: str, frame: pd.DataFrame, expires_at: datetime) -> Dataset:
+    """Store a table that a step of a workflow made, and return its row for the caller to save.
+
+    The file comes first, so that a saved row always has one. A crash in between leaves a file
+    without a row, which only wastes space. The profile is made when somebody asks for it.
+    """
+    settings = get_settings()
+    buffer = io.BytesIO()
+    frame.to_parquet(buffer, engine="pyarrow", compression="zstd", index=False)
+    payload = buffer.getvalue()
+    with session_scope() as db:
+        used = storage_used_bytes(db, user_id)
+    if used + len(payload) > settings.user_storage_quota_bytes:
+        raise QuotaExceededError(
+            f"The result does not fit into your {settings.user_storage_quota_mb} MB of storage. "
+            "Delete a dataset, or keep fewer rows and columns.",
+            code="storage_quota_exceeded",
+        )
+    table_id = uuid.uuid4()
+    storage_key = f"datasets/{user_id}/{table_id}.parquet"
+    try:
+        get_storage().put(storage_key, payload)
+    except StorageError as exc:
+        raise ServiceUnavailableError("File storage is temporarily unavailable. Please try again.") from exc
+    frame_cache.put(storage_key, frame)
+    return Dataset(
+        id=table_id,
+        user_id=user_id,
+        name=name[:200],
+        original_filename=name[:255],
+        file_format="run",
+        storage_key=storage_key,
+        original_size_bytes=len(payload),
+        stored_size_bytes=len(payload),
+        row_count=len(frame),
+        column_count=int(frame.shape[1]),
+        profile={},
+        expires_at=expires_at,
+    )
+
+
+def ensure_profile(db: Session, dataset: Dataset, *, wait_seconds: float | None = None) -> Dataset:
+    """Profile the table of a run the first time that its profile is needed."""
+    if not dataset.profile:
+        dataset.profile = profile_dataframe(load_frame(dataset, wait_seconds=wait_seconds), [])
+        db.commit()
+    return dataset
+
+
+def delete_expired(db: Session) -> int:
+    """Delete the tables of runs that have expired. Returns how many."""
+    expired = db.scalars(select(Dataset).where(Dataset.expires_at < utcnow()).limit(500)).all()
+    for dataset in expired:
+        delete_dataset(db, dataset)
+    return len(expired)
 
 
 def load_frame(dataset: Dataset, *, wait_seconds: float | None = None) -> pd.DataFrame:

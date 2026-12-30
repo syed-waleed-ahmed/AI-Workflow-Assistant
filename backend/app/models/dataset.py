@@ -11,7 +11,11 @@ from app.core.db import Base, UTCDateTime, utcnow
 
 
 class Dataset(Base):
-    """An uploaded table, stored as Parquet in object storage and profiled at ingest."""
+    """A table, stored as Parquet in object storage and profiled at ingest.
+
+    It was uploaded, or a step of a workflow run made it. Tables of runs are not in the user's list
+    of datasets, count towards the storage quota and are deleted when they expire.
+    """
 
     __tablename__ = "datasets"
     __table_args__ = (Index("ix_datasets_user_created", "user_id", "created_at"),)
@@ -29,6 +33,8 @@ class Dataset(Base):
     column_count: Mapped[int] = mapped_column(Integer)
     profile: Mapped[dict[str, Any]] = mapped_column()
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    # Only set for the tables of runs.
+    expires_at: Mapped[datetime | None] = mapped_column(UTCDateTime, index=True, default=None)
 
     @property
     def quality_score(self) -> int:

@@ -96,7 +96,8 @@ def list_datasets(user: CurrentUser, db: DbSession, page: Pagination) -> Dataset
 
 @router.get("/{dataset_id}", response_model=DatasetOut)
 def get_dataset(dataset_id: uuid.UUID, user: CurrentUser, db: DbSession) -> DatasetOut:
-    return DatasetOut.model_validate(dataset_service.get_dataset(db, user.id, dataset_id))
+    dataset = dataset_service.get_dataset(db, user.id, dataset_id)
+    return DatasetOut.model_validate(dataset_service.ensure_profile(db, dataset))
 
 
 @router.get("/{dataset_id}/preview", response_model=DatasetPreview)
@@ -116,7 +117,7 @@ def preview_dataset(
 def suggested_questions(dataset_id: uuid.UUID, user: CurrentUser, db: DbSession) -> SuggestedQuestions:
     """Starter questions derived from the dataset's columns."""
     dataset = dataset_service.get_dataset(db, user.id, dataset_id)
-    return SuggestedQuestions(questions=suggest_questions(dataset.profile))
+    return SuggestedQuestions(questions=suggest_questions(dataset_service.ensure_profile(db, dataset).profile))
 
 
 @router.patch("/{dataset_id}", response_model=DatasetOut)

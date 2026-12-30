@@ -77,6 +77,20 @@ class Settings(BaseSettings):
     max_tool_calls: int = 16
     max_agent_rounds: int = 5
 
+    # --- workflows ---
+    # Off: the routes answer 404 and no workflow runs.
+    workflows_enabled: bool = False
+    # Keys that encrypt the sign-in details of connections, separated by commas. The first one
+    # encrypts and all of them decrypt, so a new key goes in front. Without a key there are no
+    # connections, and workflows can use the datasets of this site only.
+    credentials_keys: str = ""
+    max_workflows_per_user: int = 50
+    max_connections_per_user: int = 20
+    max_active_runs_per_user: int = 3
+    daily_run_limit: int = 100
+    # Tables that the steps of a run hand on to each other are deleted after this time.
+    run_data_days: int = 14
+
     # --- rate limits (requests per minute) ---
     rate_limit_auth_per_minute: int = 10
     rate_limit_api_per_minute: int = 240

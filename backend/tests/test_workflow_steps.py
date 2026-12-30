@@ -11,9 +11,10 @@ import pandas as pd
 import pytest
 
 from app.workflows.definition import CompareValue, ComputeConfig, FiguresChecked, TransformConfig, WorkflowDefinition
+from app.workflows.errors import StepError
 from app.workflows.local_steps import describe_table, run_compute, run_condition, run_transform
 from app.workflows.planning import StepStatus, plan_next
-from app.workflows.values import STEP_VALUES, StepError, StepOutput, fill_text, look_up
+from app.workflows.values import STEP_VALUES, StepOutput, fill_text, look_up
 from tests.workflow_examples import SALES_ALERT
 
 SAMPLE = Path(__file__).parents[2] / "data" / "sample_sales.csv"

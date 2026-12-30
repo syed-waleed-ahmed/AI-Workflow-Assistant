@@ -84,7 +84,7 @@ def test_a_path_leads_to_a_value_or_a_cell(path, value):
         "revenue.table[99999999999].period",
         "revenue.summary",
         "revenue.references.report_id",
-        "revenue.data_key",
+        "revenue.references",
         "revenue.values['last_value']",
         "revenue.values.a\nb",
         "Revenue.values.last_value",

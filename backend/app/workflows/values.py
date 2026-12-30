@@ -39,6 +39,7 @@ from app.tools.types import Scalar, Table
 from app.utils.dataframe_utils import plain_number
 from app.utils.plain_text import without_control_characters
 from app.workflows.definition import STEP_ID, Branch, StepType
+from app.workflows.errors import StepError
 
 Markup = Literal["plain", "slack"]
 
@@ -73,16 +74,15 @@ STEP_VALUES: dict[StepType, tuple[str, ...] | None] = {
 }
 
 
-class StepError(ValueError):
-    """The step cannot give a result, and trying again would not help. The message is for the user."""
-
-
 class PathError(StepError):
     """A path or a text with paths that cannot be read, or that leads to nothing."""
 
 
 class References(BaseModel):
-    """What the step made or used, for links. Not readable by a path: ids mean nothing in a message."""
+    """What the step made or used. `dataset_id` is the whole table that later steps work on.
+
+    Not readable by a path: ids mean nothing in a message.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
@@ -102,7 +102,7 @@ class StepOutput(BaseModel):
     branch: Branch | None = Field(default=None, description="The outcome of a condition.")
     references: References = Field(default_factory=References)
     notes: list[str] = Field(default_factory=list)
-    data_key: str | None = Field(default=None, description="Where the engine stored the whole table.")
+    message: str | None = Field(default=None, description="The text that an approval asks or a delivery sends.")
 
 
 @dataclass(frozen=True)

@@ -1,0 +1,690 @@
+"""Runs from start to end through the database: order, crashes, retries, cancelling, approvals, deliveries."""
+
+from __future__ import annotations
+
+import contextlib
+import uuid
+from collections import Counter
+from collections.abc import Callable, Iterator
+from datetime import timedelta
+from typing import Any
+
+import pytest
+from sqlalchemy import event, select, update
+from sqlalchemy.orm import Session
+
+from app.connections.base import Message
+from app.connections.details import Details
+from app.core.db import get_session_factory, session_scope, utcnow
+from app.core.exceptions import ConflictError
+from app.models import (
+    Analysis,
+    Dataset,
+    Delivery,
+    RunEvent,
+    StepRun,
+    User,
+    Workflow,
+    WorkflowRun,
+)
+from app.services import dataset_service
+from app.workers.analysis_worker import worker as analysis_worker
+from app.workers.workflow_worker import HEAVY_STEPS, LIGHT_STEPS, WorkflowWorker
+from app.workflows import engine, runners
+from app.workflows.definition import WorkflowDefinition
+from app.workflows.errors import OutcomeUnknown, StepError, TransientError
+from app.workflows.values import StepOutput
+from tests.workflow_examples import approval, condition, step, workflow
+
+
+class Target(Details):
+    kind: Any = "webhook"
+
+    @property
+    def target(self) -> str:
+        return "example.com"
+
+
+class Post:
+    """Stands in for the services. `answers` are errors to raise before messages get through."""
+
+    def __init__(self) -> None:
+        self.sent: list[Message] = []
+        self.answers: list[BaseException] = []
+        self.on_send: Callable[[], None] = lambda: None
+
+    def send(self, _details: Details, message: Message) -> None:
+        self.on_send()
+        if self.answers:
+            raise self.answers.pop(0)
+        self.sent.append(message)
+
+
+@pytest.fixture
+def post(monkeypatch) -> Post:
+    fake = Post()
+    monkeypatch.setattr(runners.delivery, "send", fake.send)
+    monkeypatch.setattr(runners, "open_connection", lambda *_args: Target())
+    return fake
+
+
+@pytest.fixture
+def owner(alice, sales_csv) -> dict[str, Any]:
+    dataset_id = alice.upload(sales_csv).json()["id"]
+    with session_scope() as db:
+        user_id = db.scalar(select(User.id))
+        parent = Workflow(user_id=user_id, name="Alert", draft={})
+        db.add(parent)
+        db.flush()
+        return {"user_id": user_id, "workflow_id": parent.id, "dataset_id": dataset_id}
+
+
+def sales(owner: dict[str, Any]) -> dict[str, Any]:
+    return step("get_data", "sales", source="dataset", dataset_id=owner["dataset_id"])
+
+
+def by_region(*needs: str, name: str = "by_region") -> dict[str, Any]:
+    args = {"metrics": [{"column": "revenue", "agg": "sum"}], "group_by": ["region"]}
+    return step("compute", name, *(needs or ("sales",)), input="sales", tool="aggregate", args=args)
+
+
+def notify(*needs: str, name: str = "notify", message: str = "{{ by_region.table[first].region }} leads.") -> dict:
+    return step("deliver", name, *needs, channel="webhook", connection_id=str(uuid.uuid4()), message=message)
+
+
+def alert(owner: dict[str, Any]) -> WorkflowDefinition:
+    return workflow(
+        sales(owner),
+        by_region(),
+        condition("enough", "by_region", path="sales.values.rows"),
+        approval("approve", "enough:yes", message="{{ sales.values.rows }} rows. Send?"),
+        notify("approve"),
+        notify("enough:no", name="too_few", message="Too few rows."),
+    )
+
+
+def start(owner: dict[str, Any], definition: WorkflowDefinition, version: int | None = 1) -> uuid.UUID:
+    with session_scope() as db:
+        run = engine.create_run(
+            db,
+            user_id=owner["user_id"],
+            workflow_id=owner["workflow_id"],
+            workflow_name="Alert",
+            definition=definition,
+            version=version,
+            trigger="manual",
+        )
+        return run.id
+
+
+def work(worker: WorkflowWorker | None = None) -> WorkflowWorker:
+    """Do everything that can be done now, in one thread."""
+    worker = worker or WorkflowWorker()
+    while worker.collect_analyses() or worker.process_next(LIGHT_STEPS) or worker.process_next(HEAVY_STEPS):
+        pass
+    return worker
+
+
+def due_now() -> None:
+    with session_scope() as db:
+        db.execute(update(StepRun).values(available_at=utcnow() - timedelta(seconds=1)))
+
+
+def state(run_id: uuid.UUID) -> tuple[str, dict[str, str]]:
+    with session_scope() as db:
+        run = db.get(WorkflowRun, run_id)
+        assert run is not None
+        return run.status, {step.step_id: step.status for step in engine.steps_of(db, run_id)}
+
+
+def step_row(run_id: uuid.UUID, step_id: str) -> StepRun:
+    with session_scope() as db:
+        return next(step for step in engine.steps_of(db, run_id) if step.step_id == step_id)
+
+
+def answer(run_id: uuid.UUID, step_id: str = "approve", *, approve: bool = True, comment: str = "") -> None:
+    row = step_row(run_id, step_id)
+    with session_scope() as db:
+        engine.decide(db, run_id, row.id, approve=approve, by="Alice", comment=comment)
+
+
+def messages(run_id: uuid.UUID) -> list[str]:
+    with session_scope() as db:
+        return list(db.scalars(select(RunEvent.message).where(RunEvent.run_id == run_id).order_by(RunEvent.id)))
+
+
+# ----------------------------------------------------------------------------- order
+
+
+def test_a_run_waits_for_the_approval_and_then_sends(owner, post):
+    run_id = start(owner, alert(owner))
+    work()
+    assert state(run_id) == (
+        "waiting",
+        {
+            "sales": "succeeded",
+            "by_region": "succeeded",
+            "enough": "succeeded",
+            "approve": "waiting",
+            "notify": "pending",
+            "too_few": "skipped",
+        },
+    )
+    assert StepOutput.model_validate(step_row(run_id, "approve").output).message == "12 rows. Send?"
+    assert post.sent == []
+
+    answer(run_id, comment="Looks right")
+    work()
+    status, steps = state(run_id)
+    assert status == "succeeded" and steps["notify"] == "succeeded"
+    assert [message.text for message in post.sent] == ["NA leads."]
+    with session_scope() as db:
+        record = db.scalars(select(Delivery)).one()
+        assert (record.status, record.target, str(record.id)) == ("sent", "example.com", post.sent[0].id)
+    assert messages(run_id)[-1] == "The run is finished."
+    assert "'Approve': Approved by Alice. Looks right" in messages(run_id)
+
+
+def test_a_rejected_approval_sends_nothing_and_cannot_be_answered_twice(owner, post):
+    run_id = start(owner, alert(owner))
+    work()
+    answer(run_id, approve=False)
+    work()
+    status, steps = state(run_id)
+    assert (status, steps["approve"], steps["notify"]) == ("cancelled", "cancelled", "skipped")
+    assert post.sent == []
+    with pytest.raises(ConflictError):
+        answer(run_id, approve=True)
+
+
+def test_steps_that_do_not_wait_for_each_other_are_ready_together(owner, post):
+    run_id = start(owner, workflow(sales(owner), by_region(), by_region(name="again"), notify("by_region", "again")))
+    worker = WorkflowWorker()
+    worker.process_next(HEAVY_STEPS)
+    assert state(run_id)[1] == {"sales": "succeeded", "by_region": "queued", "again": "queued", "notify": "pending"}
+    worker.process_next(HEAVY_STEPS)
+    assert state(run_id)[1]["notify"] == "pending"
+    work(worker)
+    assert state(run_id)[0] == "succeeded" and len(post.sent) == 1
+
+
+def test_a_run_keeps_the_definition_it_was_started_with(owner, post):
+    run_id = start(owner, alert(owner))
+    with session_scope() as db:
+        db.execute(update(Workflow).values(draft={"steps": []}, name="Renamed"))
+    work()
+    assert state(run_id)[0] == "waiting"
+
+
+def test_a_test_run_sends_nothing(owner, post):
+    run_id = start(owner, workflow(sales(owner), by_region(), notify("by_region")), version=None)
+    work()
+    output = StepOutput.model_validate(step_row(run_id, "notify").output)
+    assert state(run_id)[0] == "succeeded"
+    assert output.message == "NA leads." and "nothing was sent" in output.summary
+    assert post.sent == []
+    with session_scope() as db:
+        assert db.scalars(select(Delivery)).all() == []
+
+
+# ----------------------------------------------------------------------------- crashes
+
+
+class Crash(BaseException):
+    """The process ends here. Not an `Exception`, so that no handler of the worker can react to it."""
+
+
+@pytest.fixture
+def crash_at() -> Iterator[Callable[[int | None], Counter[str]]]:
+    """Crash at the given commit of the worker: just before it or, for the next number, just after it."""
+    passed: Counter[str] = Counter()
+    target: list[int | None] = [None]
+
+    def _hook(_session: Session) -> None:
+        if target[0] is None:
+            return
+        passed["commits"] += 1
+        if passed["commits"] == target[0]:
+            target[0] = None
+            passed["crashed"] += 1
+            raise Crash()
+
+    def _arm(number: int | None) -> Counter[str]:
+        passed.clear()
+        target[0] = number
+        return passed
+
+    factory = get_session_factory()
+    event.listen(factory, "before_commit", _hook)
+    event.listen(factory, "after_commit", _hook)
+    yield _arm
+    event.remove(factory, "before_commit", _hook)
+    event.remove(factory, "after_commit", _hook)
+
+
+def restart() -> WorkflowWorker:
+    """A new process, some minutes later."""
+    with session_scope() as db:
+        db.execute(
+            update(StepRun).where(StepRun.status == "running").values(heartbeat_at=utcnow() - timedelta(minutes=5))
+        )
+    worker = WorkflowWorker()
+    worker.recover_stale()
+    return worker
+
+
+def test_a_crash_at_any_moment_repeats_no_finished_step_and_no_message(owner, post, crash_at, monkeypatch):
+    done: Counter[str] = Counter()
+    real_finish = engine.finish_step
+
+    def _finish(db, run_id, step_name, lease, status, **values):
+        real_finish(db, run_id, step_name, lease, status, **values)
+        db.info["finished"] = step_name
+
+    def _count(session: Session) -> None:
+        if name := session.info.pop("finished", None):
+            done[name] += 1
+
+    monkeypatch.setattr(engine, "finish_step", _finish)
+    event.listen(get_session_factory(), "after_commit", _count, insert=True)
+    outcomes: Counter[str] = Counter()
+    number = 0
+    try:
+        while True:
+            number += 1
+            done.clear()
+            post.sent.clear()
+            run_id = start(owner, workflow(sales(owner), by_region(), notify("by_region")))
+            passed = crash_at(number)
+            with contextlib.suppress(Crash):
+                work()
+            crashed = passed["crashed"]
+            crash_at(None)
+            work(restart())
+            status, steps = state(run_id)
+            assert max(done.values()) == 1, f"crash {number}: {done}"
+            assert len(post.sent) <= 1, f"crash {number}"
+            if status == "failed":
+                # The one case that a person has to look at: the message had been recorded as leaving.
+                assert steps == {"sales": "succeeded", "by_region": "succeeded", "notify": "failed"}
+                with session_scope() as db:
+                    record = db.scalar(select(Delivery).order_by(Delivery.created_at.desc()))
+                    assert record is not None and record.status == "unknown"
+                outcomes["unknown, sent" if post.sent else "unknown, not sent"] += 1
+            else:
+                assert status == "succeeded" and len(post.sent) == 1, f"crash {number}: {status} {steps}"
+                outcomes["finished"] += 1
+            if not crashed:
+                break
+    finally:
+        event.remove(get_session_factory(), "after_commit", _count)
+    assert number > 15
+    assert outcomes["unknown, sent"] >= 1 and outcomes["unknown, not sent"] >= 1
+    assert outcomes["finished"] > outcomes["unknown, sent"] + outcomes["unknown, not sent"]
+
+
+def test_a_step_that_never_survives_fails_in_the_end(owner, monkeypatch):
+    def _die(_task: runners.Task) -> runners.Result:
+        raise Crash()
+
+    monkeypatch.setattr(runners, "run", _die)
+    run_id = start(owner, workflow(sales(owner)))
+    worker = WorkflowWorker()
+    for _ in range(3):
+        with pytest.raises(Crash):
+            worker.process_next(HEAVY_STEPS)
+        worker = restart()
+    assert state(run_id) == ("failed", {"sales": "failed"})
+    assert "several times in a row" in (step_row(run_id, "sales").error or "")
+
+
+def test_a_message_is_not_repeated_when_only_saving_the_result_failed(owner, post, monkeypatch):
+    run_id = start(owner, workflow(sales(owner), by_region(), notify("by_region")))
+    real_finish, calls = engine.finish_step, []
+
+    def _finish(db, run_id, step_name, lease, status, **values):
+        if step_name == "notify" and not calls:
+            calls.append(step_name)
+            raise RuntimeError("the database is away")
+        real_finish(db, run_id, step_name, lease, status, **values)
+
+    monkeypatch.setattr(engine, "finish_step", _finish)
+    work()
+    due_now()
+    work()
+    assert len(post.sent) == 1
+    assert state(run_id)[0] == "failed" and "may have arrived" in (step_row(run_id, "notify").error or "")
+
+
+def test_stopping_hands_back_a_running_step_and_the_old_worker_can_no_longer_write(owner, monkeypatch):
+    run_id = start(owner, workflow(sales(owner), by_region()))
+    worker, real_run = WorkflowWorker(), runners.run
+
+    def _stopped_meanwhile(task: runners.Task) -> runners.Result:
+        worker.stop()
+        return real_run(task)
+
+    monkeypatch.setattr(runners, "run", _stopped_meanwhile)
+    assert worker.process_next(HEAVY_STEPS)
+    row = step_row(run_id, "sales")
+    assert (row.status, row.attempts, row.output) == ("queued", 0, None)
+    monkeypatch.setattr(runners, "run", real_run)
+    work()
+    assert state(run_id)[0] == "succeeded"
+
+
+def test_stopping_during_a_delivery_asks_instead_of_sending_again(owner, post):
+    run_id = start(owner, workflow(sales(owner), by_region(), notify("by_region")))
+    worker = WorkflowWorker()
+    post.on_send = worker.stop
+    work(worker)
+    post.on_send = lambda: None
+    work()
+    assert len(post.sent) == 1
+    assert state(run_id)[0] == "failed" and "may have arrived" in (step_row(run_id, "notify").error or "")
+
+
+# ----------------------------------------------------------------------------- retries
+
+
+def test_a_service_that_is_away_is_tried_again_after_a_pause(owner, post):
+    post.answers = [TransientError("example.com did not answer.")] * 2
+    run_id = start(owner, workflow(sales(owner), by_region(), notify("by_region")))
+    work()
+    row = step_row(run_id, "notify")
+    assert (row.status, row.attempts) == ("queued", 1)
+    assert timedelta(seconds=5) < row.available_at - utcnow() < timedelta(seconds=20)
+    assert post.sent == []
+    due_now()
+    work()
+    assert step_row(run_id, "notify").available_at - utcnow() > timedelta(seconds=45)
+    due_now()
+    work()
+    assert state(run_id)[0] == "succeeded" and len(post.sent) == 1
+    with session_scope() as db:
+        assert db.scalars(select(Delivery)).one().status == "sent"
+
+
+def test_the_third_failure_ends_the_step_and_a_retry_keeps_what_was_done(owner, post, monkeypatch):
+    post.answers = [TransientError("example.com did not answer.")] * 3
+    ran: Counter[str] = Counter()
+    real_run = runners.run
+
+    def _counted(task: runners.Task) -> runners.Result:
+        ran[task.step.id] += 1
+        return real_run(task)
+
+    monkeypatch.setattr(runners, "run", _counted)
+    run_id = start(owner, workflow(sales(owner), by_region(), notify("by_region"), approval("after", "notify")))
+    for _ in range(3):
+        work()
+        due_now()
+    assert state(run_id) == (
+        "failed",
+        {"sales": "succeeded", "by_region": "succeeded", "notify": "failed", "after": "skipped"},
+    )
+    assert step_row(run_id, "notify").error == "example.com did not answer."
+
+    with session_scope() as db:
+        engine.retry_run(db, run_id)
+    work()
+    assert ran == {"sales": 1, "by_region": 1, "notify": 4, "after": 1}
+    assert state(run_id)[0] == "waiting" and len(post.sent) == 1
+
+
+def test_a_refusal_is_not_tried_again(owner, post):
+    post.answers = [StepError("example.com refused the sign-in.")]
+    run_id = start(owner, workflow(sales(owner), by_region(), notify("by_region")))
+    work()
+    assert state(run_id)[0] == "failed" and step_row(run_id, "notify").attempts == 1
+    with session_scope() as db:
+        assert db.scalars(select(Delivery)).one().status == "failed"
+
+
+def test_a_defect_shows_no_internals(owner, monkeypatch):
+    def _broken(_task: runners.Task) -> runners.Result:
+        raise KeyError("secret_column")
+
+    monkeypatch.setattr(runners, "run", _broken)
+    run_id = start(owner, workflow(sales(owner)))
+    for _ in range(3):
+        work()
+        due_now()
+    assert state(run_id)[0] == "failed"
+    assert "secret_column" not in " ".join([*messages(run_id), step_row(run_id, "sales").error or ""])
+
+
+def test_an_unknown_outcome_needs_a_person(owner, post):
+    definition = workflow(sales(owner), by_region(), notify("by_region"), approval("after", "notify"))
+    post.answers = [OutcomeUnknown()]
+    run_id = start(owner, definition)
+    work()
+    assert state(run_id)[0] == "failed"
+    with session_scope() as db, pytest.raises(ConflictError) as refused:
+        engine.retry_run(db, run_id)
+    assert refused.value.code == "delivery_outcome_unknown"
+
+    # It has not arrived: send it again, under the same id.
+    with session_scope() as db:
+        first = str(db.scalars(select(Delivery)).one().id)
+        engine.retry_run(db, run_id, send_again=True)
+    work()
+    assert [message.id for message in post.sent] == [first]
+    assert state(run_id)[0] == "waiting"
+
+    # In another run it has arrived: go on without sending.
+    post.answers, post.sent = [OutcomeUnknown()], []
+    run_id = start(owner, definition)
+    work()
+    row = step_row(run_id, "notify")
+    with session_scope() as db:
+        engine.confirm_delivery(db, run_id, row.id, by="Alice")
+    work()
+    status, steps = state(run_id)
+    assert (status, steps["notify"], steps["after"]) == ("waiting", "succeeded", "waiting")
+    assert post.sent == []
+    with session_scope() as db, pytest.raises(ConflictError):
+        engine.confirm_delivery(db, run_id, row.id, by="Alice")
+
+
+# ----------------------------------------------------------------------------- cancelling
+
+
+def test_cancelling_ends_a_waiting_run(owner, post):
+    run_id = start(owner, alert(owner))
+    work()
+    with session_scope() as db:
+        engine.cancel_run(db, run_id)
+    status, steps = state(run_id)
+    assert (status, steps["approve"], steps["notify"], steps["sales"]) == (
+        "cancelled",
+        "cancelled",
+        "cancelled",
+        "succeeded",
+    )
+    with pytest.raises(ConflictError):
+        answer(run_id)
+    with session_scope() as db, pytest.raises(ConflictError):
+        engine.cancel_run(db, run_id)
+    assert not WorkflowWorker().process_next(LIGHT_STEPS)
+
+
+def test_a_step_that_is_running_while_cancelling_keeps_its_real_result(owner, post):
+    run_id = start(owner, workflow(sales(owner), by_region(), notify("by_region"), approval("after", "notify")))
+
+    def _cancel() -> None:
+        with session_scope() as db:
+            engine.cancel_run(db, run_id)
+
+    post.on_send = _cancel
+    work()
+    status, steps = state(run_id)
+    assert (status, steps["notify"], steps["after"]) == ("cancelled", "succeeded", "cancelled")
+
+
+def test_cancelling_ends_the_attempts(owner, post):
+    run_id = start(owner, workflow(sales(owner), by_region(), notify("by_region")))
+
+    def _cancel() -> None:
+        with session_scope() as db:
+            engine.cancel_run(db, run_id)
+
+    post.on_send, post.answers = _cancel, [TransientError("example.com did not answer.")]
+    work()
+    assert state(run_id)[0] == "cancelled" and step_row(run_id, "notify").status == "cancelled"
+
+
+# ----------------------------------------------------------------------------- analyses
+
+
+def analyse(*needs: str, name: str = "report") -> dict[str, Any]:
+    return step("analyse", name, *needs, input=needs[0], question="Which region leads?")
+
+
+def test_an_analysis_is_a_normal_one_and_its_report_can_be_tested_and_sent(owner, post, alice, scripted):
+    scripted()
+    run_id = start(
+        owner,
+        workflow(
+            sales(owner),
+            step(
+                "transform",
+                "won",
+                "sales",
+                input="sales",
+                operations=[{"op": "filter", "filters": [{"column": "status", "op": "eq", "value": "won"}]}],
+            ),
+            analyse("won"),
+            step("condition", "checked", "report", check="figures_checked", step="report"),
+            notify("checked:yes", message="{{ report.values.summary }}"),
+        ),
+    )
+    worker = work()
+    assert state(run_id)[1]["report"] == "waiting"
+    assert not worker.collect_analyses()
+    assert analysis_worker.process_next()
+    work(worker)
+    status, steps = state(run_id)
+    row = step_row(run_id, "report")
+    output = StepOutput.model_validate(row.output)
+    assert steps["report"] == "succeeded" and output.values["title"] == "Regional revenue"
+    listed = alice.get("/analyses").json()["items"]
+    assert [item["id"] for item in listed] == [str(row.analysis_id)]
+    assert alice.get(f"/reports/{output.references.report_id}").status_code == 200
+    # The scripted report says 8200 for NA, which is only true with the lost orders. So nothing is sent.
+    assert (status, steps["checked"], steps["notify"], post.sent) == ("succeeded", "succeeded", "skipped", [])
+
+
+def test_a_follow_up_does_not_change_the_result_of_the_step(owner, alice, scripted):
+    scripted()
+    run_id = start(owner, workflow(sales(owner), analyse("sales")))
+    worker = work()
+    analysis_worker.process_next()
+    analysis_id = step_row(run_id, "report").analysis_id
+    follow_up = alice.post(f"/analyses/{analysis_id}/messages", json={"question": "And the second one?"})
+    assert follow_up.status_code == 202
+    work(worker)
+    assert state(run_id)[0] == "succeeded"
+
+
+def test_cancelling_the_run_cancels_its_analysis_and_the_other_way_round(owner, alice, scripted):
+    scripted()
+    run_id = start(owner, workflow(sales(owner), analyse("sales")))
+    work()
+    with session_scope() as db:
+        engine.cancel_run(db, run_id)
+    assert state(run_id)[0] == "cancelled"
+    with session_scope() as db:
+        assert db.scalars(select(Analysis.status)).one() == "cancelled"
+
+    run_id = start(owner, workflow(sales(owner), analyse("sales")))
+    work()
+    assert alice.post(f"/analyses/{step_row(run_id, 'report').analysis_id}/cancel").status_code == 200
+    work()
+    assert state(run_id) == ("cancelled", {"sales": "succeeded", "report": "cancelled"})
+
+
+def test_a_failed_analysis_fails_the_step_with_its_reason(owner, scripted):
+    def _no_model() -> Any:
+        raise RuntimeError("no model")
+
+    analysis_worker.gateway_factory = _no_model
+    run_id = start(owner, workflow(sales(owner), analyse("sales")))
+    work()
+    analysis_worker.process_next()
+    work()
+    assert state(run_id)[0] == "failed"
+    assert step_row(run_id, "report").error == "Something went wrong while running the analysis."
+
+
+def test_two_analyses_run_one_after_the_other(owner, scripted):
+    scripted()
+    run_id = start(owner, workflow(sales(owner), analyse("sales"), analyse("sales", name="second")))
+    work()
+    assert sorted(state(run_id)[1].values()) == ["queued", "succeeded", "waiting"]
+    assert step_row(run_id, "second").attempts == 0
+    analysis_worker.process_next()
+    due_now()
+    work()
+    scripted()  # the answers of the first one are used up
+    analysis_worker.process_next()
+    work()
+    assert state(run_id)[0] == "succeeded"
+
+
+def test_an_analysis_over_the_daily_limit_says_so(owner, settings, scripted):
+    settings.daily_analysis_limit = 0
+    run_id = start(owner, workflow(sales(owner), analyse("sales")))
+    work()
+    assert state(run_id)[0] == "failed"
+    assert "analyses available in a 24-hour period" in (step_row(run_id, "report").error or "")
+
+
+# ----------------------------------------------------------------------------- data
+
+
+def test_the_newest_dataset_is_looked_up_at_every_run(owner, alice, sales):
+    definition = workflow(step("get_data", "latest", source="newest_dataset", name="weekly"))
+    for rows in (3, 5):
+        alice.upload(sales.head(rows).to_csv(index=False).encode(), "weekly.csv")
+        run_id = start(owner, definition)
+        work()
+        assert StepOutput.model_validate(step_row(run_id, "latest").output).values["rows"] == rows
+
+
+def test_a_deleted_dataset_is_named_as_the_reason(owner, alice):
+    run_id = start(owner, workflow(sales(owner)))
+    alice.delete(f"/datasets/{owner['dataset_id']}")
+    work()
+    assert state(run_id)[0] == "failed"
+    assert "was deleted" in (step_row(run_id, "sales").error or "")
+
+
+def test_nobody_else_s_dataset_can_be_used(owner, bob, sales_csv):
+    foreign = bob.upload(sales_csv).json()["id"]
+    run_id = start(owner, workflow(step("get_data", "sales", source="dataset", dataset_id=foreign)))
+    work()
+    assert state(run_id)[0] == "failed"
+
+
+def test_tables_of_runs_are_not_in_the_list_count_as_storage_and_expire(owner, alice):
+    keep = step("transform", "small", "sales", input="sales", operations=[{"op": "select", "columns": ["region"]}])
+    before = alice.get("/users/me/usage").json()
+    run_id = start(owner, workflow(sales(owner), keep))
+    work()
+    table_id = StepOutput.model_validate(step_row(run_id, "small").output).references.dataset_id
+    after = alice.get("/users/me/usage").json()
+    assert alice.get("/datasets").json()["total"] == 1
+    assert after["datasets"] == before["datasets"] and after["storage_used_bytes"] > before["storage_used_bytes"]
+    opened = alice.get(f"/datasets/{table_id}").json()
+    assert opened["profile"]["column_count"] == 1 and opened["row_count"] == 12
+
+    with session_scope() as db:
+        key = db.get(Dataset, table_id).storage_key
+        assert dataset_service.delete_expired(db) == 0
+        db.execute(update(Dataset).where(Dataset.id == table_id).values(expires_at=utcnow() - timedelta(days=1)))
+    WorkflowWorker().clean_up()
+    assert alice.get(f"/datasets/{table_id}").status_code == 404
+    assert alice.get(f"/datasets/{owner['dataset_id']}").status_code == 200
+    with pytest.raises(dataset_service.ObjectNotFoundError):
+        dataset_service.get_storage().get(key)

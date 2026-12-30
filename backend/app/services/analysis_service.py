@@ -64,9 +64,9 @@ def get_analysis(db: Session, user_id: uuid.UUID, analysis_id: uuid.UUID, *, wit
     return analysis
 
 
-def create_analysis(db: Session, user_id: uuid.UUID, *, dataset_id: uuid.UUID, question: str) -> Analysis:
+def add_analysis(db: Session, user_id: uuid.UUID, *, dataset: Dataset, question: str) -> Analysis:
+    """Queue a new analysis in the transaction of the caller, provided that the limits allow it."""
     lock_row(db, User, user_id)
-    dataset = dataset_service.get_dataset(db, user_id, dataset_id)
     _enforce_limits(db, user_id)
     analysis = Analysis(
         user_id=user_id,
@@ -78,6 +78,13 @@ def create_analysis(db: Session, user_id: uuid.UUID, *, dataset_id: uuid.UUID, q
     )
     analysis.messages.append(AnalysisMessage(turn=1, role="user", content=question))
     db.add(analysis)
+    db.flush()
+    return analysis
+
+
+def create_analysis(db: Session, user_id: uuid.UUID, *, dataset_id: uuid.UUID, question: str) -> Analysis:
+    dataset = dataset_service.get_dataset(db, user_id, dataset_id)
+    analysis = add_analysis(db, user_id, dataset=dataset, question=question)
     db.commit()
     logger.info("analysis queued", extra={"analysis_id": str(analysis.id), "turn": 1})
     return get_analysis(db, user_id, analysis.id, with_messages=True)
@@ -149,20 +156,28 @@ def list_events(db: Session, analysis: Analysis, *, after: int) -> list[Analysis
     )
 
 
+def request_cancel(db: Session, analysis: Analysis) -> None:
+    """Cancel a turn in the transaction of the caller. A running one stops at its next checkpoint."""
+    # Not picked up yet: cancel directly. The guard keeps this safe against a worker claiming the
+    # job at the same moment.
+    db.execute(
+        update(Analysis)
+        .where(Analysis.id == analysis.id, Analysis.status == AnalysisStatus.QUEUED.value)
+        .values(status=AnalysisStatus.CANCELLED.value, finished_at=utcnow(), error="Cancelled.")
+        .execution_options(synchronize_session=False)
+    )
+    db.execute(
+        update(Analysis)
+        .where(Analysis.id == analysis.id, Analysis.status == AnalysisStatus.RUNNING.value)
+        .values(cancel_requested=True)
+        .execution_options(synchronize_session=False)
+    )
+
+
 def cancel(db: Session, analysis: Analysis) -> Analysis:
-    if analysis.status == AnalysisStatus.QUEUED.value:
-        # Not picked up yet: cancel directly. The guard keeps this safe against a worker
-        # claiming the job at the same moment.
-        db.execute(
-            update(Analysis)
-            .where(Analysis.id == analysis.id, Analysis.status == AnalysisStatus.QUEUED.value)
-            .values(status=AnalysisStatus.CANCELLED.value, finished_at=utcnow(), error="Cancelled.")
-        )
-        db.commit()
-        db.refresh(analysis)
-    if analysis.status == AnalysisStatus.RUNNING.value:
-        analysis.cancel_requested = True
-        db.commit()
+    request_cancel(db, analysis)
+    db.commit()
+    db.refresh(analysis)
     return analysis
 
 

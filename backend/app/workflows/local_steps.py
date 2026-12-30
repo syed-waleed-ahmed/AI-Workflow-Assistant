@@ -27,7 +27,8 @@ from app.workflows.definition import (
     SelectColumns,
     TransformConfig,
 )
-from app.workflows.values import FIGURE_VALUES, StepError, StepOutput, format_value, look_up
+from app.workflows.errors import StepError
+from app.workflows.values import FIGURE_VALUES, StepOutput, format_value, look_up
 
 PREVIEW_ROWS = 50
 # A table may have 200 columns. Every column stays readable by a path, so wide tables show fewer rows.
