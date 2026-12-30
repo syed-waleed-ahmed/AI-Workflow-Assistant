@@ -112,6 +112,20 @@ class _NumberColumn:
         return parsed
 
 
+# Why a column was read with a mark that nothing in the file shows.
+_USUALLY: dict[DecimalMark, str] = {
+    ".": "a point is read as the decimal mark and a comma as a thousands separator where a file shows nothing else",
+    ",": "files with semicolons usually have decimal commas and points for thousands",
+}
+
+
+def shows_decimal_commas(frame: pd.DataFrame, sample: int = 1000) -> bool:
+    """Whether the first cells of a text column can only be numbers with decimal commas: "12,50"."""
+    texts = (frame[name].dropna().head(sample) for name in frame.columns if is_text(frame[name]))
+    columns = (_NumberColumn.read(text) for text in texts)
+    return any(column is not None and _settle(column.votes)[0] == "," for column in columns)
+
+
 def _to_numbers(texts: pd.Series, mark: DecimalMark) -> pd.Series:
     thousands = "," if mark == "." else "."
     core = texts.str.strip("()").str.rstrip("%").str.replace(thousands, "", regex=False)
@@ -329,23 +343,24 @@ def _convert_numbers(
             notes.append(f"Column '{name}' mixes decimal commas and decimal points, so it was kept as text.")
         return None
     mark: DecimalMark = own_mark or usual_mark
+    example, shown = column.example(mark), ""
+    if example:
+        value = _to_numbers(pd.Series([example], dtype="string"), mark).iloc[0]
+        shown = f"'{example}' is {value:.15g}"
+    # No cell of the column and no other column shows the notation, and it changes what the example is.
+    assumed = ""
+    if shown and not (own_mark or file_mark):
+        assumed = f"; {shown}, because {_USUALLY[mark]}. Please check this, the file does not settle it"
     if not is_text(series) and mark == ".":
+        if assumed:
+            notes.append(f"Column '{name}' was read as numbers{assumed}.")
         return None  # the CSV reader was right
     parsed = column.convert(mark, series.index)
     if parsed is None:
         return None
-    example = column.example(mark)
-    note = f"Column '{name}' was read as numbers"
-    if example and mark == ",":
-        value = _to_numbers(pd.Series([example], dtype="string"), mark).iloc[0]
-        shown = f"'{example}' is {value:.15g}"
-        if own_mark or file_mark:
-            note += f" in the decimal comma notation ({shown})"
-        else:
-            note += (
-                f"; {shown}, because files with semicolons usually have decimal commas and points for thousands"
-                ". Please check this, the file does not settle it"
-            )
+    note = f"Column '{name}' was read as numbers{assumed}"
+    if shown and mark == "," and not assumed:
+        note += f" in the decimal comma notation ({shown})"
     notes.append(f"{note}{_lost(series, parsed)}.")
     return parsed
 
