@@ -3,101 +3,104 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * Design tokens. The look is an auditor's working paper: white paper, green-grey ledger
- * surfaces and rules, dark ink, and one ledger green for actions and for the tick that marks
- * a figure as checked against its computation. Amber means unverified, red means failed.
- * Every colour used by a component comes from here so the light and dark themes stay in step.
- * Text pairs hold at least 4.5:1 on every surface, control borders 3:1.
+ * Design tokens. The look is an auditor's working paper: white paper, hairlines and ruled
+ * surfaces with a faint plum tint, dark ink, and mulberry for whatever can be acted on or
+ * followed: buttons, links, evidence references, the focus ring. The colours of a result are
+ * kept for results: green means a figure was checked or something succeeded, amber means
+ * unverified, red means failed. The dark theme is aubergine-black with an orchid step of the
+ * same hue. Every colour used by a component comes from here so the themes stay in step.
+ * Text pairs hold at least 4.5:1 on every surface, control borders and focus ring 3:1
+ * (globals.test.ts).
  */
 :root {
   color-scheme: light;
   --background: #ffffff;
-  --foreground: #17202c;
-  --surface: #f3f6f4;
+  --foreground: #1f1625;
+  --surface: #f7f5f9;
   --card: #ffffff;
   --popover: #ffffff;
-  --muted: #e8eeea;
-  --muted-foreground: #4b5a53;
-  --border: #d3dcd7;
-  --input: #7b8b84;
-  --ring: #0b6e4f;
-  --primary: #0b6e4f;
-  --primary-hover: #08583f;
+  --muted: #ede8f0;
+  --muted-foreground: #5b5161;
+  --border: #dbd5de;
+  --input: #867b8e;
+  --ring: #6e1e62;
+  --primary: #6e1e62;
+  --primary-hover: #55114a;
   --primary-foreground: #ffffff;
-  --accent-soft: #e3f1ea;
-  --accent-text: #0a5e44;
-  --destructive: #b42318;
-  --destructive-hover: #912018;
+  --accent-soft: #f4e7f6;
+  --accent-text: #6e2061;
+  --destructive: #b12a13;
+  --destructive-hover: #921d09;
   --destructive-foreground: #ffffff;
-  --destructive-soft: #fbeae8;
-  --destructive-text: #a3201b;
-  --success-soft: #e3f1ea;
-  --success-text: #0a5e44;
-  --warning-soft: #fdf1d8;
-  --warning-text: #7f4a00;
+  --destructive-soft: #fdebe6;
+  --destructive-text: #a5220b;
+  --success-soft: #e3f6e7;
+  --success-text: #076f35;
+  --warning-soft: #fcf0d6;
+  --warning-text: #7c4b02;
 
   /* Charts: one fixed categorical order, a diverging pair with a neutral midpoint. */
-  --chart-1: #2a78d6;
-  --chart-2: #eb6834;
-  --chart-3: #1baf7a;
-  --chart-4: #eda100;
-  --chart-5: #e87ba4;
-  --chart-6: #008300;
-  --chart-7: #6250d6;
-  --chart-8: #e34948;
-  --chart-grid: #dfe6e2;
-  --chart-axis: #4b5a53;
-  --heat-negative: #d03b3b;
-  --heat-positive: #2a78d6;
-  --heat-neutral: #f0efec;
+  --chart-1: #852d78;
+  --chart-2: #b8882a;
+  --chart-3: #2388d7;
+  --chart-4: #617802;
+  --chart-5: #6756b9;
+  --chart-6: #bd5711;
+  --chart-7: #04a0ba;
+  --chart-8: #b95173;
+  --chart-grid: #dbd5de;
+  --chart-axis: #5b5161;
+  --heat-negative: #cb9c3b;
+  --heat-positive: #bb5fab;
+  --heat-neutral: #efeef0;
 
   --radius: 0.375rem;
   /* Only menus, dialogs, toasts and tooltips float; nothing else casts a shadow. */
-  --shadow-md: 0 6px 20px -6px rgb(23 32 44 / 0.18), 0 1px 2px 0 rgb(23 32 44 / 0.06);
+  --shadow-md: 0 6px 20px -6px rgb(31 22 37 / 0.18), 0 1px 2px 0 rgb(31 22 37 / 0.06);
 }
 
 /* Printing always uses the light tokens, whatever theme is active on screen. */
 @media not print {
   .dark {
     color-scheme: dark;
-    --background: #0d1412;
-    --foreground: #e7eeea;
-    --surface: #111a17;
-    --card: #141e1b;
-    --popover: #18231f;
-    --muted: #1e2b27;
-    --muted-foreground: #a3b3ac;
-    --border: #283732;
-    --input: #62756d;
-    --ring: #6cc3a0;
-    --primary: #6cc3a0;
-    --primary-hover: #86d1b2;
-    --primary-foreground: #06251a;
-    --accent-soft: #12342a;
-    --accent-text: #8fe0be;
-    --destructive: #c4322c;
-    --destructive-hover: #a8271f;
+    --background: #110e14;
+    --foreground: #edeaef;
+    --surface: #17131a;
+    --card: #1c171f;
+    --popover: #221c25;
+    --muted: #2b242f;
+    --muted-foreground: #b4acba;
+    --border: #39303e;
+    --input: #7d7085;
+    --ring: #d58ecf;
+    --primary: #a4569a;
+    --primary-hover: #904687;
+    --primary-foreground: #ffffff;
+    --accent-soft: #391e38;
+    --accent-text: #efbcec;
+    --destructive: #bf2e16;
+    --destructive-hover: #a0210c;
     --destructive-foreground: #ffffff;
-    --destructive-soft: #3a1716;
-    --destructive-text: #ffa59f;
-    --success-soft: #12342a;
-    --success-text: #8fe0be;
-    --warning-soft: #33260c;
-    --warning-text: #f2c46b;
+    --destructive-soft: #3a1a16;
+    --destructive-text: #fea387;
+    --success-soft: #152b1d;
+    --success-text: #82dba0;
+    --warning-soft: #302410;
+    --warning-text: #f3c767;
 
-    --chart-1: #3987e5;
-    --chart-2: #d95926;
-    --chart-3: #199e70;
-    --chart-4: #c98500;
-    --chart-5: #d55181;
-    --chart-6: #0ca30c;
-    --chart-7: #9085e9;
-    --chart-8: #e66767;
-    --chart-grid: #283732;
-    --chart-axis: #a3b3ac;
-    --heat-negative: #e66767;
-    --heat-positive: #3987e5;
-    --heat-neutral: #383835;
+    --chart-1: #b067a6;
+    --chart-2: #af822a;
+    --chart-3: #3d9def;
+    --chart-4: #5e7403;
+    --chart-5: #6758b2;
+    --chart-6: #e67c40;
+    --chart-7: #0a96af;
+    --chart-8: #9c4a64;
+    --chart-grid: #39303e;
+    --chart-axis: #b4acba;
+    --heat-negative: #916a0b;
+    --heat-positive: #a04792;
+    --heat-neutral: #322f35;
 
     --shadow-md: 0 8px 24px -6px rgb(0 0 0 / 0.6), 0 1px 2px 0 rgb(0 0 0 / 0.4);
   }
@@ -239,8 +242,8 @@
 @media print {
   :root {
     --foreground: #000000;
-    --muted-foreground: #3d4943;
-    --border: #c9d3ce;
+    --muted-foreground: #473f4c;
+    --border: #cfc8d3;
     /* A transparent shadow rather than "none", which would break Tailwind's shadow list. */
     --shadow-md: 0 0 #0000;
   }
