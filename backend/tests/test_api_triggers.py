@@ -236,6 +236,21 @@ def test_another_user_has_limits_of_their_own(alice, bob, report, sales_csv, set
     assert add(bob, publish(bob, ORDERS), kind="webhook")["kind"] == "webhook"
 
 
+def test_the_owner_needs_the_csrf_token_and_a_sender_from_outside_needs_none(alice, report, webhook):
+    for method, path, body in (
+        ("POST", f"/workflows/{report}/triggers", {"kind": "webhook"}),
+        ("PATCH", f"/triggers/{webhook['id']}", {"enabled": False}),
+        ("POST", f"/triggers/{webhook['id']}/rotate", None),
+        ("DELETE", f"/triggers/{webhook['id']}", None),
+    ):
+        refused = alice.request(method, path, json=body, csrf=False)
+        assert refused.status_code == 403 and refused.json()["error"]["code"] == "csrf_failed", f"{method} {path}"
+    [shown] = listed(alice, report)
+    assert (shown["id"], shown["enabled"], shown["address_hint"]) == (webhook["id"], True, webhook["address_hint"])
+    # The session of whoever sends it is not looked at either: only the address and the signature count.
+    assert send(alice, webhook["address"], BODY, signed(webhook["signing_secret"], BODY)).status_code == 202
+
+
 # ---------------------------------------------------------------- the secrets of a webhook
 
 

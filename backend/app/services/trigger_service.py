@@ -290,7 +290,7 @@ def rotate(db: Session, trigger: Trigger) -> TriggerCreated:
     _held(db, trigger)
     if trigger.kind != TriggerKind.WEBHOOK.value:
         raise UnprocessableError("Only a webhook has an address to replace.", code="not_for_this_kind")
-    token, secret, columns = _new_address(trigger.id, trigger.user_id, signed=bool(trigger.require_signature))
+    token, secret, columns = _new_address(trigger.id, trigger.user_id, signed=trigger.require_signature is not False)
     for column, value in columns.items():
         setattr(trigger, column, value)
     if trigger.note == _CANNOT_CHECK:
@@ -508,7 +508,7 @@ def _receive(
         raise NotFoundError("Not found.")
     # What is remembered of this request. A webhook without signature only knows the ones that name themselves.
     key = webhook_auth.replay_key(idempotency_key) if idempotency_key else None
-    if trigger.require_signature:
+    if trigger.require_signature is not False:  # only the owner's explicit choice opens the address
         problem = webhook_auth.check(signature, _signing_secret(db, trigger), body, now=now.timestamp())
         if problem is not None:
             raise AuthenticationError(_SIGNATURE_PROBLEMS[problem], code="signature_invalid")

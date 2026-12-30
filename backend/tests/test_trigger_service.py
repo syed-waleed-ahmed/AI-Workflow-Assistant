@@ -404,6 +404,17 @@ def test_runs_that_the_trigger_did_not_start_are_not_counted(alice, report):
     assert not trigger(created.id).enabled and trigger(other.id).enabled
 
 
+def test_a_trigger_that_its_owner_has_switched_off_is_left_as_it_is(report):
+    created = add(report)
+    assert [run_on(created.id, NINE + day * DAY) for day in range(4)] == ["failed"] * 4
+    assert fire(NINE + 4 * DAY) == 1
+    change(created.id, NINE + 4 * DAY, enabled=False)
+    work()
+    last = runs(created.id)[-1]
+    assert last.status == "failed" and pause.SWITCHED_OFF not in events(last.id)
+    assert (trigger(created.id).enabled, trigger(created.id).note) == (False, None)
+
+
 def test_a_run_that_fails_again_at_a_new_try_is_one_failure(alice, report):
     created = add(report)
     assert [run_on(created.id, NINE + day * DAY) for day in range(4)] == ["failed"] * 4
