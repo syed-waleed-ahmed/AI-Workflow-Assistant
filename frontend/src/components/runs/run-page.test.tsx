@@ -161,6 +161,27 @@ describe("RunPage", () => {
     expect(await axe(container)).toHaveNoViolations();
   });
 
+  it("says until when the whole table of a step is kept, and offers no link to a deleted one", async () => {
+    const user = userEvent.setup();
+    const kept = { ...salesDone, data_until: "2027-01-13T10:01:15Z" };
+    const deleted = stepRun("old_table", "transform", {
+      data_gone: true,
+      output: { summary: "2 rows and 1 column.", references: { dataset_id: TABLE_ID } },
+    });
+    serve(run([kept, deleted]));
+    show();
+
+    const sales = await row("Sales");
+    await user.click(within(sales).getByRole("button", { name: "Details of Sales" }));
+    expect(within(sales).getByRole("link", { name: "Open the data" })).toBeInTheDocument();
+    expect(sales).toHaveTextContent(/The whole table is kept until Jan 13, 2027/);
+
+    const old = await row("Old table");
+    await user.click(within(old).getByRole("button", { name: "Details of Old table" }));
+    expect(old).toHaveTextContent("The whole table has been deleted.");
+    expect(within(old).queryByRole("link", { name: "Open the data" })).not.toBeInTheDocument();
+  });
+
   it("says that a test sends nothing", async () => {
     serve(run([salesDone], { is_test: true, version: null, trigger: "test" }));
     show();

@@ -140,6 +140,10 @@ class StepRunOut(StepProgress):
     skip_reason: SkipReason | None
     output: StepOutput | None
     delivery: DeliveryOut | None = None
+    data_gone: bool = Field(default=False, description="The table that the step made or used has been deleted.")
+    data_until: datetime | None = Field(
+        default=None, description="When the table that the step made is deleted. Known once the run has ended."
+    )
 
 
 class RunSummary(BaseModel):

@@ -6631,6 +6631,25 @@
                 "type": "null"
               }
             ]
+          },
+          "data_gone": {
+            "type": "boolean",
+            "title": "Data Gone",
+            "description": "The table that the step made or used has been deleted.",
+            "default": false
+          },
+          "data_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Until",
+            "description": "When the table that the step made is deleted. Known once the run has ended."
           }
         },
         "type": "object",

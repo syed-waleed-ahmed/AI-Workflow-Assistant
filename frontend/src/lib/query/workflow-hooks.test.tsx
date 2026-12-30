@@ -27,6 +27,7 @@ function step(status: StepStatus): StepRun {
     skip_reason: null,
     output: status === "succeeded" ? { summary: "1,200 rows" } : null,
     delivery: null,
+    data_gone: false,
   };
 }
 

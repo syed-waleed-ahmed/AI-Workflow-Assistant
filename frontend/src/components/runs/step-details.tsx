@@ -1,3 +1,4 @@
+import { DateTime } from "@/components/common/date-time";
 import { TextLink } from "@/components/common/links";
 import { EvidenceTable } from "@/components/reports/evidence-table";
 import { ScalarList, SubHeading } from "@/components/reports/scalar-list";
@@ -15,6 +16,7 @@ function detailsOf(step: StepRun) {
   const output = step.output;
   const said = SAID[step.type] ?? [];
   const references = output?.references;
+  const table = references?.dataset_id;
   return {
     values: Object.entries((output?.values ?? {}) as Record<string, Scalar>).filter(
       ([name]) => !said.includes(name),
@@ -31,22 +33,25 @@ function detailsOf(step: StepRun) {
       references?.analysis_id
         ? { href: `/app/analyses/${references.analysis_id}`, label: "Open the analysis" }
         : null,
-      references?.dataset_id
-        ? { href: `/app/datasets/${references.dataset_id}`, label: "Open the data" }
-        : null,
+      table && !step.data_gone ? { href: `/app/datasets/${table}`, label: "Open the data" } : null,
     ].filter((link) => link !== null),
+    /** The whole table is deleted some time after a run, or by its owner. The first rows stay here. */
+    gone: Boolean(table && step.data_gone),
+    until: table && !step.data_gone ? (step.data_until ?? null) : null,
   };
 }
 
 /** Whether there is more to show of a step than its text. */
 export function hasDetails(step: StepRun): boolean {
-  const { values, table, notes, message, target, links } = detailsOf(step);
-  return Boolean(values.length || table || notes.length || message || target || links.length);
+  const { values, table, notes, message, target, links, gone } = detailsOf(step);
+  return Boolean(
+    values.length || table || notes.length || message || target || links.length || gone,
+  );
 }
 
 /** Everything that a step has handed on. */
 export function StepDetails({ step }: { step: StepRun }) {
-  const { values, table, notes, message, target, links } = detailsOf(step);
+  const { values, table, notes, message, target, links, gone, until } = detailsOf(step);
   return (
     <>
       {links.length > 0 ? (
@@ -56,6 +61,16 @@ export function StepDetails({ step }: { step: StepRun }) {
               {link.label}
             </TextLink>
           ))}
+        </p>
+      ) : null}
+      {gone ? (
+        <p className="text-sm leading-6 text-muted-foreground">
+          The whole table has been deleted. Only what this page shows of it is left.
+        </p>
+      ) : until ? (
+        <p className="text-sm leading-6 text-muted-foreground">
+          The whole table is kept until <DateTime iso={until} />. After that, only what this page
+          shows of it is left.
         </p>
       ) : null}
       {target ? (

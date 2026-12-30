@@ -2487,6 +2487,17 @@ export interface components {
             skip_reason: ("branch_not_taken" | "earlier_step_failed" | "earlier_step_cancelled") | null;
             output: components["schemas"]["StepOutput"] | null;
             delivery?: components["schemas"]["DeliveryOut"] | null;
+            /**
+             * Data Gone
+             * @description The table that the step made or used has been deleted.
+             * @default false
+             */
+            data_gone: boolean;
+            /**
+             * Data Until
+             * @description When the table that the step made is deleted. Known once the run has ended.
+             */
+            data_until?: string | null;
         };
         /** SuggestedQuestions */
         SuggestedQuestions: {

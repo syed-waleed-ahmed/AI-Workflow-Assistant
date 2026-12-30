@@ -15,6 +15,7 @@ from app.core.db import count_rows, lock_row, utcnow
 from app.core.exceptions import AppError, ConflictError, NotFoundError, QuotaExceededError
 from app.models import (
     Connection,
+    Dataset,
     Delivery,
     RunEvent,
     RunStart,
@@ -329,6 +330,34 @@ def list_runs(
     return list(db.scalars(statement.limit(limit).offset(offset)).all()), total
 
 
+def _say_what_became_of_tables(db: Session, run: WorkflowRun, steps: list[StepRunOut]) -> None:
+    """Whether the table of each step is still there, and until when one that the run made is kept.
+
+    The page of a run links to these tables long after they are deleted, so it has to know.
+    """
+    wanted = {out.id: out.output.references.dataset_id for out in steps if out.output}
+    ids = {table for table in wanted.values() if table is not None}
+    if not ids:
+        return
+    kept = {
+        row.id: row
+        for row in db.execute(
+            select(Dataset.id, Dataset.run_id, Dataset.expires_at).where(
+                Dataset.id.in_(ids), Dataset.user_id == run.user_id
+            )
+        )
+    }
+    for out in steps:
+        table = wanted.get(out.id)
+        if table is None:
+            continue
+        row = kept.get(table)
+        out.data_gone = row is None
+        # Until a run ends, the date is not final: its tables stay for as long as it needs them.
+        if row is not None and row.run_id == run.id and run.finished_at is not None:
+            out.data_until = row.expires_at
+
+
 def run_out(db: Session, run: WorkflowRun) -> RunOut:
     steps = db.scalars(select(StepRun).where(StepRun.run_id == run.id).order_by(StepRun.position)).all()
     deliveries: Mapping[uuid.UUID, Delivery] = {
@@ -341,6 +370,7 @@ def run_out(db: Session, run: WorkflowRun) -> RunOut:
         if step.id in deliveries:
             out.delivery = DeliveryOut.model_validate(deliveries[step.id])
         listed.append(out)
+    _say_what_became_of_tables(db, run, listed)
     return RunOut(
         **RunSummary.model_validate(run).model_dump(),
         definition=WorkflowDefinition.model_validate(run.definition),

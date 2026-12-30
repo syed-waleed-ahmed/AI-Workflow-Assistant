@@ -63,6 +63,7 @@ export function stepRun(
     skip_reason: null,
     output: { summary: "" },
     delivery: null,
+    data_gone: false,
     ...overrides,
   };
 }

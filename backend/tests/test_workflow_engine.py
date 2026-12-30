@@ -6,7 +6,7 @@ import contextlib
 import uuid
 from collections import Counter
 from collections.abc import Callable, Iterator
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 import pytest
@@ -680,6 +680,15 @@ def table_of(run_id: uuid.UUID, step_id: str = "small") -> uuid.UUID:
     return table_id
 
 
+def served(run_id: uuid.UUID, step_id: str) -> tuple[bool, datetime | None]:
+    """What the API says about the table of a step: whether it is gone, and until when it is kept."""
+    with session_scope() as db:
+        run = db.get(WorkflowRun, run_id)
+        assert run is not None
+        step = next(step for step in workflow_service.run_out(db, run).steps if step.step_id == step_id)
+        return step.data_gone, step.data_until
+
+
 def expire_tables(run_id: uuid.UUID) -> int:
     """Let the time for which the tables of a run are kept pass, and clean up. Returns how many went."""
     with session_scope() as db:
@@ -723,6 +732,7 @@ def test_a_run_keeps_its_tables_while_it_waits_and_for_some_days_after_its_end(o
     work()
     assert state(run_id)[0] == "waiting"
     assert expire_tables(run_id) == 0
+    assert served(run_id, "small") == (False, None)  # no date while the run may still need the table
     answer(run_id)
     work()
     assert state(run_id)[0] == "succeeded" and post.sent
@@ -730,7 +740,18 @@ def test_a_run_keeps_its_tables_while_it_waits_and_for_some_days_after_its_end(o
         table = db.get(Dataset, table_of(run_id))
         assert table is not None and table.expires_at is not None
         assert table.expires_at > utcnow() + timedelta(days=settings.run_data_days - 1)
+        assert served(run_id, "small") == (False, table.expires_at)
+    assert served(run_id, "sales") == (False, None)  # an upload is not deleted with the run
     assert expire_tables(run_id) == 1
+    assert served(run_id, "small") == (True, None)
+
+
+def test_the_page_of_a_run_is_told_when_the_dataset_it_read_was_deleted(owner, alice):
+    run_id = start(owner, workflow(sales(owner)))
+    work()
+    assert served(run_id, "sales") == (False, None)
+    assert alice.delete(f"/datasets/{owner['dataset_id']}").status_code == 204
+    assert served(run_id, "sales") == (True, None)
 
 
 def test_deleting_a_run_or_its_workflow_frees_the_storage_of_its_tables(owner, alice):
