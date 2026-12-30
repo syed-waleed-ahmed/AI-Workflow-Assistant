@@ -11,6 +11,7 @@ import {
   fill,
   serve,
   show,
+  tries,
 } from "@/test/connections-page";
 import { errorResponse } from "@/test/utils";
 
@@ -131,6 +132,28 @@ describe("changing a connection", () => {
     // New details were never tried out.
     const row = (await screen.findByRole("heading", { name: "Shop database" })).closest("li")!;
     await waitFor(() => expect(within(row).getByText("Not tried out yet")).toBeVisible());
+  });
+
+  it("no longer says what a try found about the details before", async () => {
+    const user = userEvent.setup();
+    const found = "Signed in to shop on db.example.com.";
+    serve([database], (state) => ({
+      "POST /api/v1/connections/conn-postgresql/test": tries(state, "conn-postgresql", true, found),
+      [DATABASE]: changes(state, "conn-postgresql"),
+    }));
+    show();
+    const row = (await screen.findByRole("heading", { name: "Shop database" })).closest("li")!;
+    const status = within(row).getByRole("status");
+    await user.click(within(row).getByRole("button", { name: "Try it out: Shop database" }));
+    await waitFor(() => expect(status).toHaveTextContent(found));
+
+    const { dialog } = await open(user, "Shop database");
+    await user.click(within(dialog).getByRole("button", { name: "Enter new details" }));
+    await typeDatabase(user, dialog);
+    await save(user, dialog);
+    await closed();
+    await waitFor(() => expect(within(row).getByText("Not tried out yet")).toBeVisible());
+    expect(status).toBeEmptyDOMElement();
   });
 
   it("forgets new details that the person decides against", async () => {
