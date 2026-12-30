@@ -1,15 +1,177 @@
-"""Connections in the database, encrypted."""
+"""Connections in the database. Everything is scoped to the owner, and only `summary` is readable."""
 
 from __future__ import annotations
 
+import logging
 import uuid
+from typing import NamedTuple
 
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
+from app.connections import checks
 from app.connections.details import Details
+from app.connections.encryption import NoKeys, Unreadable, seal, seal_again, unseal
+from app.connections.network import INTERNET, Network
+from app.core.config import get_settings
+from app.core.db import count_rows, lock_row, utcnow
+from app.core.exceptions import NotFoundError, QuotaExceededError, ServiceUnavailableError, UnprocessableError
+from app.models import Connection, User
 from app.workflows.definition import ConnectionKind
+from app.workflows.errors import StepError, TransientError
+
+logger = logging.getLogger(__name__)
+
+_MAX_TEST_ERROR = 500  # the size of the column
+
+
+def _seal(details: Details, connection_id: uuid.UUID, user_id: uuid.UUID) -> str:
+    try:
+        return seal(details, connection_id, user_id)
+    except NoKeys:
+        raise ServiceUnavailableError(
+            "Connections are not set up on this server, so sign-in details cannot be stored.",
+            code="connections_not_configured",
+        ) from None
+
+
+def _unseal(connection: Connection) -> Details:
+    try:
+        return unseal(connection.encrypted, connection.id, connection.user_id)
+    except NoKeys:
+        raise StepError("Connections are not set up on this server.") from None
+    except Unreadable:
+        text = f"The sign-in details of '{connection.name}' cannot be read any more. Enter them again."
+        raise StepError(text) from None
 
 
 def open_connection(db: Session, user_id: uuid.UUID, connection_id: uuid.UUID | None, kind: ConnectionKind) -> Details:
     """The details of a connection the user owns. Raises `StepError` when there is no such one."""
-    raise NotImplementedError
+    if connection_id is None:
+        raise StepError("The step has no connection. Choose one and publish the workflow again.")
+    connection = db.scalar(select(Connection).where(Connection.id == connection_id, Connection.user_id == user_id))
+    if connection is None:
+        raise StepError("The connection of this step was deleted. Choose another one and publish the workflow again.")
+    if connection.kind != kind:
+        raise StepError(f"The connection '{connection.name}' is of another kind than the step needs.")
+    return _unseal(connection)
+
+
+def get_connection(db: Session, user_id: uuid.UUID, connection_id: uuid.UUID) -> Connection:
+    """Fetch a connection the user owns. Someone else's connection is reported as not found."""
+    connection = db.scalar(select(Connection).where(Connection.id == connection_id, Connection.user_id == user_id))
+    if connection is None:
+        raise NotFoundError("Connection not found.")
+    return connection
+
+
+def list_connections(db: Session, user_id: uuid.UUID, *, limit: int, offset: int) -> tuple[list[Connection], int]:
+    rows = db.scalars(
+        select(Connection)
+        .where(Connection.user_id == user_id)
+        .order_by(Connection.created_at.desc(), Connection.id)
+        .limit(limit)
+        .offset(offset)
+    ).all()
+    return list(rows), count_rows(db, Connection, Connection.user_id == user_id)
+
+
+def create_connection(db: Session, user_id: uuid.UUID, *, name: str, details: Details) -> Connection:
+    connection_id = uuid.uuid4()
+    encrypted = _seal(details, connection_id, user_id)
+    lock_row(db, User, user_id)
+    limit = get_settings().max_connections_per_user
+    if count_rows(db, Connection, Connection.user_id == user_id) >= limit:
+        raise QuotaExceededError(
+            f"You have reached the limit of {limit} connections. Delete one to create another.",
+            code="connection_limit_reached",
+        )
+    connection = Connection(
+        id=connection_id,
+        user_id=user_id,
+        name=name,
+        kind=details.kind,
+        summary=details.target,
+        encrypted=encrypted,
+    )
+    db.add(connection)
+    db.commit()
+    logger.info("connection created", extra={"connection_id": str(connection.id), "kind": connection.kind})
+    return connection
+
+
+def change_connection(db: Session, connection: Connection, *, name: str | None, details: Details | None) -> Connection:
+    """Rename it, or replace the details as a whole.
+
+    The secret has to be entered again with every change of the details. If the old one stayed, a
+    stolen session could change the host and have the password sent there.
+    """
+    if details is not None:
+        if details.kind != connection.kind:
+            raise UnprocessableError(
+                "A connection keeps its kind. Create a new one instead.", code="connection_kind_fixed"
+            )
+        connection.encrypted = _seal(details, connection.id, connection.user_id)
+        connection.summary = details.target
+        connection.tested_at = connection.test_error = None
+        logger.info("connection details replaced", extra={"connection_id": str(connection.id)})
+    if name is not None:
+        connection.name = name
+    connection.updated_at = utcnow()
+    db.commit()
+    return connection
+
+
+def delete_connection(db: Session, connection: Connection) -> None:
+    """Delete it, also when a published workflow uses it. That step then fails and says why."""
+    db.delete(connection)
+    db.commit()
+    logger.info("connection deleted", extra={"connection_id": str(connection.id)})
+
+
+class Trial(NamedTuple):
+    ok: bool
+    message: str
+
+
+def try_connection(db: Session, connection: Connection, *, network: Network = INTERNET) -> Trial:
+    """Try it out as far as that is possible without sending a message, and keep the result."""
+    connection_id, tested = connection.id, connection.encrypted
+    db.commit()  # the network may take its time; the database connection goes back until then
+    try:
+        result = Trial(True, checks.check(_unseal(connection), network=network))
+    except (StepError, TransientError) as exc:
+        result = Trial(False, str(exc)[:_MAX_TEST_ERROR])
+    # Only if the details are still the ones that were tried out.
+    db.execute(
+        update(Connection)
+        .where(Connection.id == connection_id, Connection.encrypted == tested)
+        .values(tested_at=utcnow(), test_error=None if result.ok else result.message)
+    )
+    db.commit()
+    return result
+
+
+class Reencrypted(NamedTuple):
+    done: int
+    unreadable: int
+
+
+def reencrypt_all(db: Session) -> Reencrypted:
+    """Encrypt every connection with the first key, so that the older ones can be taken away.
+
+    A connection that a user changes meanwhile is left alone: it has the first key already.
+    """
+    done = unreadable = 0
+    for connection_id, encrypted in db.execute(select(Connection.id, Connection.encrypted)).all():
+        try:
+            renewed = seal_again(encrypted)
+        except Unreadable:
+            logger.warning("Connection %s cannot be read with any of the keys.", connection_id)
+            unreadable += 1
+            continue
+        statement = update(Connection).where(Connection.id == connection_id, Connection.encrypted == encrypted)
+        db.execute(statement.values(encrypted=renewed))
+        done += 1
+    db.commit()
+    return Reencrypted(done, unreadable)

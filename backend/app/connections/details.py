@@ -93,7 +93,6 @@ def _with_port(host: str, port: int, usual: int) -> str:
 
 
 class _Strict(BaseModel):
-    # Without `hide_input_in_errors` the text of a validation error quotes what was typed.
     model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
 
 
@@ -300,4 +299,5 @@ class EmailDetails(Details):
 AnyDetails = Annotated[
     HttpDetails | PostgresDetails | SlackDetails | WebhookDetails | EmailDetails, Field(discriminator="kind")
 ]
-ANY_DETAILS: TypeAdapter[AnyDetails] = TypeAdapter(AnyDetails)
+# The setting of the outermost type decides whether an error quotes what was typed.
+ANY_DETAILS: TypeAdapter[AnyDetails] = TypeAdapter(AnyDetails, config=ConfigDict(hide_input_in_errors=True))

@@ -10,6 +10,7 @@ import re
 import uuid
 
 import pytest
+from cryptography.fernet import Fernet
 from sqlalchemy import select
 
 from app.core.db import session_scope
@@ -18,13 +19,16 @@ from app.models import Analysis, Dataset, Report
 from app.workers.analysis_worker import worker
 from app.workers.workflow_worker import HEAVY_STEPS, LIGHT_STEPS, WorkflowWorker
 from tests.conftest import PASSWORD
+from tests.connection_examples import DETAILS
 from tests.workflow_examples import approval, step
 
 
 @pytest.fixture
 def alice_resources(alice, sales_csv, scripted, settings) -> dict[str, str]:
-    """Alice owns a dataset, a completed analysis, a report and a workflow with a run that waits for her."""
+    """Alice owns a dataset, a completed analysis, a report, a connection and a workflow with a run that waits for her."""
     settings.workflows_enabled = True
+    settings.credentials_keys = Fernet.generate_key().decode()
+    connection_id = alice.post("/connections", json={"name": "Revenue", "details": DETAILS["slack"]}).json()["id"]
     scripted()
     dataset_id = alice.upload(sales_csv).json()["id"]
     analysis_id = alice.post("/analyses", json={"dataset_id": dataset_id, "question": "Which region leads?"}).json()[
@@ -32,9 +36,8 @@ def alice_resources(alice, sales_csv, scripted, settings) -> dict[str, str]:
     ]
     worker.process_next()
     report_id = alice.get(f"/analyses/{analysis_id}").json()["messages"][1]["report_id"]
-    return {"dataset": dataset_id, "analysis": analysis_id, "report": report_id} | _workflow_resources(
-        alice, dataset_id
-    )
+    ids = {"dataset": dataset_id, "analysis": analysis_id, "report": report_id, "connection": connection_id}
+    return ids | _workflow_resources(alice, dataset_id)
 
 
 def _workflow_resources(alice, dataset_id: str) -> dict[str, str]:
@@ -53,7 +56,7 @@ def _workflow_resources(alice, dataset_id: str) -> dict[str, str]:
 
 def cross_user_requests(ids: dict[str, str]) -> list[tuple[str, str, dict | None, dict | None]]:
     d, a, r = ids["dataset"], ids["analysis"], ids["report"]
-    w, run, waiting = ids["workflow"], ids["run"], ids["approval"]
+    w, run, waiting, c = ids["workflow"], ids["run"], ids["approval"], ids["connection"]
     return [
         ("GET", f"/datasets/{d}", None, None),
         ("GET", f"/datasets/{d}/preview", None, None),
@@ -87,6 +90,9 @@ def cross_user_requests(ids: dict[str, str]) -> list[tuple[str, str, dict | None
         ("POST", f"/runs/{run}/steps/{waiting}/confirm-delivery", None, None),
         ("DELETE", f"/runs/{run}", None, None),
         ("POST", f"/approvals/{waiting}", {"decision": "approve"}, None),
+        ("PATCH", f"/connections/{c}", {"name": "stolen", "details": DETAILS["slack"]}, None),
+        ("DELETE", f"/connections/{c}", None, None),
+        ("POST", f"/connections/{c}/test", None, None),
     ]
 
 
@@ -121,6 +127,7 @@ def test_anonymous_requests_get_401_on_every_resource_route(alice_resources, ano
         "/workflows",
         "/runs",
         "/approvals",
+        "/connections",
         "/users/me/usage",
         "/auth/me",
     ):
@@ -128,7 +135,7 @@ def test_anonymous_requests_get_401_on_every_resource_route(alice_resources, ano
 
 
 def test_lists_and_usage_only_include_own_resources(alice_resources, alice, bob):
-    for path in ("/datasets", "/analyses", "/reports", "/workflows", "/runs", "/approvals"):
+    for path in ("/datasets", "/analyses", "/reports", "/workflows", "/runs", "/approvals", "/connections"):
         assert alice.get(path).json()["total"] == 1
         body = bob.get(path).json()
         assert body == {"items": [], "total": 0}
@@ -153,6 +160,8 @@ def test_failed_cross_user_attempts_change_nothing(alice_resources, alice, bob):
     assert alice.get(f"/analyses/{alice_resources['analysis']}").json()["status"] == "completed"
     assert alice.get(f"/workflows/{alice_resources['workflow']}").json()["name"] == "Revenue"
     assert alice.get(f"/runs/{alice_resources['run']}").json()["status"] == "waiting"
+    connection = alice.get("/connections").json()["items"][0]
+    assert connection["name"] == "Revenue" and connection["tested_at"] is None
     assert alice.get(f"/reports/{alice_resources['report']}").status_code == 200
     with session_scope() as db:
         assert len(db.scalars(select(Dataset)).all()) == 1

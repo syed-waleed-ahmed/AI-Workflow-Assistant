@@ -137,12 +137,13 @@ class Internet:
     """Names, the public addresses they lead to, and the local servers behind those."""
 
     def __init__(self) -> None:
+        trusted = _certificate()[1]  # made here, before the threads of a server and a client ask for it together
         self.lookups: list[str] = []
         self.reached: list[str] = []
         self._answers: dict[str, list[list[str]]] = {}
         self._ports: dict[str, int] = {}
         self._servers: list[LocalServer] = []
-        self.network = Network(look_up=self._look_up, route=self._route, trust=lambda: _certificate()[1])
+        self.network = Network(look_up=self._look_up, route=self._route, trust=lambda: trusted)
 
     def add(self, host: str, *talks: bytes | Talk, tls: bool = True) -> LocalServer:
         server = LocalServer(*talks, tls=tls)
