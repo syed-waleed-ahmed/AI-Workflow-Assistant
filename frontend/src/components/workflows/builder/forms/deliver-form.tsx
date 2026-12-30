@@ -2,8 +2,8 @@
 
 import { NativeSelect } from "@/components/ui/input";
 import type { StepOf } from "@/lib/api/types";
+import { KIND_INFO } from "@/lib/connections/kinds";
 import { MAX_LENGTH } from "@/lib/workflows/limits";
-import { CONNECTION_KINDS } from "../connection-kinds";
 import { ConnectionSelect } from "../connection-select";
 import { SettingField } from "../field";
 import { TextWithValues } from "../text-with-values";
@@ -37,7 +37,7 @@ export function DeliverForm({ step, onChange }: FormProps<"deliver">) {
           >
             {CHANNELS.map((channel) => (
               <option key={channel} value={channel}>
-                {CONNECTION_KINDS[channel].label}
+                {KIND_INFO[channel].label}
               </option>
             ))}
           </NativeSelect>

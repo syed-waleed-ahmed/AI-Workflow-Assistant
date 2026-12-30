@@ -5,8 +5,8 @@ import { TextLink } from "@/components/common/links";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/input";
 import type { ConnectionKind } from "@/lib/api/types";
+import { KIND_INFO } from "@/lib/connections/kinds";
 import { useConnections } from "@/lib/query/connection-hooks";
-import { CONNECTION_KINDS } from "./connection-kinds";
 import { SettingField } from "./field";
 
 interface ConnectionSelectProps {
@@ -42,7 +42,7 @@ export function ConnectionSelect({ kind, value, onChange, none }: ConnectionSele
   } else if (connections.isSuccess && fitting.length === 0) {
     hint = (
       <>
-        You have no {CONNECTION_KINDS[kind].inSentence} connection yet.{" "}
+        You have no {KIND_INFO[kind].inSentence} connection yet.{" "}
         <TextLink href="/app/connections">Add one under Connections</TextLink>
       </>
     );
@@ -74,7 +74,7 @@ export function ConnectionSelect({ kind, value, onChange, none }: ConnectionSele
           {current && !listed ? (
             <option value={current}>
               {chosen
-                ? `${chosen.name} (a ${CONNECTION_KINDS[chosen.kind].inSentence} connection)`
+                ? `${chosen.name} (a ${KIND_INFO[chosen.kind].inSentence} connection)`
                 : connections.isSuccess
                   ? "A connection that no longer exists"
                   : "The chosen connection"}

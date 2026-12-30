@@ -27,7 +27,7 @@ describe("a step that sends a message", () => {
     served.state.connections = [slack, hook, mail, files];
     const view = showStep(steps, "notify");
 
-    expect(optionsOf(sendTo())).toEqual(["Slack", "Webhook", "Email"]);
+    expect(optionsOf(sendTo())).toEqual(["Slack channel", "Webhook", "Email"]);
     expect(sendTo()).toHaveValue("webhook");
     await within(connections()).findByRole("option", { name: "Ops hook (hooks.example.com)" });
     expect(optionsOf(connections())).toEqual([
@@ -45,7 +45,7 @@ describe("a step that sends a message", () => {
     });
 
     // The same message on another channel. Its connection is another one, so it is chosen again.
-    await user.selectOptions(sendTo(), "Slack");
+    await user.selectOptions(sendTo(), "Slack channel");
     expect(view.config()).toEqual({
       channel: "slack",
       connection_id: null,
@@ -110,7 +110,7 @@ describe("a step that sends a message", () => {
       "href",
       "/app/connections",
     );
-    await user.selectOptions(sendTo(), "Slack");
+    await user.selectOptions(sendTo(), "Slack channel");
     expect(screen.getByText(/You have no Slack connection yet\./)).toBeInTheDocument();
     await user.selectOptions(sendTo(), "Email");
     expect(screen.getByText(/You have no email connection yet\./)).toBeInTheDocument();

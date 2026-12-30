@@ -252,6 +252,7 @@ describe("results of the last run", () => {
     error: null,
     skip_reason: null,
     output: { summary: "", values },
+    data_gone: false,
   });
   const run = (overrides: Partial<Run> = {}): Run => ({
     id: "run",
