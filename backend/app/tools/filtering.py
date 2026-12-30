@@ -129,7 +129,7 @@ def _value_mask(series: pd.Series, condition: Filter) -> pd.Series:
     return mask.fillna(False).astype(bool)
 
 
-def _check_value(condition: Filter) -> None:
+def check_value(condition: Filter) -> None:
     """Reject a value of a shape that the operator cannot use."""
     op, value = condition.op, condition.value
     if value is None:
@@ -148,7 +148,7 @@ def _mask(df: pd.DataFrame, condition: Filter) -> pd.Series:
         return series.isna()
     if condition.op == "not_null":
         return series.notna()
-    _check_value(condition)
+    check_value(condition)
     if condition.op in ("contains", "starts_with", "ends_with"):
         return _text_search_mask(series, condition)
     if pd.api.types.is_datetime64_any_dtype(series):

@@ -43,6 +43,34 @@ def _group_label(frame: pd.DataFrame, group_by: list[str]) -> pd.Series:
     return labels
 
 
+def _metric_columns(data: pd.DataFrame, metrics: list[Metric], group_by: list[str]) -> list[str]:
+    """The name of each metric's column in the result. Raises when the data cannot be aggregated this way."""
+    if not metrics:
+        raise ToolInputError("Provide at least one metric, e.g. {'column': 'sales', 'agg': 'sum'}.")
+    if len(metrics) > MAX_METRICS:
+        raise ToolInputError(f"At most {MAX_METRICS} metrics per call.")
+    if len(group_by) > MAX_GROUP_COLUMNS:
+        raise ToolInputError(f"At most {MAX_GROUP_COLUMNS} group-by columns per call.")
+    if len(set(group_by)) != len(group_by):
+        raise ToolInputError("Each group-by column may appear only once.")
+    require_columns(data, group_by + [metric.column for metric in metrics])
+    for metric in metrics:
+        if metric.agg in NUMERIC_ONLY_AGGS:
+            require_numeric(data, metric.column)
+    if len({_metric_name(metric) for metric in metrics}) != len(metrics):
+        raise ToolInputError("Each metric (column + aggregation) may appear only once.")
+    return [free_name(_metric_name(metric), group_by) for metric in metrics]
+
+
+def group_rows(data: pd.DataFrame, metrics: list[Metric], group_by: list[str]) -> pd.DataFrame:
+    """Every group with its number of rows and its metrics, in the order of the groups."""
+    names = _metric_columns(data, metrics, group_by)
+    grouped = data.groupby(group_by, dropna=False, observed=True)
+    result = grouped.agg(**{name: (metric.column, metric.agg) for name, metric in zip(names, metrics, strict=True)})
+    result.insert(0, free_name("rows", group_by), grouped.size())
+    return result.reset_index()
+
+
 def aggregate(
     df: pd.DataFrame,
     metrics: list[Metric],
@@ -55,26 +83,11 @@ def aggregate(
 ) -> ToolResult:
     """Aggregate metrics, optionally per group, with each group's share of every summed total."""
     group_by = group_by or []
-    if not metrics:
-        raise ToolInputError("Provide at least one metric, e.g. {'column': 'sales', 'agg': 'sum'}.")
-    if len(metrics) > MAX_METRICS:
-        raise ToolInputError(f"At most {MAX_METRICS} metrics per call.")
-    if len(group_by) > MAX_GROUP_COLUMNS:
-        raise ToolInputError(f"At most {MAX_GROUP_COLUMNS} group-by columns per call.")
     top_n = max(1, min(top_n, 50))
-
     data = prepare(df, filters, derived)
-    require_columns(data, group_by + [metric.column for metric in metrics])
-    for metric in metrics:
-        if metric.agg in NUMERIC_ONLY_AGGS:
-            require_numeric(data, metric.column)
+    names = _metric_columns(data, metrics, group_by)
     if group_by and data.empty:
         raise ToolInputError(f"No rows match{describe_filters(filters)}, so there is nothing to group.")
-
-    if len({_metric_name(metric) for metric in metrics}) != len(metrics):
-        raise ToolInputError("Each metric (column + aggregation) may appear only once.")
-    names = [free_name(_metric_name(metric), group_by) for metric in metrics]
-    row_count = free_name("rows", group_by)
 
     if not group_by:
         row = [to_scalar(data[metric.column].agg(metric.agg)) for metric in metrics]
@@ -86,11 +99,7 @@ def aggregate(
             table=Table(columns=["rows", *names], rows=[[len(data), *row]], total_rows=1),
         )
 
-    grouped = data.groupby(group_by, dropna=False, observed=True)
-    result = grouped.agg(**{name: (metric.column, metric.agg) for name, metric in zip(names, metrics, strict=True)})
-    result.insert(0, row_count, grouped.size())
-    result = result.reset_index()
-
+    result = group_rows(data, metrics, group_by)
     for name, metric in zip(names, metrics, strict=True):
         if metric.agg == "sum":
             total = float(result[name].sum())
