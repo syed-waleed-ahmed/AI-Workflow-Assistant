@@ -15,11 +15,12 @@ from app import __version__
 from app.core.config import Settings
 from app.core.logging import JsonFormatter
 from app.exports.markdown import report_to_markdown
-from app.exports.pdf import report_to_pdf
+from app.exports.pdf import ReportPDF, report_to_pdf
 from app.exports.spreadsheet import neutralise_formula, report_to_xlsx
 from app.exports.wording import figures_checked
 from app.main import app
 from app.schemas.report import ReportContent
+from app.tools.types import Chart, ChartSeries, Table
 from app.workers.analysis_worker import worker
 from tests.conftest import DONE, batch, simple_draft
 
@@ -121,6 +122,16 @@ def test_pdf_export_is_a_real_pdf_with_the_report_text(alice, report_id):
     assert response.status_code == 200 and response.headers["content-type"] == "application/pdf"
     assert response.content.startswith(b"%PDF-") and response.content.rstrip().endswith(b"%%EOF")
     assert len(response.content) > 5000
+
+
+def test_pdf_tables_after_a_chart_have_no_background():
+    pdf = ReportPDF()
+    pdf.add_page()
+    series = [ChartSeries(key="revenue", label="Revenue")]
+    pdf.chart(Chart(type="bar", title="Revenue", x_key="region", series=series, data=[{"region": "NA", "revenue": 5}]))
+    rectangles = pdf.pages[1].contents.count(b" re ")
+    pdf.data_table(Table(columns=["region", "revenue"], rows=[["NA", 5]], total_rows=1))
+    assert rectangles > 0 and pdf.pages[1].contents.count(b" re ") == rectangles
 
 
 def test_pdf_export_handles_non_latin_text(alice, scripted):

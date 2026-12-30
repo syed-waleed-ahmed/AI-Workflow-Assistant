@@ -133,12 +133,12 @@ class ReportPDF(FPDF):
         rows = [row[:max_columns] for row in table.rows[:max_rows]]
         self.set_font(_FONT, "", 8)
         self.set_text_color(*_INK)
+        self.set_fill_color(0)  # the default: cells take over any other colour, such as that of a chart
         with self.table(
             first_row_as_headings=True,
             line_height=5,
             text_align="LEFT",
             borders_layout="HORIZONTAL_LINES",
-            cell_fill_mode="NONE",  # charts drawn earlier leave a fill colour set on the document
             headings_style=FontFace(emphasis="BOLD"),
         ) as pdf_table:
             pdf_table.row([str(column) for column in columns])
