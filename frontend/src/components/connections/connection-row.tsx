@@ -65,9 +65,11 @@ export function ConnectionRow({
 
   const KindIcon = KIND_ICONS[connection.kind];
   const { label, tone, icon: StateIcon } = lookOf(connection);
-  // The answer of this visit, unless the connection was tried out or changed again since.
-  const answer =
-    test.data && momentOf(test.data.connection) === momentOf(connection) ? test.data : null;
+  // The answer of this visit, while the row still shows the try that it came from: not after
+  // another try or new details. A connection that got new details while it was tried out comes
+  // back as never tried, and what was found then was about the details before.
+  const tried = test.data ? momentOf(test.data.connection) : null;
+  const answer = test.data && tried !== null && tried === momentOf(connection) ? test.data : null;
 
   let message: { text: string; failed: boolean } | null = null;
   if (test.isPending) {

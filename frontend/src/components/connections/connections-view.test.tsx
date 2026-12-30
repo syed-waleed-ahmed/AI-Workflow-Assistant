@@ -233,6 +233,28 @@ describe("ConnectionsView", () => {
     expect(screen.queryByText(message)).not.toBeInTheDocument();
   });
 
+  it("says nothing about a try whose details were replaced while it ran", async () => {
+    const user = userEvent.setup();
+    // The API tried the details that it had. When it came back there were others, so it kept no
+    // result, and the connection counts as never tried.
+    const { sent } = serve([database], {
+      [`POST ${TRY}`]: {
+        ok: true,
+        message: "Signed in to shop on db.example.com.",
+        connection: database,
+      },
+    });
+    show();
+    const row = await rowOf("Shop database");
+    const button = within(row).getByRole("button", { name: /^Try it out/ });
+    await user.click(button);
+    await waitFor(() => expect(sent("POST")).toHaveLength(1));
+    await waitFor(() => expect(button).not.toHaveAttribute("aria-busy"));
+
+    expect(within(row).getByRole("status")).toBeEmptyDOMElement();
+    expect(within(row).getByText("Not tried out yet")).toBeVisible();
+  });
+
   it("deletes after a confirmation that says what it means for workflows", async () => {
     const user = userEvent.setup();
     const hook = connection("webhook", { name: "Orders hook" });
