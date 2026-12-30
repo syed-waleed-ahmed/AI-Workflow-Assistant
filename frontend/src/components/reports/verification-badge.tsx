@@ -47,7 +47,7 @@ const MARKS = {
   checked: {
     icon: Check,
     label: "Agrees with the computed result",
-    colour: "text-primary",
+    colour: "text-success-text",
     stroke: 3,
   },
   mismatch: {
@@ -102,7 +102,7 @@ export function VerificationBadge({ verification }: { verification: Verification
       className={cn(
         "flex items-start gap-2.5 rounded-md border-l-2 px-3 py-2 text-sm leading-5",
         agrees
-          ? "border-primary bg-success-soft text-success-text"
+          ? "border-success-text bg-success-soft text-success-text"
           : "border-warning-text bg-warning-soft text-warning-text",
       )}
     >

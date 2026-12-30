@@ -24,17 +24,18 @@ _CHART_HEIGHT = 58.0
 _MARGIN = 18
 _FONT = "DejaVu"
 _FONT_DIR = Path(__file__).resolve().parent.parent / "assets" / "fonts"
-_INK: Colour = (24, 24, 27)
-_MUTED: Colour = (113, 113, 122)
-_ACCENT: Colour = (37, 99, 235)
-_GRID: Colour = (212, 212, 216)
+# The colours of the website's light theme (frontend/src/app/globals.css).
+_INK: Colour = (31, 22, 37)
+_MUTED: Colour = (91, 81, 97)
+_ACCENT: Colour = (110, 30, 98)
+_GRID: Colour = (219, 213, 222)
 _SERIES_COLOURS: list[Colour] = [
-    (37, 99, 235),
-    (234, 88, 12),
-    (22, 163, 74),
-    (147, 51, 234),
-    (219, 39, 119),
-    (8, 145, 178),
+    (133, 45, 120),
+    (184, 136, 42),
+    (35, 136, 215),
+    (97, 120, 2),
+    (103, 86, 185),
+    (189, 87, 17),
 ]
 
 

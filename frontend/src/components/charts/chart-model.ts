@@ -75,7 +75,7 @@ export function buildHeatmap(chart: Chart): HeatmapModel {
   return { xs, ys, cells };
 }
 
-/** Background for a correlation cell: neutral at 0, blue towards +1, red towards -1. */
+/** Background for a correlation cell: neutral at 0, mulberry towards +1, ochre towards -1. */
 export function heatColor(value: number | null): string {
   if (value === null) return "transparent";
   const strength = Math.min(1, Math.abs(value));

@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-30
+
+### Changed
+
+- New colours. Buttons, links and evidence references are mulberry. Green now only marks a checked figure or a success; before, everything was the same green. Charts and the PDF export use the same palette, in the light and the dark theme.
+
 ## [1.3.0] - 2026-12-30
 
 The check of the figures in a report was too easy to pass: it accepted any number that occurred anywhere in the results. It now compares each figure with the result it cites. This release also fixes ways to overload the server, and cases where the website lost work or showed the wrong thing.
