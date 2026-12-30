@@ -65,8 +65,12 @@ class _Text(Loader):
 
 
 def _all_as_text() -> AdaptersMap:
-    adapters = AdaptersMap()
-    adapters.register_loader(0, _Text)  # 0 stands for every type without a loader of its own
+    adapters = AdaptersMap(psycopg.adapters)
+    for known in psycopg.adapters.types:
+        adapters.register_loader(known.oid, _Text)
+        if known.array_oid:
+            adapters.register_loader(known.array_oid, _Text)
+    adapters.register_loader(0, _Text)  # 0 stands for every other type
     return adapters
 
 
@@ -103,7 +107,14 @@ def run_query(
             if len(columns) > max_columns:
                 raise StepError(f"The query gives {len(columns):,} columns. The limit is {max_columns:,}.")
             most = min(max_rows, max_cells // len(columns))
-            parts = list(_parts(cursor, relay, len(columns), most))
+            limit = f"{most:,} rows" + (f" with {len(columns):,} columns" if most < max_rows else "")
+            parts: list[list[pd.Series]] = []
+            count = 0
+            for part in _parts(cursor, relay, len(columns)):
+                count += len(part[0])
+                if count > most:
+                    raise StepError(f"The query gives more than {limit}, which is the limit. Add a condition.")
+                parts.append(part)
     types = [column.type_code for column in columns]
     frame = pd.concat([_column([part[i] for part in parts], oid) for i, oid in enumerate(types)], axis=1)
     frame.columns = pd.Index([column.name for column in columns])
@@ -141,6 +152,8 @@ def _signed_in(
         try:
             yield connection, relay
         except psycopg.Error as exc:
+            if exc.sqlstate is None and not isinstance(exc, psycopg.OperationalError):
+                raise  # not from the server: a mistake in this module, which belongs in the log
             raise _why_no_result(exc, relay, details) from None
         finally:
             connection.close()
@@ -198,7 +211,7 @@ def _why_no_result(exc: psycopg.Error, relay: Relay, details: PostgresDetails) -
             "with long texts."
         )
     if relay.problem == "time" or code == "57014":
-        return StepError("The query took too long and was stopped. Select fewer rows, or add an index.")
+        return StepError("The query took too long and was stopped. Let it read fewer rows.")
     if not code or _MAY_WORK_LATER.fullmatch(code):
         return TransientError(f"The connection to '{details.target}' ended before the result was complete.")
     said = _shown(exc.diag.message_primary or "unknown error", details)
@@ -218,19 +231,13 @@ def _shown(said: str, details: PostgresDetails) -> str:
 # ---------------------------------------------------------------- the result
 
 
-def _parts(cursor: psycopg.ServerCursor[_Row], relay: Relay, width: int, most: int) -> Iterator[list[pd.Series]]:
+def _parts(cursor: psycopg.ServerCursor[_Row], relay: Relay, width: int) -> Iterator[list[pd.Series]]:
     """The columns of the rows that arrive together, until there are no more."""
-    size, count = _FIRST_ROWS, 0
+    size = _FIRST_ROWS
     while True:
         relay.next_part()
         before = relay.received
         rows = cursor.fetchmany(size)
-        count += len(rows)
-        if count > most:
-            raise StepError(
-                f"The query gives more than {most:,} rows, which is the limit for {width:,} columns. "
-                "Add a condition, or let the database add the rows up."
-            )
         if rows:
             yield [pd.Series(values, dtype="str") for values in zip(*rows, strict=True)]
         if len(rows) < size:
@@ -256,7 +263,7 @@ def _numbers(texts: pd.Series, *, keep_exact: bool) -> pd.Series:
     if keep_exact and texts.notna().all():
         return pd.to_numeric(texts).astype("int64")
     numbers = pd.to_numeric(texts, errors="coerce").astype("float64")
-    if keep_exact and (numbers.abs() > _LARGEST_EXACT_FLOAT).any():
+    if keep_exact and (numbers.abs() >= _LARGEST_EXACT_FLOAT).any():
         return texts  # long ids, of which a float would change the last digits
     numbers = numbers.where(np.isfinite(numbers))
     if numbers.notna().all() and (numbers % 1 == 0).all() and (numbers.abs() < _LARGEST_EXACT_FLOAT).all():

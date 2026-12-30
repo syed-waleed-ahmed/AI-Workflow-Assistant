@@ -258,9 +258,7 @@ def _exchange(
                 body = _read_start(response)
             return Reply(response.status, received, url, body)
     except httpcore.ConnectError as exc:
-        if isinstance(exc.__cause__, ssl.SSLCertVerificationError):
-            raise StepError(f"The certificate of '{host_of(url)}' is not valid, so it may be another server.") from exc
-        raise TransientError(f"No secure connection to '{host_of(url)}' was possible.") from exc
+        raise _not_secure(host_of(url), exc) from exc
     except httpcore.ConnectTimeout as exc:
         raise TransientError(f"'{host_of(url)}' did not answer in time.") from exc
     except httpcore.LocalProtocolError:
@@ -268,6 +266,13 @@ def _exchange(
         raise StepError("The request cannot be sent with these sign-in details.") from None
     except (httpcore.NetworkError, httpcore.TimeoutException, httpcore.ProtocolError) as exc:
         raise Broken(f"The connection to '{host_of(url)}' ended before the answer was complete.") from exc
+
+
+def _not_secure(host: str, exc: Exception) -> StepError | TransientError:
+    # httpcore wraps the error of the TLS library and keeps it as the argument.
+    if exc.args and isinstance(exc.args[0], ssl.SSLCertVerificationError):
+        return StepError(f"The certificate of '{host}' is not valid, so it may be another server.")
+    return TransientError(f"No secure connection to '{host}' was possible.")
 
 
 def reach(url: httpx.URL, *, network: Network = INTERNET) -> None:
@@ -278,8 +283,6 @@ def reach(url: httpx.URL, *, network: Network = INTERNET) -> None:
     try:
         stream = stream.start_tls(network.trust(), host)
     except (httpcore.ConnectError, httpcore.ConnectTimeout) as exc:
-        if isinstance(exc.__cause__, ssl.SSLCertVerificationError):
-            raise StepError(f"The certificate of '{host}' is not valid, so it may be another server.") from exc
-        raise TransientError(f"No secure connection to '{host}' was possible.") from exc
+        raise _not_secure(host, exc) from exc
     finally:
         stream.close()
