@@ -212,6 +212,44 @@ describe("RunPage", () => {
     expect(revenue).not.toHaveTextContent("Trying again");
   });
 
+  it("keeps the details of a step open when its result arrives", async () => {
+    const user = userEvent.setup();
+    const analysis_id = "88888888-8888-4888-8888-888888888888";
+    const report_id = "99999999-9999-4999-8999-999999999999";
+    const { state } = serve(
+      run(
+        [
+          salesDone,
+          stepRun("question", "analyse", {
+            status: "waiting",
+            finished_at: null,
+            output: { summary: "The analysis is in progress.", references: { analysis_id } },
+          }),
+          stepRun("revenue", "compute", { status: "running", finished_at: null, output: null }),
+        ],
+        { status: "running", finished_at: null },
+      ),
+    );
+    show();
+    const question = await row("Question");
+    const details = within(question).getByRole("button", { name: "Details of Question" });
+    await user.click(details);
+    expect(within(question).getByRole("link", { name: "Open the analysis" })).toBeInTheDocument();
+
+    state.run = run([
+      salesDone,
+      stepRun("question", "analyse", {
+        output: { summary: "LATAM falls behind.", references: { analysis_id, report_id } },
+      }),
+      revenueDone,
+    ]);
+    expect(
+      await within(question).findByRole("link", { name: "Open the report" }, { timeout: 4000 }),
+    ).toHaveAttribute("href", `/app/reports/${report_id}`);
+    expect(question).toHaveTextContent("LATAM falls behind.");
+    expect(details).toHaveAttribute("aria-expanded", "true");
+  });
+
   it("shows texts from outside as text, never as HTML or as a link", async () => {
     const user = userEvent.setup();
     const text =
