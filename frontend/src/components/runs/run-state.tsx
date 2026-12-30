@@ -3,7 +3,7 @@
 import { RotateCw } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { ApprovalAnswer } from "@/components/approvals/approval-answer";
+import { ApprovalAnswer, CONSEQUENCES } from "@/components/approvals/approval-answer";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { errorMessage } from "@/lib/api/client";
@@ -108,6 +108,7 @@ export function RunState({ run, outdated, onReconnect }: RunStateProps) {
                 name: step.name,
                 message: step.output.message,
               }}
+              hint={CONSEQUENCES}
               onAnswered={() => {
                 setRefusal(null);
                 done();

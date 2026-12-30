@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import type { Approval, Run } from "@/lib/api/types";
@@ -158,6 +158,18 @@ describe("ApprovalsView", () => {
     await waitFor(() => expect(answer).not.toBeNull());
     answer!(jsonResponse(ANSWERED.approve));
     expect(await screen.findByText(/You approved/)).toBeInTheDocument();
+  });
+
+  it("does not take the second half of a double click for an answer", async () => {
+    // The next approval has moved under the pointer when the first one is gone.
+    const { api } = serve([first]);
+    show();
+    const reject = await screen.findByRole("button", { name: "Reject: Approve the alert" });
+    fireEvent.click(reject, { detail: 2 });
+    expect(reject).toBeEnabled();
+    expect(api.calls.filter((call) => call.method === "POST")).toHaveLength(0);
+    fireEvent.click(reject, { detail: 1 });
+    expect(await screen.findByText(/You rejected “Approve the alert”/)).toBeInTheDocument();
   });
 
   it("says how many more there are than it can list", async () => {

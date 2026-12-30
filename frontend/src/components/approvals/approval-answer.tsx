@@ -1,7 +1,7 @@
 "use client";
 
 import { Ban, Check } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useState, type MouseEvent } from "react";
 import { Field, fieldDescribedBy } from "@/components/common/form-field";
 import { InlineError } from "@/components/common/states";
 import { MessageText } from "@/components/runs/message-text";
@@ -15,17 +15,20 @@ export type Decision = "approve" | "reject";
 
 /** The API keeps this many characters of a comment. */
 const MAX_COMMENT_LENGTH = 1000;
-const HINT = "Approve, and the run goes on. Reject, and nothing after this step runs.";
+/** What the two answers lead to. */
+export const CONSEQUENCES =
+  "Approve, and the run goes on. Reject, and nothing after the step runs.";
 
 interface ApprovalAnswerProps {
   approval: { id: string; run_id: string; name: string; message: string };
+  hint?: string;
   onAnswered: (decision: Decision, run: Run) => void;
   /** The approval waits no longer: it was answered elsewhere, or its run has ended. */
   onGone: (message: string) => void;
 }
 
 /** What an approval asks, and the answer to it. */
-export function ApprovalAnswer({ approval, onAnswered, onGone }: ApprovalAnswerProps) {
+export function ApprovalAnswer({ approval, hint, onAnswered, onGone }: ApprovalAnswerProps) {
   const id = useId();
   const decide = useDecide();
   const [comment, setComment] = useState("");
@@ -47,11 +50,15 @@ export function ApprovalAnswer({ approval, onAnswered, onGone }: ApprovalAnswerP
     onAnswered(decision, run);
   };
   const pending = decide.isPending ? decide.variables.decision : null;
+  /** In a list, the second half of a double click would answer the approval that has moved up. */
+  const click = (decision: Decision) => (event: MouseEvent) => {
+    if (event.detail < 2) void answer(decision);
+  };
 
   return (
     <div className="space-y-3">
       <MessageText text={approval.message} label={`Message of ${approval.name}`} />
-      <Field id={id} label="Comment (optional)" hint={HINT}>
+      <Field id={id} label="Comment (optional)" hint={hint}>
         <Textarea
           id={id}
           rows={2}
@@ -59,7 +66,7 @@ export function ApprovalAnswer({ approval, onAnswered, onGone }: ApprovalAnswerP
           maxLength={MAX_COMMENT_LENGTH}
           value={comment}
           disabled={decide.isPending}
-          aria-describedby={fieldDescribedBy(id, undefined, HINT)}
+          aria-describedby={fieldDescribedBy(id, undefined, hint)}
           onChange={(event) => setComment(event.target.value)}
         />
       </Field>
@@ -74,7 +81,7 @@ export function ApprovalAnswer({ approval, onAnswered, onGone }: ApprovalAnswerP
           aria-label={`Approve: ${approval.name}`}
           loading={pending === "approve"}
           disabled={pending !== null}
-          onClick={() => void answer("approve")}
+          onClick={click("approve")}
         >
           {pending === "approve" ? null : <Check aria-hidden="true" />}
           Approve
@@ -85,7 +92,7 @@ export function ApprovalAnswer({ approval, onAnswered, onGone }: ApprovalAnswerP
           aria-label={`Reject: ${approval.name}`}
           loading={pending === "reject"}
           disabled={pending !== null}
-          onClick={() => void answer("reject")}
+          onClick={click("reject")}
         >
           {pending === "reject" ? null : <Ban aria-hidden="true" />}
           Reject

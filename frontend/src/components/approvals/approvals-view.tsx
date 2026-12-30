@@ -14,7 +14,7 @@ import { formatInteger, formatRelative } from "@/lib/format";
 import { useApprovals } from "@/lib/query/workflow-hooks";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
-import { ApprovalAnswer, type Decision } from "./approval-answer";
+import { ApprovalAnswer, CONSEQUENCES, type Decision } from "./approval-answer";
 
 interface Outcome {
   kind: Decision | "gone";
@@ -140,7 +140,7 @@ export function ApprovalsView() {
     <PageContainer>
       <PageHeader
         title="Approvals"
-        description="Steps that wait for your answer, the oldest first."
+        description={`Steps that wait for your answer, the oldest first. ${CONSEQUENCES}`}
       />
       {outcome ? <OutcomeNotice outcome={outcome} /> : null}
       {body}
