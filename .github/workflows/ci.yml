@@ -124,7 +124,7 @@ jobs:
             -e ENVIRONMENT=development -e DATABASE_URL=sqlite:////tmp/awa.db -e LOCAL_STORAGE_DIR=/tmp/storage \
             -e MAX_UPLOAD_MB=10 -e MAX_ROWS=150000 -e FRAME_CACHE_MB=64 -e DB_POOL_SIZE=3 \
             -e RATE_LIMIT_AUTH_PER_MINUTE=1000 -e RATE_LIMIT_UPLOAD_PER_MINUTE=1000 awa-api
-          pip install --quiet "$(grep '^httpx==' requirements-dev.txt)"
+          pip install --quiet "$(grep '^httpx==' requirements.txt)"
           for _ in $(seq 60); do curl -sf localhost:8000/health && break; sleep 1; done
           python -m scripts.check_memory --base-url http://localhost:8000 || { docker logs --tail 50 api; exit 1; }
           # Of the process, because memory.peak also counts cached files and fills up to the limit.

@@ -13,8 +13,13 @@ boto3==1.45.6
 
 # Security
 argon2-cffi==25.1.0
+cryptography==51.0.1
 itsdangerous==2.2.0
 defusedxml==0.7.1
+
+# Connections to other services. httpcore is the engine of httpx; both are used directly.
+httpx==0.29.0
+httpcore==1.0.9
 
 # Data
 pandas==3.1.2
