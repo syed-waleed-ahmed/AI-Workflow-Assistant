@@ -10,6 +10,7 @@ from app.schemas.workflow import (
     RevisionRequest,
     RunOut,
     SaveWorkflowRequest,
+    ToolList,
     VersionDetail,
     VersionList,
     VersionOut,
@@ -18,6 +19,7 @@ from app.schemas.workflow import (
 )
 from app.services import workflow_service
 from app.workers.workflow_worker import workflow_worker
+from app.workflows.tool_forms import tool_forms
 
 router = APIRouter(prefix="/workflows", tags=["workflows"], dependencies=[Depends(workflows_on)])
 
@@ -35,6 +37,12 @@ def create_workflow(payload: CreateWorkflowRequest, user: CurrentUser, db: DbSes
         db, user.id, name=payload.name, description=payload.description, definition=payload.definition
     )
     return workflow_service.to_out(db, workflow)
+
+
+@router.get("/tools", response_model=ToolList)
+def list_tools(user: CurrentUser) -> ToolList:
+    """The calculations of a compute step, with the fields to fill in for each."""
+    return ToolList(items=list(tool_forms()))
 
 
 @router.get("/{workflow_id}", response_model=WorkflowOut)

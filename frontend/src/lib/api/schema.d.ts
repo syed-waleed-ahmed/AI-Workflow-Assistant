@@ -498,10 +498,350 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workflows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Workflows */
+        get: operations["list_workflows_api_v1_workflows_get"];
+        put?: never;
+        /**
+         * Create Workflow
+         * @description Create a workflow. Its steps may be unfinished; `problems` says what is missing.
+         */
+        post: operations["create_workflow_api_v1_workflows_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflows/tools": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Tools
+         * @description The calculations of a compute step, with the fields to fill in for each.
+         */
+        get: operations["list_tools_api_v1_workflows_tools_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflows/{workflow_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Workflow */
+        get: operations["get_workflow_api_v1_workflows__workflow_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Workflow
+         * @description Delete a workflow with its versions and runs. Analyses and reports that it made stay.
+         */
+        delete: operations["delete_workflow_api_v1_workflows__workflow_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Save Workflow
+         * @description Save the draft. Runs keep using the published version. 409 when it was saved elsewhere meanwhile.
+         */
+        patch: operations["save_workflow_api_v1_workflows__workflow_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/workflows/{workflow_id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish Workflow
+         * @description Make the draft the version that runs use. 422 with every problem when it has errors.
+         */
+        post: operations["publish_workflow_api_v1_workflows__workflow_id__publish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflows/{workflow_id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Versions */
+        get: operations["list_versions_api_v1_workflows__workflow_id__versions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflows/{workflow_id}/versions/{number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Version */
+        get: operations["get_version_api_v1_workflows__workflow_id__versions__number__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflows/{workflow_id}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Run
+         * @description Run the published version. Poll `/runs/{id}/events` for progress.
+         */
+        post: operations["start_run_api_v1_workflows__workflow_id__runs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflows/{workflow_id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test Draft
+         * @description Run the draft with real data, but without sending any message.
+         */
+        post: operations["test_draft_api_v1_workflows__workflow_id__test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Runs */
+        get: operations["list_runs_api_v1_runs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runs/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Run */
+        get: operations["get_run_api_v1_runs__run_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Run */
+        delete: operations["delete_run_api_v1_runs__run_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runs/{run_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Run Events
+         * @description The state of the run and its events newer than `after`.
+         */
+        get: operations["get_run_events_api_v1_runs__run_id__events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runs/{run_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Run
+         * @description Stop everything that has not started. A step that is running now still ends.
+         */
+        post: operations["cancel_run_api_v1_runs__run_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runs/{run_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry Run
+         * @description Run the failed steps and those after them again. The results of all other steps are kept.
+         */
+        post: operations["retry_run_api_v1_runs__run_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/runs/{run_id}/steps/{step_run_id}/confirm-delivery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm Delivery
+         * @description Mark a message with an unknown outcome as sent, and go on with the steps after it.
+         */
+        post: operations["confirm_delivery_api_v1_runs__run_id__steps__step_run_id__confirm_delivery_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Approvals
+         * @description The approvals that wait for an answer, the oldest first.
+         */
+        get: operations["list_approvals_api_v1_approvals_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/approvals/{approval_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide
+         * @description Approve or reject. After a rejection, nothing that waited for the answer runs.
+         */
+        post: operations["decide_api_v1_approvals__approval_id__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AnalyseConfig */
+        AnalyseConfig: {
+            /** Input */
+            input?: string | null;
+            /**
+             * Question
+             * @default
+             */
+            question: string;
+        };
+        /** AnalyseStep */
+        AnalyseStep: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Needs */
+            needs?: components["schemas"]["Need"][];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "analyse";
+            config: components["schemas"]["AnalyseConfig"];
+        };
         /** AnalysisList */
         AnalysisList: {
             /** Items */
@@ -588,6 +928,67 @@ export interface components {
             /** Evidence Ids */
             evidence_ids: string[];
         };
+        /** ApprovalConfig */
+        ApprovalConfig: {
+            /**
+             * Message
+             * @default
+             */
+            message: string;
+        };
+        /** ApprovalList */
+        ApprovalList: {
+            /** Items */
+            items: components["schemas"]["ApprovalOut"][];
+            /** Total */
+            total: number;
+        };
+        /** ApprovalOut */
+        ApprovalOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Run Id
+             * Format: uuid
+             */
+            run_id: string;
+            /**
+             * Workflow Id
+             * Format: uuid
+             */
+            workflow_id: string;
+            /** Workflow Name */
+            workflow_name: string;
+            /** Is Test */
+            is_test: boolean;
+            /** Name */
+            name: string;
+            /** Message */
+            message: string;
+            /**
+             * Waiting Since
+             * Format: date-time
+             */
+            waiting_since: string;
+        };
+        /** ApprovalStep */
+        ApprovalStep: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Needs */
+            needs?: components["schemas"]["Need"][];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "approval";
+            config: components["schemas"]["ApprovalConfig"];
+        };
         /** Body_upload_dataset_api_v1_datasets_post */
         Body_upload_dataset_api_v1_datasets_post: {
             /**
@@ -600,6 +1001,24 @@ export interface components {
             sheet?: string | null;
             /** Name */
             name?: string | null;
+        };
+        /** CalculateColumn */
+        CalculateColumn: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "calculate";
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /**
+             * Expression
+             * @default
+             */
+            expression: string;
         };
         /** ChangePasswordRequest */
         ChangePasswordRequest: {
@@ -676,6 +1095,78 @@ export interface components {
                 [key: string]: number | string | boolean | null;
             }[] | null;
         };
+        /**
+         * CompareValue
+         * @description Compare a value of an earlier step with a constant. The operators are those of a filter.
+         */
+        CompareValue: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            check: "value";
+            /**
+             * Path
+             * @default
+             */
+            path: string;
+            /**
+             * Operator
+             * @default eq
+             * @enum {string}
+             */
+            operator: "eq" | "ne" | "gt" | "gte" | "lt" | "lte" | "is_empty";
+            /** Value */
+            value?: string | number | boolean | null;
+        };
+        /**
+         * ComputeConfig
+         * @description One of the tools of `app.agents.toolkit`, which checks the arguments.
+         */
+        ComputeConfig: {
+            /** Input */
+            input?: string | null;
+            /**
+             * Tool
+             * @default
+             */
+            tool: string;
+            /** Args */
+            args?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+        };
+        /** ComputeStep */
+        ComputeStep: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Needs */
+            needs?: components["schemas"]["Need"][];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "compute";
+            config: components["schemas"]["ComputeConfig"];
+        };
+        /** ConditionStep */
+        ConditionStep: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Needs */
+            needs?: components["schemas"]["Need"][];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "condition";
+            /** Config */
+            config: components["schemas"]["CompareValue"] | components["schemas"]["FiguresChecked"];
+        };
         /** CreateAnalysisRequest */
         CreateAnalysisRequest: {
             /**
@@ -685,6 +1176,17 @@ export interface components {
             dataset_id: string;
             /** Question */
             question: string;
+        };
+        /** CreateWorkflowRequest */
+        CreateWorkflowRequest: {
+            /** Name */
+            name: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            definition?: components["schemas"]["WorkflowDefinition"];
         };
         /** DatasetList */
         DatasetList: {
@@ -817,10 +1319,74 @@ export interface components {
              */
             created_at: string;
         };
+        /** DecisionRequest */
+        DecisionRequest: {
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "approve" | "reject";
+            /**
+             * Comment
+             * @default
+             */
+            comment: string;
+        };
         /** DeleteAccountRequest */
         DeleteAccountRequest: {
             /** Password */
             password: string;
+        };
+        /** DeliverStep */
+        DeliverStep: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Needs */
+            needs?: components["schemas"]["Need"][];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "deliver";
+            /** Config */
+            config: components["schemas"]["SlackDelivery"] | components["schemas"]["WebhookDelivery"] | components["schemas"]["EmailDelivery"];
+        };
+        /** DeliveryOut */
+        DeliveryOut: {
+            /** Target */
+            target: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "sending" | "sent" | "failed" | "unknown";
+            /** Detail */
+            detail: string | null;
+            /** Finished At */
+            finished_at: string | null;
+        };
+        /** EmailDelivery */
+        EmailDelivery: {
+            /** Connection Id */
+            connection_id?: string | null;
+            /**
+             * Message
+             * @default
+             */
+            message: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            channel: "email";
+            /**
+             * Subject
+             * @description Empty: the name of the step.
+             * @default
+             */
+            subject: string;
         };
         /** EventOut */
         EventOut: {
@@ -914,6 +1480,47 @@ export interface components {
              */
             reason?: string | null;
         };
+        /**
+         * FiguresChecked
+         * @description Whether every figure in the report of an analyse step agrees with the computed results.
+         */
+        FiguresChecked: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            check: "figures_checked";
+            /** Step */
+            step?: string | null;
+        };
+        /** FilterCondition */
+        FilterCondition: {
+            /** Column */
+            column: string;
+            /**
+             * Op
+             * @enum {string}
+             */
+            op: "eq" | "ne" | "gt" | "gte" | "lt" | "lte" | "in" | "not_in" | "between" | "contains" | "starts_with" | "ends_with" | "is_null" | "not_null";
+            /**
+             * Value
+             * @description Comparison value. A list for in/not_in, [low, high] for between. Omit for is_null/not_null. A date such as 2025-03-31 means the whole day, 2025-03 the whole month.
+             */
+            value?: string | number | boolean | (string | number)[] | null;
+        };
+        /**
+         * FilterRows
+         * @description Keep the rows that meet every condition.
+         */
+        FilterRows: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "filter";
+            /** Filters */
+            filters?: components["schemas"]["FilterCondition"][];
+        };
         /** Finding */
         Finding: {
             /** Title */
@@ -936,6 +1543,48 @@ export interface components {
             /** Question */
             question: string;
         };
+        /** GetDataStep */
+        GetDataStep: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Needs */
+            needs?: components["schemas"]["Need"][];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "get_data";
+            /** Config */
+            config: components["schemas"]["SavedDataset"] | components["schemas"]["NewestDataset"] | components["schemas"]["UrlData"] | components["schemas"]["PostgresData"];
+        };
+        /** GroupMetric */
+        GroupMetric: {
+            /** Column */
+            column: string;
+            /**
+             * Agg
+             * @description sum, mean, median, min, max, count (non-null), nunique or std.
+             * @enum {string}
+             */
+            agg: "sum" | "mean" | "median" | "min" | "max" | "count" | "nunique" | "std";
+        };
+        /**
+         * GroupRows
+         * @description One row per group. An overall figure without groups is a compute step.
+         */
+        GroupRows: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "aggregate";
+            /** Group By */
+            group_by?: string[];
+            /** Metrics */
+            metrics?: components["schemas"]["GroupMetric"][];
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -951,6 +1600,7 @@ export interface components {
             /** Version */
             version: string;
         };
+        JsonValue: unknown;
         /** KeyMetric */
         KeyMetric: {
             /** Label */
@@ -971,6 +1621,24 @@ export interface components {
              * @description Why the label does not fit the value, or may not.
              */
             check_reason?: string | null;
+        };
+        /** LastRun */
+        LastRun: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "running" | "waiting" | "succeeded" | "failed" | "cancelled";
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
         };
         /** LoginRequest */
         LoginRequest: {
@@ -1002,6 +1670,64 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /**
+         * Need
+         * @description A step to wait for. After a condition, `branch` says on which outcome this step follows.
+         */
+        Need: {
+            /** Step */
+            step: string;
+            /** Branch */
+            branch?: ("yes" | "no") | null;
+        };
+        /**
+         * NewestDataset
+         * @description The dataset with this name that was uploaded last, looked up at every run.
+         */
+        NewestDataset: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            source: "newest_dataset";
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+        };
+        /** PostgresData */
+        PostgresData: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            source: "postgresql";
+            /** Connection Id */
+            connection_id?: string | null;
+            /**
+             * Sql
+             * @default
+             */
+            sql: string;
+        };
+        /** Problem */
+        Problem: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "no_steps" | "duplicate_step" | "unknown_step" | "duplicate_need" | "loop" | "never_runs" | "missing_branch" | "branch_without_condition" | "may_not_have_run" | "wrong_kind" | "unknown_value" | "invalid_path" | "unclosed_placeholder" | "value_not_allowed" | "missing_setting" | "missing_connection" | "wrong_connection" | "invalid_url" | "invalid_operation" | "invalid_expression" | "invalid_arguments" | "invalid_comparison" | "unreviewed_outside_data";
+            /** Step */
+            step?: string | null;
+            /**
+             * Field
+             * @description Place in the step, such as 'config.operations[0].filters[1]'.
+             */
+            field?: string | null;
+            /** Message */
+            message: string;
         };
         /** QualityIssue */
         QualityIssue: {
@@ -1038,6 +1764,20 @@ export interface components {
              * @enum {string}
              */
             priority: "high" | "medium" | "low";
+        };
+        /**
+         * References
+         * @description What the step made or used. `dataset_id` is the whole table that later steps work on.
+         *
+         *     Not readable by a path: ids mean nothing in a message.
+         */
+        References: {
+            /** Dataset Id */
+            dataset_id?: string | null;
+            /** Analysis Id */
+            analysis_id?: string | null;
+            /** Report Id */
+            report_id?: string | null;
         };
         /** RegisterRequest */
         RegisterRequest: {
@@ -1141,6 +1881,262 @@ export interface components {
              */
             created_at: string;
         };
+        /** RetryRequest */
+        RetryRequest: {
+            /**
+             * Send Again
+             * @description Also send a message again that may already have arrived the last time.
+             * @default false
+             */
+            send_again: boolean;
+        };
+        /** RevisionRequest */
+        RevisionRequest: {
+            /**
+             * Revision
+             * @description The revision that you have seen.
+             */
+            revision: number;
+        };
+        /** RunEventOut */
+        RunEventOut: {
+            /** Id */
+            id: number;
+            /** Step Id */
+            step_id: string | null;
+            /**
+             * Level
+             * @enum {string}
+             */
+            level: "info" | "warning" | "error";
+            /** Message */
+            message: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /**
+         * RunEventsOut
+         * @description What the page of a run polls: the events after the last one it has, and whether to go on.
+         */
+        RunEventsOut: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "running" | "waiting" | "succeeded" | "failed" | "cancelled";
+            /** Cancel Requested */
+            cancel_requested: boolean;
+            /** Events */
+            events: components["schemas"]["RunEventOut"][];
+        };
+        /** RunList */
+        RunList: {
+            /** Items */
+            items: components["schemas"]["RunSummary"][];
+            /** Total */
+            total: number;
+        };
+        /** RunOut */
+        RunOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Workflow Id
+             * Format: uuid
+             */
+            workflow_id: string;
+            /** Workflow Name */
+            workflow_name: string;
+            /** Version */
+            version: number | null;
+            /** Is Test */
+            is_test: boolean;
+            /** Trigger */
+            trigger: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "running" | "waiting" | "succeeded" | "failed" | "cancelled";
+            /** Cancel Requested */
+            cancel_requested: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Finished At */
+            finished_at: string | null;
+            definition: components["schemas"]["WorkflowDefinition"];
+            /** Steps */
+            steps: components["schemas"]["StepRunOut"][];
+        };
+        /** RunSummary */
+        RunSummary: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Workflow Id
+             * Format: uuid
+             */
+            workflow_id: string;
+            /** Workflow Name */
+            workflow_name: string;
+            /** Version */
+            version: number | null;
+            /** Is Test */
+            is_test: boolean;
+            /** Trigger */
+            trigger: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "running" | "waiting" | "succeeded" | "failed" | "cancelled";
+            /** Cancel Requested */
+            cancel_requested: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Finished At */
+            finished_at: string | null;
+        };
+        /**
+         * SaveWorkflowRequest
+         * @description What is left out stays as it is.
+         */
+        SaveWorkflowRequest: {
+            /**
+             * Revision
+             * @description The revision these changes are based on.
+             */
+            revision: number;
+            /** Name */
+            name?: string | null;
+            /** Description */
+            description?: string | null;
+            definition?: components["schemas"]["WorkflowDefinition"] | null;
+        };
+        /** SavedDataset */
+        SavedDataset: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            source: "dataset";
+            /** Dataset Id */
+            dataset_id?: string | null;
+        };
+        /**
+         * SelectColumns
+         * @description Keep these columns, in this order.
+         */
+        SelectColumns: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            op: "select";
+            /** Columns */
+            columns?: string[];
+        };
+        /** SlackDelivery */
+        SlackDelivery: {
+            /** Connection Id */
+            connection_id?: string | null;
+            /**
+             * Message
+             * @default
+             */
+            message: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            channel: "slack";
+        };
+        /**
+         * StepOutput
+         * @description The result of a step, small enough to store with it as JSON.
+         */
+        StepOutput: {
+            /**
+             * Summary
+             * @description One or two sentences for the page of the run.
+             * @default
+             */
+            summary: string;
+            /** Values */
+            values?: {
+                [key: string]: number | string | boolean | null;
+            };
+            /** @description The first rows only. */
+            table?: components["schemas"]["Table"] | null;
+            /**
+             * Branch
+             * @description The outcome of a condition.
+             */
+            branch?: ("yes" | "no") | null;
+            references?: components["schemas"]["References"];
+            /** Notes */
+            notes?: string[];
+            /**
+             * Message
+             * @description The text that an approval asks or a delivery sends.
+             */
+            message?: string | null;
+        };
+        /** StepRunOut */
+        StepRunOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Step Id */
+            step_id: string;
+            /** Name */
+            name: string;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "get_data" | "transform" | "compute" | "analyse" | "condition" | "approval" | "deliver";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "queued" | "running" | "waiting" | "succeeded" | "failed" | "skipped" | "cancelled";
+            /** Attempts */
+            attempts: number;
+            /**
+             * Available At
+             * Format: date-time
+             * @description When a queued step may start: later than now while it waits to retry.
+             */
+            available_at: string;
+            /** Started At */
+            started_at: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** Error */
+            error: string | null;
+            /** Skip Reason */
+            skip_reason: ("branch_not_taken" | "earlier_step_failed" | "earlier_step_cancelled") | null;
+            output: components["schemas"]["StepOutput"] | null;
+            delivery?: components["schemas"]["DeliveryOut"] | null;
+        };
         /** SuggestedQuestions */
         SuggestedQuestions: {
             /** Questions */
@@ -1160,6 +2156,63 @@ export interface components {
              */
             truncated: boolean;
         };
+        /** ToolField */
+        ToolField: {
+            /** Name */
+            name: string;
+            /** Label */
+            label: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "column" | "columns" | "metrics" | "filters" | "calculations" | "choice" | "number" | "date" | "text" | "switch";
+            /** Required */
+            required: boolean;
+            /** Help */
+            help: string;
+            /** Options */
+            options: string[];
+            default: components["schemas"]["JsonValue"];
+        };
+        /** ToolForm */
+        ToolForm: {
+            /** Name */
+            name: string;
+            /** Title */
+            title: string;
+            /** Description */
+            description: string;
+            /** Fields */
+            fields: components["schemas"]["ToolField"][];
+        };
+        /** ToolList */
+        ToolList: {
+            /** Items */
+            items: components["schemas"]["ToolForm"][];
+        };
+        /** TransformConfig */
+        TransformConfig: {
+            /** Input */
+            input?: string | null;
+            /** Operations */
+            operations?: (components["schemas"]["FilterRows"] | components["schemas"]["CalculateColumn"] | components["schemas"]["SelectColumns"] | components["schemas"]["GroupRows"])[];
+        };
+        /** TransformStep */
+        TransformStep: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Needs */
+            needs?: components["schemas"]["Need"][];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "transform";
+            config: components["schemas"]["TransformConfig"];
+        };
         /** UpdateProfileRequest */
         UpdateProfileRequest: {
             /** Name */
@@ -1171,6 +2224,30 @@ export interface components {
             ticket: string;
             /** Expires In */
             expires_in: number;
+        };
+        /**
+         * UrlData
+         * @description A CSV or Excel file on the web. Sign-in details belong in the connection, never in the address.
+         */
+        UrlData: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            source: "url";
+            /**
+             * Url
+             * @default
+             */
+            url: string;
+            /** Connection Id */
+            connection_id?: string | null;
+            /**
+             * Sheet
+             * @description Needed for a workbook with several sheets.
+             * @default
+             */
+            sheet: string;
         };
         /** UsageOut */
         UsageOut: {
@@ -1217,6 +2294,11 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /**
+             * Workflows Enabled
+             * @description Whether this server has workflows.
+             */
+            workflows_enabled?: boolean;
         };
         /** ValidationError */
         ValidationError: {
@@ -1230,6 +2312,13 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** ValidationResult */
+        ValidationResult: {
+            /** Errors */
+            errors?: components["schemas"]["Problem"][];
+            /** Warnings */
+            warnings?: components["schemas"]["Problem"][];
         };
         /** Verification */
         Verification: {
@@ -1257,11 +2346,136 @@ export interface components {
             /** Notes */
             notes?: string[];
         };
+        /** VersionDetail */
+        VersionDetail: {
+            /** Number */
+            number: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            definition: components["schemas"]["WorkflowDefinition"];
+        };
+        /** VersionList */
+        VersionList: {
+            /** Items */
+            items: components["schemas"]["VersionOut"][];
+        };
+        /** VersionOut */
+        VersionOut: {
+            /** Number */
+            number: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
         /** Visualization */
         Visualization: {
             /** Evidence Id */
             evidence_id: string;
             chart: components["schemas"]["Chart"];
+        };
+        /** WebhookDelivery */
+        WebhookDelivery: {
+            /** Connection Id */
+            connection_id?: string | null;
+            /**
+             * Message
+             * @default
+             */
+            message: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            channel: "webhook";
+        };
+        /** WorkflowDefinition */
+        WorkflowDefinition: {
+            /**
+             * Format
+             * @default 1
+             * @constant
+             */
+            format: 1;
+            /** Steps */
+            steps?: (components["schemas"]["GetDataStep"] | components["schemas"]["TransformStep"] | components["schemas"]["ComputeStep"] | components["schemas"]["AnalyseStep"] | components["schemas"]["ConditionStep"] | components["schemas"]["ApprovalStep"] | components["schemas"]["DeliverStep"])[];
+        };
+        /** WorkflowList */
+        WorkflowList: {
+            /** Items */
+            items: components["schemas"]["WorkflowSummary"][];
+            /** Total */
+            total: number;
+        };
+        /** WorkflowOut */
+        WorkflowOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /** Revision */
+            revision: number;
+            /**
+             * Published Version
+             * @description The version that runs use. None: not published yet.
+             */
+            published_version: number | null;
+            /** Has Unpublished Changes */
+            has_unpublished_changes: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            last_run?: components["schemas"]["LastRun"] | null;
+            definition: components["schemas"]["WorkflowDefinition"];
+            problems: components["schemas"]["ValidationResult"];
+        };
+        /** WorkflowSummary */
+        WorkflowSummary: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /** Revision */
+            revision: number;
+            /**
+             * Published Version
+             * @description The version that runs use. None: not published yet.
+             */
+            published_version: number | null;
+            /** Has Unpublished Changes */
+            has_unpublished_changes: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            last_run?: components["schemas"]["LastRun"] | null;
         };
     };
     responses: never;
@@ -2162,6 +3376,642 @@ export interface operations {
                 content: {
                     "application/json": unknown;
                     "application/octet-stream": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_workflows_api_v1_workflows_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_workflow_api_v1_workflows_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateWorkflowRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_tools_api_v1_workflows_tools_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ToolList"];
+                };
+            };
+        };
+    };
+    get_workflow_api_v1_workflows__workflow_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workflow_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_workflow_api_v1_workflows__workflow_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workflow_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_workflow_api_v1_workflows__workflow_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workflow_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveWorkflowRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    publish_workflow_api_v1_workflows__workflow_id__publish_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workflow_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevisionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_versions_api_v1_workflows__workflow_id__versions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workflow_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_version_api_v1_workflows__workflow_id__versions__number__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workflow_id: string;
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VersionDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_run_api_v1_workflows__workflow_id__runs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workflow_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_draft_api_v1_workflows__workflow_id__test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workflow_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevisionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_runs_api_v1_runs_get: {
+        parameters: {
+            query?: {
+                workflow_id?: string | null;
+                status?: ("running" | "waiting" | "succeeded" | "failed" | "cancelled") | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_run_api_v1_runs__run_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_run_api_v1_runs__run_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_run_events_api_v1_runs__run_id__events_get: {
+        parameters: {
+            query?: {
+                after?: number;
+            };
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunEventsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_run_api_v1_runs__run_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_run_api_v1_runs__run_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetryRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_delivery_api_v1_runs__run_id__steps__step_run_id__confirm_delivery_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+                step_run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_approvals_api_v1_approvals_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decide_api_v1_approvals__approval_id__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                approval_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunOut"];
                 };
             };
             /** @description Validation Error */

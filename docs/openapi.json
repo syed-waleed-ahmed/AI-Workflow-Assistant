@@ -1360,6 +1360,28 @@
         }
       }
     },
+    "/api/v1/workflows/tools": {
+      "get": {
+        "tags": [
+          "workflows"
+        ],
+        "summary": "List Tools",
+        "description": "The calculations of a compute step, with the fields to fill in for each.",
+        "operationId": "list_tools_api_v1_workflows_tools_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/workflows/{workflow_id}": {
       "get": {
         "tags": [
@@ -6617,6 +6639,110 @@
         ],
         "title": "Table"
       },
+      "ToolField": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "column",
+              "columns",
+              "metrics",
+              "filters",
+              "calculations",
+              "choice",
+              "number",
+              "date",
+              "text",
+              "switch"
+            ],
+            "title": "Kind"
+          },
+          "required": {
+            "type": "boolean",
+            "title": "Required"
+          },
+          "help": {
+            "type": "string",
+            "title": "Help"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Options"
+          },
+          "default": {
+            "$ref": "#/components/schemas/JsonValue"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "label",
+          "kind",
+          "required",
+          "help",
+          "options",
+          "default"
+        ],
+        "title": "ToolField"
+      },
+      "ToolForm": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/ToolField"
+            },
+            "type": "array",
+            "title": "Fields"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "title",
+          "description",
+          "fields"
+        ],
+        "title": "ToolForm"
+      },
+      "ToolList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ToolForm"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "ToolList"
+      },
       "TransformConfig": {
         "properties": {
           "input": {
@@ -6885,6 +7011,11 @@
             "type": "string",
             "format": "date-time",
             "title": "Created At"
+          },
+          "workflows_enabled": {
+            "type": "boolean",
+            "title": "Workflows Enabled",
+            "description": "Whether this server has workflows."
           }
         },
         "type": "object",

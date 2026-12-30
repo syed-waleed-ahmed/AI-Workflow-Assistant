@@ -6,6 +6,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.core.config import get_settings
 from app.utils.plain_text import without_control_characters
 
 _EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,255}\.[^@\s.]{2,}$")
@@ -61,6 +62,9 @@ class UserOut(BaseModel):
     email: str
     name: str
     created_at: datetime
+    workflows_enabled: bool = Field(
+        default_factory=lambda: get_settings().workflows_enabled, description="Whether this server has workflows."
+    )
 
 
 class UpdateProfileRequest(BaseModel):
