@@ -275,5 +275,6 @@ def _dates(texts: pd.Series) -> pd.Series:
     """Dates and times, those with a time zone in UTC. "infinity" is no date and becomes a gap."""
     known = texts.where(~texts.isin(["infinity", "-infinity"]))
     dates = pd.to_datetime(known, format="ISO8601", errors="coerce", utc=True).dt.tz_localize(None)
+    dates = dates.dt.as_unit("us")  # also when there are no rows to tell the precision from
     # Years before Christ, for example, have no such type. Text is better than a loss.
     return texts if (dates.isna() & known.notna()).any() else dates

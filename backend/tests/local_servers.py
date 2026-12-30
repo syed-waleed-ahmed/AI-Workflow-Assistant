@@ -29,12 +29,12 @@ CERTIFIED = ("files.example.com", "other.example.com", "hooks.slack.com", "api.r
 
 
 @cache
-def _certificate() -> tuple[ssl.SSLContext, ssl.SSLContext]:
+def certificate() -> tuple[ssl.SSLContext, ssl.SSLContext]:
     """The settings of a server for the names above, and of a client that trusts it."""
     key = ec.generate_private_key(ec.SECP256R1())
     name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Test")])
     now = datetime.now(UTC)
-    certificate = (
+    signed = (
         x509.CertificateBuilder()
         .subject_name(name)
         .issuer_name(name)
@@ -46,7 +46,7 @@ def _certificate() -> tuple[ssl.SSLContext, ssl.SSLContext]:
         .add_extension(x509.BasicConstraints(ca=True, path_length=None), critical=True)
         .sign(key, hashes.SHA256())
     )
-    public = certificate.public_bytes(serialization.Encoding.PEM)
+    public = signed.public_bytes(serialization.Encoding.PEM)
     private = key.private_bytes(
         serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
     )
@@ -84,7 +84,7 @@ class LocalServer:
             with client:
                 client.settimeout(10)
                 if self._tls:
-                    client = _certificate()[0].wrap_socket(client, server_side=True)
+                    client = certificate()[0].wrap_socket(client, server_side=True)
                 with client:
                     if isinstance(talk, bytes):
                         self.requests.append(read_request(client))
@@ -137,7 +137,7 @@ class Internet:
     """Names, the public addresses they lead to, and the local servers behind those."""
 
     def __init__(self) -> None:
-        trusted = _certificate()[1]  # made here, before the threads of a server and a client ask for it together
+        trusted = certificate()[1]  # made here, before the threads of a server and a client ask for it together
         self.lookups: list[str] = []
         self.reached: list[str] = []
         self._answers: dict[str, list[list[str]]] = {}
