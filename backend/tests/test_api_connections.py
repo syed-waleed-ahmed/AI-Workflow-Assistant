@@ -20,6 +20,7 @@ from app.models import Connection, Delivery, User
 from app.workers.workflow_worker import HEAVY_STEPS, LIGHT_STEPS, WorkflowWorker
 from app.workflows import runners
 from app.workflows.errors import StepError
+from tests.conftest import PASSWORD
 from tests.connection_examples import DETAILS, MARKER, TARGETS, details
 from tests.local_servers import Internet, answer
 from tests.workflow_examples import step
@@ -228,12 +229,46 @@ def test_a_try_does_not_judge_details_that_were_replaced_meanwhile(alice, intern
     assert body["ok"] is False and body["connection"]["tested_at"] is None and body["connection"]["test_error"] is None
 
 
+def test_a_connection_that_is_deleted_while_it_is_tried_out(alice, monkeypatch):
+    path = f"/connections/{create(alice)['id']}"
+
+    def delete_meanwhile(*_args, **_options) -> str:
+        assert alice.delete(path).status_code == 204
+        return "Works."
+
+    monkeypatch.setattr(store.checks, "check", delete_meanwhile)
+    assert alice.post(f"{path}/test").status_code == 404
+
+
+def test_only_a_few_are_tried_out_at_once(alice, monkeypatch):
+    """Each keeps a thread of the web server, and a server that never answers keeps it for long."""
+    path = f"/connections/{create(alice)['id']}/test"
+    answers = []
+
+    def try_another_meanwhile(*_args, **_options) -> str:
+        answers.append(alice.post(path))
+        return "Works."
+
+    monkeypatch.setattr(store.checks, "check", try_another_meanwhile)
+    assert alice.post(path).status_code == 200
+    refused, *others = answers
+    assert refused.status_code == 503 and refused.json()["error"]["code"] == "server_busy"
+    assert refused.headers["Retry-After"] and [other.status_code for other in others] == [200] * 3
+
+
 def test_the_number_of_tries_is_limited(alice, bob, monkeypatch):
     monkeypatch.setattr(store.checks, "check", lambda *_args, **_options: "Works.")
     mine, others = create(alice), create(bob)
     answers = [alice.post(f"/connections/{mine['id']}/test").status_code for _ in range(11)]
     assert answers == [200] * 10 + [429]
     assert bob.post(f"/connections/{others['id']}/test").status_code == 200
+
+
+def test_a_deleted_account_leaves_no_connection(alice, bob):
+    create(alice), create(bob)
+    assert alice.post("/users/me/delete", json={"password": PASSWORD}).status_code == 204
+    with session_scope() as db:
+        assert db.scalars(select(Connection.user_id)).all() == db.scalars(select(User.id)).all() != []
 
 
 # ---------------------------------------------------------------- opening

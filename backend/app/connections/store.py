@@ -13,6 +13,7 @@ from app.connections import checks
 from app.connections.details import Details
 from app.connections.encryption import NoKeys, Unreadable, seal, seal_again, unseal
 from app.connections.network import INTERNET, Network
+from app.core.capacity import Gate
 from app.core.config import get_settings
 from app.core.db import count_rows, lock_row, utcnow
 from app.core.exceptions import NotFoundError, QuotaExceededError, ServiceUnavailableError, UnprocessableError
@@ -23,6 +24,9 @@ from app.workflows.errors import StepError, TransientError
 logger = logging.getLogger(__name__)
 
 _MAX_TEST_ERROR = 500  # the size of the column
+
+# Each trial keeps a thread of the web server busy while it waits for another server.
+_trials = Gate("connection trials", slots=4, waiting=0, wait_seconds=checks.SECONDS)
 
 
 def _seal(details: Details, connection_id: uuid.UUID, user_id: uuid.UUID) -> str:
@@ -135,13 +139,17 @@ class Trial(NamedTuple):
 
 
 def try_connection(db: Session, connection: Connection, *, network: Network = INTERNET) -> Trial:
-    """Try it out as far as that is possible without sending a message, and keep the result."""
+    """Try it out as far as that is possible without sending a message, and keep the result.
+
+    Raises `ServiceUnavailableError` when too many are being tried out already.
+    """
     connection_id, tested = connection.id, connection.encrypted
     db.commit()  # the network may take its time; the database connection goes back until then
-    try:
-        result = Trial(True, checks.check(_unseal(connection), network=network))
-    except (StepError, TransientError) as exc:
-        result = Trial(False, str(exc)[:_MAX_TEST_ERROR])
+    with _trials.hold():
+        try:
+            result = Trial(True, checks.check(_unseal(connection), network=network))
+        except (StepError, TransientError) as exc:
+            result = Trial(False, str(exc)[:_MAX_TEST_ERROR])
     # Only if the details are still the ones that were tried out.
     db.execute(
         update(Connection)

@@ -65,5 +65,6 @@ def test_connection(connection_id: uuid.UUID, user: CurrentUser, db: DbSession) 
     connection = store.get_connection(db, user.id, connection_id)
     rate_limiter.check(f"connection-test:{user.id}", TESTS_PER_MINUTE)
     result = store.try_connection(db, connection)
-    db.refresh(connection)
+    db.expire(connection)  # it may have been changed or deleted while the other server was slow
+    connection = store.get_connection(db, user.id, connection_id)
     return ConnectionTest(ok=result.ok, message=result.message, connection=ConnectionOut.model_validate(connection))
