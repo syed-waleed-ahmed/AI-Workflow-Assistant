@@ -7,8 +7,9 @@ database or account is involved.
 
     python -m app.cli --reencrypt-connections
 
-This one works on the database: it encrypts the stored sign-in details with the first key of
-CREDENTIALS_KEYS. The older keys can be removed when it ends without a warning.
+This one works on the database: it encrypts the stored sign-in details, and the signing secrets of
+webhook triggers, with the first key of CREDENTIALS_KEYS. The older keys can be removed when it ends
+without a warning.
 """
 
 from __future__ import annotations
@@ -24,7 +25,7 @@ from app.agents.llm import GroqGateway, LLMError, RunControl
 from app.agents.runner import run_analysis
 from app.agents.state import AnalysisFailed, RunDeps, RunLimits
 from app.connections.encryption import NoKeys
-from app.connections.store import reencrypt_all
+from app.connections.store import reencrypt_all, reencrypt_signing_secrets
 from app.core.config import get_settings
 from app.core.db import session_scope
 from app.core.exceptions import AppError
@@ -36,18 +37,23 @@ from app.utils.file_validation import SheetSelectionRequired, parse_upload
 def _reencrypt_connections() -> int:
     try:
         with session_scope() as db:
-            result = reencrypt_all(db)
+            results = {
+                "connections": reencrypt_all(db),
+                "signing secrets of webhook triggers": reencrypt_signing_secrets(db),
+            }
     except NoKeys as exc:
         print(f"CREDENTIALS_KEYS cannot be used: {exc}.", file=sys.stderr)
         return 2
-    print(f"{result.done} connections use the first key. {result.unreadable} cannot be read with any key.")
-    if result.behind:
+    for what, result in results.items():
+        print(f"{result.done} {what} use the first key. {result.unreadable} cannot be read with any key.")
+    behind = sum(result.behind for result in results.values())
+    if behind:
         print(
-            f"{result.behind} still need an older key: a server that does not have this list of keys yet "
+            f"{behind} still need an older key: a server that does not have this list of keys yet "
             "stored them in the meantime. Restart it and run this command again before removing a key.",
             file=sys.stderr,
         )
-    return 1 if result.unreadable or result.behind else 0
+    return 1 if behind or any(result.unreadable for result in results.values()) else 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -57,7 +63,8 @@ def main(argv: list[str] | None = None) -> int:
     job.add_argument(
         "--reencrypt-connections",
         action="store_true",
-        help="Encrypt the sign-in details of all connections with the first key of CREDENTIALS_KEYS.",
+        help="Encrypt the sign-in details of all connections, and the signing secrets of webhook triggers, "
+        "with the first key of CREDENTIALS_KEYS.",
     )
     parser.add_argument("--task", default="Generate a general analytical report for this dataset.")
     parser.add_argument("--sheet", default=None, help="Sheet name, for workbooks with several sheets.")

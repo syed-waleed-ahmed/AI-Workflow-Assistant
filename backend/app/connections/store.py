@@ -17,7 +17,7 @@ from app.core.capacity import Gate
 from app.core.config import get_settings
 from app.core.db import count_rows, lock_row, utcnow
 from app.core.exceptions import NotFoundError, QuotaExceededError, ServiceUnavailableError, UnprocessableError
-from app.models import Connection, User
+from app.models import Connection, Trigger, User
 from app.workflows.definition import ConnectionKind
 from app.workflows.errors import StepError, TransientError
 
@@ -178,14 +178,24 @@ def reencrypt_all(db: Session) -> Reencrypted:
     A connection that a user changes meanwhile is left alone. Whether it has the first key depends
     on the server that stored it, so the result is counted from what is in the database afterwards.
     """
-    for connection_id, encrypted in db.execute(select(Connection.id, Connection.encrypted)).all():
+    return _reencrypt(db, Connection, "encrypted")
+
+
+def reencrypt_signing_secrets(db: Session) -> Reencrypted:
+    """The same for the signing secrets of webhook triggers, which the same keys encrypt."""
+    return _reencrypt(db, Trigger, "signing_secret")
+
+
+def _reencrypt(db: Session, model: type[Connection] | type[Trigger], name: str) -> Reencrypted:
+    column = getattr(model, name)
+    stored = column.is_not(None)
+    for row_id, encrypted in db.execute(select(model.id, column).where(stored)).all():
         try:
             renewed = seal_again(encrypted)
         except Unreadable:
-            logger.warning("Connection %s cannot be read with any of the keys.", connection_id)
+            logger.warning("%s %s cannot be read with any of the keys.", model.__name__, row_id)
             continue
-        statement = update(Connection).where(Connection.id == connection_id, Connection.encrypted == encrypted)
-        db.execute(statement.values(encrypted=renewed))
+        db.execute(update(model).where(model.id == row_id, column == encrypted).values({name: renewed}))
     db.commit()
-    readers = [read_by(encrypted) for encrypted in db.scalars(select(Connection.encrypted)).all()]
+    readers = [read_by(encrypted) for encrypted in db.scalars(select(column).where(stored)).all()]
     return Reencrypted(readers.count("first"), readers.count("none"), readers.count("older"))

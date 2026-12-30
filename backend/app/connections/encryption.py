@@ -2,7 +2,8 @@
 
 The ids of the connection and its owner are inside the encrypted text and compared when it is read.
 So somebody who can write to the database, but has no key, cannot put the details of one user into
-the connection of another.
+the connection of another. The signing secret of a webhook trigger is stored in the same way, tied
+to its trigger.
 """
 
 from __future__ import annotations
@@ -89,11 +90,28 @@ def seal(details: Details, connection_id: uuid.UUID, user_id: uuid.UUID) -> str:
 def unseal(text: str, connection_id: uuid.UUID, user_id: uuid.UUID) -> Details:
     try:
         content = json.loads(_keys().decrypt(text.encode()))
-        if (content["connection"], content["owner"]) != (str(connection_id), str(user_id)):
+        # The secret of a trigger has no connection in it, and is refused here like a foreign one.
+        if (content.get("connection"), content.get("owner")) != (str(connection_id), str(user_id)):
             raise Unreadable("belongs to another connection")
         return ANY_DETAILS.validate_python(content["details"])
     except (InvalidToken, ValidationError):
         raise Unreadable("no key fits, or the details have an old form") from None
+
+
+def seal_secret(secret: str, trigger_id: uuid.UUID, user_id: uuid.UUID) -> str:
+    """One secret text of a trigger, tied to the trigger and its owner like the details of a connection."""
+    content = {"trigger": str(trigger_id), "owner": str(user_id), "secret": secret}
+    return _keys().encrypt(json.dumps(content).encode()).decode("ascii")
+
+
+def unseal_secret(text: str, trigger_id: uuid.UUID, user_id: uuid.UUID) -> str:
+    try:
+        content = json.loads(_keys().decrypt(text.encode()))
+    except InvalidToken:
+        raise Unreadable("no key fits") from None
+    if (content.get("trigger"), content.get("owner")) != (str(trigger_id), str(user_id)):
+        raise Unreadable("belongs to another trigger")
+    return str(content["secret"])
 
 
 def seal_again(text: str) -> str:
