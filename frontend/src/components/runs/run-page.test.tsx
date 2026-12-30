@@ -75,7 +75,6 @@ const failedNotify = (overrides: Partial<StepRun> = {}) =>
       status: "failed",
       target: "hooks.example.com",
       detail: null,
-      created_at: "2026-12-30T10:00:06Z",
       finished_at: "2026-12-30T10:00:07Z",
     },
     ...overrides,
@@ -88,7 +87,6 @@ const uncertainNotify = failedNotify({
     status: "unknown",
     target: "hooks.example.com",
     detail: null,
-    created_at: "2026-12-30T10:00:06Z",
     finished_at: null,
   },
 });
