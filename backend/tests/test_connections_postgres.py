@@ -122,17 +122,14 @@ def through_relay(talk: Callable[[socket.socket], None], *, seconds: float = 5.0
     server = socket.create_server(("127.0.0.1", 0))
 
     def serve() -> None:
-        far, _ = server.accept()
-        with far:
-            with suppress(OSError):
-                talk(far)
+        with server:
+            far, _ = server.accept()
+        with far, suppress(OSError):
+            talk(far)
 
     threading.Thread(target=serve, daemon=True).start()
-    relay = Relay(
-        socket.create_connection(server.getsockname()), Deadline(seconds), max_bytes=limit, max_part=limit // 2
-    )
-    server.close()
-    return relay
+    ours = socket.create_connection(server.getsockname())
+    return Relay(ours, Deadline(seconds), max_bytes=limit, max_part=limit // 2)
 
 
 def read_all(client: socket.socket) -> bytes:

@@ -12,6 +12,7 @@ import ssl
 import threading
 import time
 from collections.abc import Callable
+from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 from functools import cache
 from pathlib import Path
@@ -95,6 +96,8 @@ class LocalServer:
             pass  # the client has gone, which some tests are about
 
     def close(self) -> None:
+        with suppress(OSError):  # Windows has no such call for a listener, and needs none
+            self._listener.shutdown(socket.SHUT_RDWR)  # without it the thread goes on waiting on Linux
         self._listener.close()
 
 
