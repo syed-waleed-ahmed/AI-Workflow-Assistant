@@ -878,6 +878,98 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workflows/{workflow_id}/triggers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Triggers */
+        get: operations["list_triggers_api_v1_workflows__workflow_id__triggers_get"];
+        put?: never;
+        /**
+         * Create Trigger
+         * @description Let a schedule, a webhook or an upload start the published version. 409 before the first publishing.
+         *
+         *     For a webhook the answer carries `address` and `signing_secret`. No later answer contains them.
+         */
+        post: operations["create_trigger_api_v1_workflows__workflow_id__triggers_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/triggers/{trigger_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Trigger
+         * @description Delete a trigger. A run that it has started goes on.
+         */
+        delete: operations["delete_trigger_api_v1_triggers__trigger_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Change Trigger
+         * @description Switch a trigger on or off, or change its schedule, its dataset name or whether it requires a signature.
+         */
+        patch: operations["change_trigger_api_v1_triggers__trigger_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/triggers/{trigger_id}/rotate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rotate Trigger
+         * @description Give a webhook a new address and a new signing secret. The old ones stop working at once.
+         */
+        post: operations["rotate_trigger_api_v1_triggers__trigger_id__rotate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/hooks/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Receive Hook
+         * @description Start a run of the workflow behind this address. For senders outside: no sign-in, no CSRF token.
+         *
+         *     The signature is the one that a webhook message of a workflow carries, so a "Deliver: webhook"
+         *     step that has this address and the signing secret can start the workflow. The body may be
+         *     anything up to 64 KB. This version uses it only to check the signature: it is not handed to the
+         *     run. A request that is refused starts nothing later either; send it again.
+         */
+        post: operations["receive_hook_api_v1_hooks__token__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1129,6 +1221,22 @@ export interface components {
             current_password: string;
             /** New Password */
             new_password: string;
+        };
+        /**
+         * ChangeTriggerRequest
+         * @description What is left out stays as it is. A field that belongs to another kind of trigger is refused.
+         */
+        ChangeTriggerRequest: {
+            /**
+             * Enabled
+             * @description Switching it on again starts the count of failures anew.
+             */
+            enabled?: boolean | null;
+            schedule?: components["schemas"]["Schedule"] | null;
+            /** Dataset Name */
+            dataset_name?: string | null;
+            /** Require Signature */
+            require_signature?: boolean | null;
         };
         /**
          * Chart
@@ -1487,6 +1595,19 @@ export interface components {
              */
             created_at: string;
         };
+        /** DatasetTrigger */
+        DatasetTrigger: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "dataset";
+            /**
+             * Dataset Name
+             * @description A run starts when a dataset with exactly this name is uploaded.
+             */
+            dataset_name: string;
+        };
         /** DecisionRequest */
         DecisionRequest: {
             /**
@@ -1802,6 +1923,17 @@ export interface components {
             status: "ok";
             /** Version */
             version: string;
+        };
+        /** HookAnswer */
+        HookAnswer: {
+            /**
+             * Status
+             * @description `duplicate`: this request has started a run before.
+             * @enum {string}
+             */
+            status: "accepted" | "duplicate";
+            /** Run Id */
+            run_id?: string | null;
         };
         /**
          * HttpDetails
@@ -2345,6 +2477,48 @@ export interface components {
             dataset_id?: string | null;
         };
         /**
+         * Schedule
+         * @description A time that comes round every hour, day, week or month, on the clocks of one time zone.
+         */
+        Schedule: {
+            /**
+             * Frequency
+             * @enum {string}
+             */
+            frequency: "hourly" | "daily" | "weekly" | "monthly";
+            /** Minute */
+            minute: number;
+            /**
+             * Hour
+             * @description Not for a schedule that runs hourly.
+             */
+            hour?: number | null;
+            /**
+             * Weekday
+             * @description Only weekly: 0 is Monday, 6 is Sunday.
+             */
+            weekday?: number | null;
+            /**
+             * Day
+             * @description Only monthly. A month without this day runs on its last day.
+             */
+            day?: number | null;
+            /**
+             * Timezone
+             * @description An IANA name, such as Europe/Rome or UTC.
+             */
+            timezone: string;
+        };
+        /** ScheduleTrigger */
+        ScheduleTrigger: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "schedule";
+            schedule: components["schemas"]["Schedule"];
+        };
+        /**
          * SelectColumns
          * @description Keep these columns, in this order.
          */
@@ -2588,6 +2762,138 @@ export interface components {
             type: "transform";
             config: components["schemas"]["TransformConfig"];
         };
+        /**
+         * TriggerCreated
+         * @description A trigger with the two secrets of a webhook. No later answer contains them again.
+         */
+        TriggerCreated: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Workflow Id
+             * Format: uuid
+             */
+            workflow_id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "schedule" | "webhook" | "dataset";
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Note
+             * @description The last time that was skipped, or why the trigger was switched off.
+             */
+            note: string | null;
+            schedule: components["schemas"]["Schedule"] | null;
+            /**
+             * Schedule Text
+             * @description The schedule in words: 'every Monday at 09:00 (Europe/Rome)'.
+             */
+            schedule_text: string | null;
+            /**
+             * Next At
+             * @description When the schedule is due next.
+             */
+            next_at: string | null;
+            /** Dataset Name */
+            dataset_name: string | null;
+            /** Require Signature */
+            require_signature: boolean | null;
+            /**
+             * Address Hint
+             * @description The last 4 characters of the address of the webhook.
+             */
+            address_hint: string | null;
+            /** @description The newest run that this trigger has started. */
+            last_run: components["schemas"]["LastRun"] | null;
+            /**
+             * Schedules Exact
+             * @description Whether this server is awake at every minute. If not, a schedule that falls into its sleep runs when the server wakes up.
+             */
+            schedules_exact: boolean;
+            /**
+             * Address
+             * @description The path that requests go to. It ends in the token.
+             */
+            address?: string | null;
+            /**
+             * Signing Secret
+             * @description The key of the signature. Empty when the server cannot store one.
+             */
+            signing_secret?: string | null;
+        };
+        /** TriggerList */
+        TriggerList: {
+            /** Items */
+            items: components["schemas"]["TriggerOut"][];
+        };
+        /** TriggerOut */
+        TriggerOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Workflow Id
+             * Format: uuid
+             */
+            workflow_id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "schedule" | "webhook" | "dataset";
+            /** Enabled */
+            enabled: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Note
+             * @description The last time that was skipped, or why the trigger was switched off.
+             */
+            note: string | null;
+            schedule: components["schemas"]["Schedule"] | null;
+            /**
+             * Schedule Text
+             * @description The schedule in words: 'every Monday at 09:00 (Europe/Rome)'.
+             */
+            schedule_text: string | null;
+            /**
+             * Next At
+             * @description When the schedule is due next.
+             */
+            next_at: string | null;
+            /** Dataset Name */
+            dataset_name: string | null;
+            /** Require Signature */
+            require_signature: boolean | null;
+            /**
+             * Address Hint
+             * @description The last 4 characters of the address of the webhook.
+             */
+            address_hint: string | null;
+            /** @description The newest run that this trigger has started. */
+            last_run: components["schemas"]["LastRun"] | null;
+            /**
+             * Schedules Exact
+             * @description Whether this server is awake at every minute. If not, a schedule that falls into its sleep runs when the server wakes up.
+             */
+            schedules_exact: boolean;
+        };
         /** UpdateProfileRequest */
         UpdateProfileRequest: {
             /** Name */
@@ -2795,6 +3101,20 @@ export interface components {
              * @description Made by the server when it is left out or empty.
              */
             signing_secret?: string;
+        };
+        /** WebhookTrigger */
+        WebhookTrigger: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "webhook";
+            /**
+             * Require Signature
+             * @description Whether a request must be signed with the signing secret of this webhook.
+             * @default true
+             */
+            require_signature: boolean;
         };
         /** WorkflowDefinition */
         WorkflowDefinition: {
@@ -4585,6 +4905,242 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    list_triggers_api_v1_workflows__workflow_id__triggers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workflow_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TriggerList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_trigger_api_v1_workflows__workflow_id__triggers_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workflow_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScheduleTrigger"] | components["schemas"]["WebhookTrigger"] | components["schemas"]["DatasetTrigger"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TriggerCreated"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_trigger_api_v1_triggers__trigger_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trigger_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_trigger_api_v1_triggers__trigger_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trigger_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeTriggerRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TriggerOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rotate_trigger_api_v1_triggers__trigger_id__rotate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trigger_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TriggerCreated"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    receive_hook_api_v1_hooks__token__post: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description For a webhook that requires a signature: when the request was signed, in seconds since 1970. Accepted when it is at most 300 seconds away from the time of this server. */
+                "X-Workflow-Timestamp"?: string | null;
+                /** @description For a webhook that requires a signature: `sha256=` and the HMAC-SHA256, in hex, of the timestamp as it stands in its header, a full stop and the body exactly as it is sent, with the signing secret as the key. The same signed request starts a run once only. */
+                "X-Workflow-Signature"?: string | null;
+                /** @description A name that the sender gives the request. A request that repeats a key of the last 24 hours starts nothing, also when its timestamp and signature are new: a message that is sent again keeps its key. Where a signature is required, the key counts only in a request whose signature is right. */
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description This request has started a run before. Nothing is started again. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HookAnswer"];
+                };
+            };
+            /** @description A run has started. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HookAnswer"];
+                };
+            };
+            /** @description `signature_invalid`: the signature is missing, malformed, expired or wrong. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No webhook listens on this address, or it is switched off. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description `run_active`: the run that this webhook started before is still going. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too many requests, or a limit of the account. Nothing was started. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
