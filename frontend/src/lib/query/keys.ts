@@ -29,4 +29,6 @@ export const queryKeys = {
   runEvents: (id: string) => ["runs", "events", id] as const,
   approvals: ["approvals"] as const,
   connections: ["connections"] as const,
+  /** Not below `connections`: reading the list again says nothing about it. */
+  connectionsNotSetUp: ["connections-not-set-up"] as const,
 };

@@ -1,6 +1,13 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import {
+  skipToken,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
+import { ApiError } from "@/lib/api/client";
 import { connectionsApi } from "@/lib/api/endpoints";
 import type {
   Connection,
@@ -24,6 +31,35 @@ export function useConnections() {
   });
 }
 
+/** Whether the API refused because the server has no key to encrypt sign-in details with. */
+export function isNotSetUp(error: unknown): error is ApiError {
+  return error instanceof ApiError && error.code === "connections_not_configured";
+}
+
+/**
+ * What the API said when this server could not store or try out a connection for lack of a key,
+ * or null. The list looks the same on such a server, so only a refused request tells.
+ */
+export function useConnectionsNotSetUp(): string | null {
+  const said = useQuery<string | null>({
+    queryKey: queryKeys.connectionsNotSetUp,
+    queryFn: skipToken,
+    staleTime: Infinity,
+  });
+  return said.data ?? null;
+}
+
+/** Remembers a refusal for lack of a key, until a request that needs the key works. */
+function noteRefusal(queryClient: QueryClient, error: unknown) {
+  if (isNotSetUp(error)) {
+    queryClient.setQueryData<string | null>(queryKeys.connectionsNotSetUp, error.message);
+  }
+}
+
+function noteKeyWorks(queryClient: QueryClient) {
+  queryClient.setQueryData<string | null>(queryKeys.connectionsNotSetUp, null);
+}
+
 /** Puts a connection that the API returned into the list, in place of its older state. */
 function storeConnection(queryClient: QueryClient, connection: Connection) {
   queryClient.setQueryData<ConnectionList>(queryKeys.connections, (list) => {
@@ -44,11 +80,22 @@ function listed(saved: SavedConnection): Connection {
   return connection as Connection;
 }
 
+/**
+ * A request with sign-in details, and an answer that may carry a signing secret: both are gone
+ * from the cache as soon as the form that sent them is. Otherwise they would stay for minutes.
+ */
+const FORGET_AT_ONCE = { gcTime: 0 };
+
 export function useCreateConnection() {
   const queryClient = useQueryClient();
   return useMutation({
+    ...FORGET_AT_ONCE,
     mutationFn: connectionsApi.create,
-    onSuccess: (saved) => storeConnection(queryClient, listed(saved)),
+    onSuccess: (saved) => {
+      noteKeyWorks(queryClient);
+      storeConnection(queryClient, listed(saved));
+    },
+    onError: (error) => noteRefusal(queryClient, error),
   });
 }
 
@@ -61,8 +108,18 @@ interface Change {
 export function useChangeConnection() {
   const queryClient = useQueryClient();
   return useMutation({
+    ...FORGET_AT_ONCE,
     mutationFn: ({ id, ...changes }: Change) => connectionsApi.change(id, changes),
-    onSuccess: (saved) => storeConnection(queryClient, listed(saved)),
+    onSuccess: (saved, { details }) => {
+      // A new name alone is stored without the key.
+      if (details) noteKeyWorks(queryClient);
+      storeConnection(queryClient, listed(saved));
+    },
+    onError: (error) => {
+      noteRefusal(queryClient, error);
+      // It may have been deleted in another tab.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.connections });
+    },
   });
 }
 
@@ -71,9 +128,15 @@ export function useTestConnection() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => connectionsApi.test(id),
-    onSuccess: (result) => storeConnection(queryClient, result.connection),
-    // It may have been deleted in another tab.
-    onError: () => void queryClient.invalidateQueries({ queryKey: queryKeys.connections }),
+    onSuccess: (result) => {
+      noteKeyWorks(queryClient);
+      storeConnection(queryClient, result.connection);
+    },
+    onError: (error) => {
+      noteRefusal(queryClient, error);
+      // It may have been deleted in another tab.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.connections });
+    },
   });
 }
 
@@ -89,5 +152,7 @@ export function useDeleteConnection() {
       });
       void queryClient.invalidateQueries({ queryKey: queryKeys.connections });
     },
+    // It may have been deleted in another tab.
+    onError: () => void queryClient.invalidateQueries({ queryKey: queryKeys.connections }),
   });
 }
