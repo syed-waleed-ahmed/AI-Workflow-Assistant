@@ -3,7 +3,7 @@
 import { Square, Trash2, Workflow } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { DateTime } from "@/components/common/date-time";
@@ -24,7 +24,13 @@ import { StepList } from "./step-list";
 
 const RUNS = { href: "/app/runs", label: "Back to runs" };
 
-function RunActions({ run, onDeleted }: { run: Run; onDeleted: () => void }) {
+interface RunActionsProps {
+  run: Run;
+  onCancelled: () => void;
+  onDeleted: () => void;
+}
+
+function RunActions({ run, onCancelled, onDeleted }: RunActionsProps) {
   const cancel = useCancelRun(run.id);
   const remove = useDeleteRun();
   const [confirming, setConfirming] = useState(false);
@@ -38,6 +44,7 @@ function RunActions({ run, onDeleted }: { run: Run; onDeleted: () => void }) {
         loading={stopping}
         onClick={() =>
           cancel.mutate(undefined, {
+            onSuccess: onCancelled,
             onError: (error) => toast.error(errorMessage(error, "The run could not be cancelled.")),
           })
         }
@@ -90,19 +97,13 @@ function RunFacts({ run }: { run: Run }) {
         {run.finished_at ? "Took " : "For "}
         <Duration from={run.created_at} to={run.finished_at} />
       </span>
-      <Link
-        href={`/app/workflows/${run.workflow_id}`}
-        className="inline-flex items-center gap-1.5 rounded-sm underline-offset-4 hover:text-foreground hover:underline"
-      >
-        <Workflow className="size-3.5" aria-hidden="true" />
-        Open the workflow
-      </Link>
     </span>
   );
 }
 
 function RunDetail({ runId, onDeleted }: { runId: string; onDeleted: () => void }) {
   const { detail, progress, run, events, outdated } = useRun(runId);
+  const state = useRef<HTMLElement>(null);
 
   if (detail.isPending) return <RouteFallback label="Loading the run" />;
   const missing = isMissing(progress.error) ? progress : detail;
@@ -117,10 +118,25 @@ function RunDetail({ runId, onDeleted }: { runId: string; onDeleted: () => void 
         back={{ href: RUNS.href, label: "Runs" }}
         title={run.workflow_name}
         description={<RunFacts run={run} />}
-        actions={<RunActions run={run} onDeleted={onDeleted} />}
+        actions={
+          <>
+            <Button variant="outline" size="sm" asChild>
+              <Link href={`/app/workflows/${run.workflow_id}`}>
+                <Workflow aria-hidden="true" />
+                Open the workflow
+              </Link>
+            </Button>
+            <RunActions
+              run={run}
+              onCancelled={() => state.current?.focus()}
+              onDeleted={onDeleted}
+            />
+          </>
+        }
       />
       <RunState
         run={run}
+        box={state}
         outdated={outdated}
         onReconnect={lost ? () => void progress.refetch() : null}
       />

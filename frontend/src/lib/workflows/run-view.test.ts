@@ -5,6 +5,7 @@ import {
   idleStep,
   revenueDone,
   run,
+  runEvent,
   salesDone,
   stepRun,
   waitingRun,
@@ -18,6 +19,7 @@ import {
   runSentence,
   skipSentence,
   uncertainDeliveries,
+  waitReason,
 } from "./run-view";
 
 const unknown = {
@@ -115,5 +117,29 @@ describe("labels", () => {
     expect(versionLabel({ version: null, is_test: true })).toBe("Test");
     expect(triggerLabel("manual")).toBe("Started by hand");
     expect(triggerLabel("schedule")).toBe("Started by schedule");
+  });
+});
+
+describe("why a queued step waits", () => {
+  const revenue = idleStep("revenue", "compute", { status: "queued" });
+  const about = (message: string, level: "info" | "warning" = "warning") =>
+    runEvent(message, { step_id: "revenue", level });
+
+  it("gives the reason without the name and the pause, which the page shows itself", () => {
+    const events = [
+      about("'Revenue': The first reason. Trying again in 12 seconds."),
+      about("'Revenue': The service is away. Trying again in 78 seconds."),
+      runEvent("'Sales' is done.", { step_id: "sales" }),
+    ];
+    expect(waitReason(revenue, events)).toEqual({
+      level: "warning",
+      message: "The service is away.",
+    });
+  });
+
+  it("leaves every other wording as it is", () => {
+    const busy = "'Revenue' waits until your other analysis has ended.";
+    expect(waitReason(revenue, [about(busy, "info")])).toEqual({ level: "info", message: busy });
+    expect(waitReason(revenue, [])).toBeNull();
   });
 });

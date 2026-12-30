@@ -2,40 +2,49 @@
 
 import { ChevronRight } from "lucide-react";
 import { useId, useState } from "react";
-import { DateTime } from "@/components/common/date-time";
 import type { Run, RunEvent, StepRun } from "@/lib/api/types";
 import { formatDuration } from "@/lib/format";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
 import { STEP_TYPES } from "@/lib/workflows/labels";
-import { branchSentence, isRejected, isUncertain, skipSentence } from "@/lib/workflows/run-view";
+import {
+  branchSentence,
+  isRejected,
+  isUncertain,
+  skipSentence,
+  waitReason,
+} from "@/lib/workflows/run-view";
 import { Duration } from "./duration";
 import { StepBadge } from "./step-badge";
 import { hasDetails, StepDetails } from "./step-details";
 
-/** When a queued step starts, if it has to wait for that. */
-function StartsLater({ at, reason }: { at: string; reason: string | undefined }) {
+/** Why a queued step has not started, and when it does, if it has to wait for that. */
+function StartsLater({ step, events }: { step: StepRun; events: readonly RunEvent[] }) {
   const now = useNow(1000);
-  const seconds = (new Date(at).getTime() - now) / 1000;
+  const seconds = (new Date(step.available_at).getTime() - now) / 1000;
   if (!(seconds > 1)) return null;
+  const reason = waitReason(step, events);
   return (
-    <p className="text-sm leading-6 wrap-break-word text-warning-text">
-      {reason ? `${reason} ` : null}
-      Next try in <span className="tabular">{formatDuration(seconds)}</span> (
-      <DateTime iso={at} />
-      ).
+    <p
+      className={cn(
+        "text-sm leading-6 wrap-break-word",
+        reason?.level === "info" ? "text-muted-foreground" : "text-warning-text",
+      )}
+    >
+      {reason ? `${reason.message} ` : null}
+      Next try in <span className="tabular">{formatDuration(seconds)}</span>.
     </p>
   );
 }
+
+const asks = (step: StepRun) => step.type === "approval" && step.status === "waiting";
 
 /** What there is to say about a step: its result, or why it has none. */
 function StepText({ run, step, events }: { run: Run; step: StepRun; events: readonly RunEvent[] }) {
   const quiet = "text-sm leading-6 wrap-break-word text-muted-foreground";
   switch (step.status) {
-    case "queued": {
-      const reason = events.findLast((event) => event.step_id === step.step_id)?.message;
-      return <StartsLater at={step.available_at} reason={reason} />;
-    }
+    case "queued":
+      return <StartsLater step={step} events={events} />;
     case "failed":
       return step.error ? (
         <p
@@ -59,6 +68,8 @@ function StepText({ run, step, events }: { run: Run; step: StepRun; events: read
       return text ? <p className={quiet}>{text}</p> : null;
     }
     default: {
+      // An approval that waits stands at the top of the page, with its message.
+      if (asks(step)) return null;
       const branch = branchSentence(run, step);
       return (
         <>
@@ -109,7 +120,7 @@ function StepItem({ run, step, number, events }: StepItemProps) {
         </div>
         <StepFacts step={step} />
         <StepText run={run} step={step} events={events} />
-        {hasDetails(step) ? (
+        {hasDetails(step) && !asks(step) ? (
           <>
             <button
               type="button"
@@ -117,7 +128,7 @@ function StepItem({ run, step, number, events }: StepItemProps) {
               aria-controls={`${id}-details`}
               aria-label={`Details of ${step.name}`}
               onClick={() => setOpen((value) => !value)}
-              className="-ml-1 inline-flex h-7 items-center gap-1 rounded-sm pr-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+              className="-ml-1 flex h-7 w-fit items-center gap-1 rounded-sm pr-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
             >
               <ChevronRight
                 className={cn("size-4 transition-transform", open && "rotate-90")}

@@ -1,7 +1,7 @@
 "use client";
 
 import { RotateCw } from "lucide-react";
-import { useRef, useState } from "react";
+import { useRef, useState, type RefObject } from "react";
 import { toast } from "sonner";
 import { ApprovalAnswer, CONSEQUENCES } from "@/components/approvals/approval-answer";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
@@ -22,6 +22,8 @@ import { DeliveryQuestion } from "./delivery-question";
 
 interface RunStateProps {
   run: Run;
+  /** Takes the focus when a button that was used is about to disappear. */
+  box: RefObject<HTMLElement | null>;
   /** Whether results and errors are still being read, so that nothing can be decided on them. */
   outdated: boolean;
   /** Set while the progress cannot be loaded; tries again at once. */
@@ -29,8 +31,7 @@ interface RunStateProps {
 }
 
 /** Where a run stands, and everything that a person can decide about it. */
-export function RunState({ run, outdated, onReconnect }: RunStateProps) {
-  const box = useRef<HTMLElement>(null);
+export function RunState({ run, box, outdated, onReconnect }: RunStateProps) {
   const sentAgain = useRef(false);
   const retry = useRetryRun(run.id);
   const confirm = useConfirmDelivery(run.id);
@@ -44,8 +45,11 @@ export function RunState({ run, outdated, onReconnect }: RunStateProps) {
   const failed = run.status === "failed" && !outdated ? failedSteps(run) : [];
   const busy = retry.isPending || confirm.isPending;
 
-  /** The button that was used is about to disappear, so the focus goes to what replaces it. */
-  const done = () => box.current?.focus();
+  /** Something was decided, so an older refusal says nothing any more. */
+  const done = (message: string | null = null) => {
+    setRefusal(message);
+    box.current?.focus();
+  };
   const failure = (error: unknown) =>
     toast.error(errorMessage(error, "This could not be done. Please try again."));
 
@@ -109,14 +113,8 @@ export function RunState({ run, outdated, onReconnect }: RunStateProps) {
                 message: step.output.message,
               }}
               hint={CONSEQUENCES}
-              onAnswered={() => {
-                setRefusal(null);
-                done();
-              }}
-              onGone={(message) => {
-                setRefusal(`“${step.name}”: ${message}`);
-                done();
-              }}
+              onAnswered={() => done()}
+              onGone={(message) => done(`“${step.name}”: ${message}`)}
             />
           ) : (
             <p className="text-sm leading-6 text-muted-foreground">Loading its message…</p>
@@ -137,7 +135,7 @@ export function RunState({ run, outdated, onReconnect }: RunStateProps) {
           answerable={!active}
           confirming={confirm.isPending && confirm.variables === step.id}
           disabled={busy}
-          onArrived={() => confirm.mutate(step.id, { onSuccess: done, onError: failure })}
+          onArrived={() => confirm.mutate(step.id, { onSuccess: () => done(), onError: failure })}
           onSendAgain={() => {
             sentAgain.current = false;
             setAsking(true);
@@ -148,8 +146,8 @@ export function RunState({ run, outdated, onReconnect }: RunStateProps) {
       {failed.length > 0 && uncertain.length === 0 ? (
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-t border-border pt-4">
           <p className="min-w-0 max-w-2xl text-sm leading-6 text-muted-foreground">
-            A retry runs {failed.length === 1 ? "the failed step" : "the failed steps"} and what
-            comes after again. All other steps keep their results.
+            A retry runs {failed.length === 1 ? "the failed step" : "the failed steps"} again, and
+            the steps after {failed.length === 1 ? "it" : "them"}. All other results stay.
           </p>
           <Button size="sm" loading={retry.isPending} onClick={() => tryAgain(false)}>
             {retry.isPending ? null : <RotateCw aria-hidden="true" />}

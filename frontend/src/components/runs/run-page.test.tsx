@@ -148,8 +148,8 @@ describe("RunPage", () => {
       `/app/datasets/${TABLE_ID}`,
     );
 
-    const log = await screen.findByRole("region", { name: "Log of the run" });
-    const lines = within(log).getAllByRole("listitem");
+    const log = screen.getByRole("region", { name: "Log" });
+    const lines = await within(log).findAllByRole("listitem");
     expect(lines).toHaveLength(2);
     expect(lines[1]).toHaveTextContent(/Warning.*the service is away/);
 
@@ -203,7 +203,11 @@ describe("RunPage", () => {
     show();
     const revenue = await row("Revenue");
     expect(within(revenue).getByText("Queued")).toBeInTheDocument();
-    await waitFor(() => expect(revenue).toHaveTextContent(/The service is away\. .*Next try in 4/));
+    // The log repeats the name of the step and a pause that no longer holds; the row does not.
+    await waitFor(() =>
+      expect(revenue).toHaveTextContent(/The service is away\. Next try in 4\ds\./),
+    );
+    expect(revenue).not.toHaveTextContent("Trying again");
   });
 
   it("shows texts from outside as text, never as HTML or as a link", async () => {
@@ -246,7 +250,11 @@ describe("RunPage with an approval that waits", () => {
     expect(within(await box()).getByRole("status")).toHaveTextContent(
       "The run waits for your answer: “Approve”.",
     );
+    // The message stands next to the buttons and is not repeated in the row of the step.
     expect(screen.getByText(/Revenue fell by 15\.75%/)).toBeInTheDocument();
+    const waiting = await row("Approve");
+    expect(within(waiting).getByText("Waits for an answer")).toBeInTheDocument();
+    expect(within(waiting).queryByRole("button")).not.toBeInTheDocument();
     expect(await axe(container)).toHaveNoViolations();
 
     await user.type(screen.getByLabelText("Comment (optional)"), " Checked with sales ");
@@ -320,19 +328,25 @@ describe("RunPage with an approval that waits", () => {
           "This approval has already been answered or cancelled.",
         );
       },
+      [`POST ${PATH}/retry`]: () => {
+        state.run = { ...state.run, status: "running", finished_at: null };
+        return jsonResponse(state.run, 202);
+      },
     });
     show();
 
     await user.click(await screen.findByRole("button", { name: "Approve: Approve" }));
 
-    expect(
-      await screen.findByText("“Approve”: This approval has already been answered or cancelled."),
-    ).toBeInTheDocument();
+    const refusal = "“Approve”: This approval has already been answered or cancelled.";
+    expect(await screen.findByText(refusal)).toBeInTheDocument();
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: "Approve: Approve" })).not.toBeInTheDocument(),
     );
     expect(await box()).toHaveFocus();
-    expect(screen.getByRole("button", { name: "Retry from the failed step" })).toBeInTheDocument();
+
+    // Whoever goes on from here does not keep reading about the approval.
+    await user.click(screen.getByRole("button", { name: "Retry from the failed step" }));
+    await waitFor(() => expect(screen.queryByText(refusal)).not.toBeInTheDocument());
   });
 
   it("does not ask before the message is there", async () => {
@@ -548,6 +562,8 @@ describe("RunPage: cancel and delete", () => {
     expect(within(await box()).getByRole("status")).toHaveTextContent(
       "The run is being cancelled. The step that is running now still ends.",
     );
+    // The button cannot be used any more and is about to go.
+    expect(await box()).toHaveFocus();
 
     state.run = { ...running, status: "cancelled", cancel_requested: true };
     expect(

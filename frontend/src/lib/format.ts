@@ -10,6 +10,7 @@ const compactFormat = new Intl.NumberFormat(LOCALE, {
 });
 const dateFormat = new Intl.DateTimeFormat(LOCALE, { dateStyle: "medium" });
 const dateTimeFormat = new Intl.DateTimeFormat(LOCALE, { dateStyle: "medium", timeStyle: "short" });
+const secondsFormat = new Intl.DateTimeFormat(LOCALE, { dateStyle: "medium", timeStyle: "medium" });
 
 export function formatInteger(value: number): string {
   return integerFormat.format(value);
@@ -89,9 +90,11 @@ export function formatDate(iso: string): string {
   return Number.isNaN(date.getTime()) ? iso : dateFormat.format(date);
 }
 
-export function formatDateTime(iso: string): string {
+/** To the minute, or to the second for a log, where several things happen in one minute. */
+export function formatDateTime(iso: string, seconds = false): string {
   const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? iso : dateTimeFormat.format(date);
+  if (Number.isNaN(date.getTime())) return iso;
+  return (seconds ? secondsFormat : dateTimeFormat).format(date);
 }
 
 /** "3 minutes ago" style text. `now` is injectable so it can be tested. */

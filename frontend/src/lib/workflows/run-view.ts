@@ -1,4 +1,4 @@
-import type { Run, StepRun, WorkflowStep } from "@/lib/api/types";
+import type { Run, RunEvent, StepRun, WorkflowStep } from "@/lib/api/types";
 
 /*
  * What the page of a run says about a run and its steps. The API reports states; these functions
@@ -105,6 +105,21 @@ export function branchSentence(run: Run, step: StepRun): string | null {
   return next.length > 0
     ? `Took the ${ANSWERS[branch]} branch: ${named(next)}.`
     : `Took the ${ANSWERS[branch]} branch, which has no step.`;
+}
+
+/**
+ * Why a queued step waits: the last thing that the log says about it. The page shows the name and
+ * the pause next to it, so the words of the log for these two are left out.
+ */
+export function waitReason(
+  step: StepRun,
+  events: readonly RunEvent[],
+): Pick<RunEvent, "message" | "level"> | null {
+  const last = events.findLast((event) => event.step_id === step.step_id);
+  if (!last) return null;
+  const name = `'${step.name}': `;
+  const message = last.message.startsWith(name) ? last.message.slice(name.length) : last.message;
+  return { level: last.level, message: message.replace(/ Trying again in \d+ seconds\.$/, "") };
 }
 
 /** Why a step was left out. */
