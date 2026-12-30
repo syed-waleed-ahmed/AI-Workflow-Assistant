@@ -28,6 +28,7 @@ The check of the figures in a report was too easy to pass: it accepted any numbe
 - Columns named `rows`, `numerator`, `earlier`, `period`, `rate_pct` and similar made four tools fail, or replaced the group names with numbers.
 - A NUL character in a question or a file caused an error on PostgreSQL.
 - The logs never contained the number of tokens used.
+- Tables in the PDF export had the colour of the last chart as their background.
 
 ### Fixed: website
 
