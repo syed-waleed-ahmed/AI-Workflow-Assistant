@@ -38,7 +38,6 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any, NamedTuple
 
-import httpx
 from pydantic import SecretStr
 
 from app.connections.base import Message
@@ -73,43 +72,40 @@ def send(details: Details, message: Message, *, network: Network = INTERNET, sec
 
 
 def _to_slack(details: SlackDetails, message: Message, network: Network, seconds: float) -> None:
-    content = {"text": message.text, "unfurl_links": False, "unfurl_media": False}
-    reply = _post(details.url, content, {}, "Slack", network, seconds)
+    body = _to_json({"text": message.text, "unfurl_links": False, "unfurl_media": False})
+    reply = _post(details.url, body, {}, "Slack", network, seconds)
     # Slack explains a refusal in one word, such as "no_service" or "channel_is_archived".
     word = reply.content.decode("utf-8", "replace").strip()
     _judge(reply, "Slack", _Refusal(word, word) if re.fullmatch(r"[a-z_]{1,60}", word) else _Refusal())
 
 
 def _to_webhook(details: WebhookDetails, message: Message, network: Network, seconds: float) -> None:
-    sent_at = datetime.now(UTC).isoformat(timespec="seconds")
-    content = {
-        "id": message.id,
-        "workflow": message.workflow,
-        "run_id": message.run_id,
-        "subject": message.subject,
-        "text": message.text,
-        "sent_at": sent_at,
-    }
-    timestamp, name = str(int(time.time())), f"'{details.target}'"
-    signature = sign(details.signing_secret.get_secret_value(), timestamp, _to_json(content))
+    now = int(time.time())
+    body = _to_json(
+        {
+            "id": message.id,
+            "workflow": message.workflow,
+            "run_id": message.run_id,
+            "subject": message.subject,
+            "text": message.text,
+            "sent_at": datetime.fromtimestamp(now, UTC).isoformat(),
+        }
+    )
     headers = {
         "Idempotency-Key": message.id,
-        "X-Workflow-Timestamp": timestamp,
-        "X-Workflow-Signature": signature,
+        "X-Workflow-Timestamp": str(now),
+        "X-Workflow-Signature": sign(details.signing_secret.get_secret_value(), str(now), body),
     }
+    name = f"'{details.target}'"
     # What the server answers is not shown: it may be anything, and the status says enough.
-    _judge(_post(details.url, content, headers, name, network, seconds), name, _Refusal())
+    _judge(_post(details.url, body, headers, name, network, seconds), name, _Refusal())
 
 
 def _to_email(details: EmailDetails, message: Message, network: Network, seconds: float) -> None:
-    content = {
-        "from": details.sender,
-        "to": list(details.recipients),
-        "subject": message.subject,
-        "text": message.text,
-    }
+    recipients = list(details.recipients)
+    body = _to_json({"from": details.sender, "to": recipients, "subject": message.subject, "text": message.text})
     headers = {**resend_login(details), "Idempotency-Key": message.id}
-    reply = _post(SecretStr(f"{RESEND_URL}/emails"), content, headers, "Resend", network, seconds)
+    reply = _post(SecretStr(f"{RESEND_URL}/emails"), body, headers, "Resend", network, seconds)
     refusal = resend_refusal(reply, details)
     if refusal.code in ("daily_quota_exceeded", "monthly_quota_exceeded"):
         raise StepError(f"The email was not sent: {refusal.text}")
@@ -143,18 +139,16 @@ def _to_json(content: Mapping[str, Any]) -> bytes:
 
 
 def _post(
-    url: SecretStr, content: Mapping[str, Any], headers: Mapping[str, str], name: str, network: Network, seconds: float
+    url: SecretStr, body: bytes, headers: Mapping[str, str], name: str, network: Network, seconds: float
 ) -> Reply:
-    address: httpx.URL = parse_url(url.get_secret_value())
-    all_headers = {"Content-Type": "application/json", **headers}
     try:
         return request(
             "POST",
-            address,
+            parse_url(url.get_secret_value()),
             seconds=seconds,
             max_bytes=0,
-            headers=all_headers,
-            content=_to_json(content),
+            headers={"Content-Type": "application/json", **headers},
+            content=body,
             status_only=True,
             network=network,
         )
