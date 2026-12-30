@@ -6,6 +6,45 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-30
+
+The check of the figures in a report was too easy to pass: it accepted any number that occurred anywhere in the results. It now compares each figure with the result it cites. This release also fixes ways to overload the server, and cases where the website lost work or showed the wrong thing.
+
+### Changed: how figures are checked
+
+- **Key metrics are copied from the computed results** by the server. The model only points to the cell.
+- **Figures in the text must fit their sentence**: value, unit, precision, group, period, measure, direction and rank. Before, half of all invented whole percentages passed, and so did "grew" for a decline.
+- **Three results instead of two**: checked, not checked and mismatch, each with a reason. The report, the website and all exports show them. The API has them in `verification.figures` and in `check` of each key metric.
+- `python -m scripts.check_verification` plants mistakes in ten real reports and measures how many are noticed. The results and the known gaps are in the README.
+
+### Fixed: server
+
+- A 0.2 MB file with 60,000 columns kept the server busy for half a minute. It is now refused before it is parsed.
+- Request bodies without a declared length were read completely, even without signing in. Reading now stops at the limit.
+- Many sign-ins or uploads at once could use up the memory. They now wait for each other, and CI tests this with 512 MB.
+- Two questions sent at the same moment could both start, past the limit of one at a time and of ten a day.
+- An analysis with a long model call could be taken for dead and run twice. An analysis that is running during a deploy now starts again at once instead of after four minutes.
+- The site stops accepting analyses before the shared daily allowance of the AI model runs out in the middle of one, and says when the next one can start (`DAILY_MODEL_CALL_LIMIT`).
+- Columns named `rows`, `numerator`, `earlier`, `period`, `rate_pct` and similar made four tools fail, or replaced the group names with numbers.
+- A NUL character in a question or a file caused an error on PostgreSQL.
+- The logs never contained the number of tokens used.
+
+### Fixed: website
+
+- "Analyse" for a second dataset kept the first one selected, so the question ran on the wrong file.
+- A failed refresh replaced the page with an error and lost the text being typed. The page now stays, with a notice.
+- When the progress of an analysis could not be loaded, the page said "waiting for a worker" for ever.
+- Someone who had moved on was thrown to another page when an upload or a request finished.
+- Choosing a suggested question deleted the draft in the box, and "Cancel" in "Delete account" kept the password.
+- A conversation opened at its end instead of at the top.
+- Screen readers got no progress, and the keyboard focus was lost after sending a question.
+- Years and ids were shown as "2,024".
+
+### What to do
+
+- **Set `DAILY_MODEL_CALL_LIMIT`** if the Groq account is shared with other projects, or has a higher limit than 100 requests a day.
+- Reports from before this release keep their figures and are shown without marks, because they were only compared the old way. Ask the question again for a report with the new check.
+
 ## [1.2.7] - 2026-12-25
 
 ### Fixed
@@ -172,7 +211,8 @@ First release: the command-line demo became a web application for several users.
 - A check of the figures in a report against the computations behind them, with links from the claims to their evidence.
 - Export as Markdown, PDF, Excel or CSV, accounts, follow-up questions, light and dark themes, and phone layouts.
 
-[Unreleased]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v1.2.7...HEAD
+[Unreleased]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v1.2.7...v1.3.0
 [1.2.7]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v1.2.6...v1.2.7
 [1.2.6]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v1.2.5...v1.2.6
 [1.2.5]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v1.2.4...v1.2.5

@@ -67,8 +67,13 @@ failed attempts change nothing, and that an analysis run never sees another user
   XML entity-expansion attacks.
 - Spreadsheet **formulas and macros are never executed**; only stored cell values are read.
   `.xlsm` is not accepted.
-- Request size is checked from `Content-Length` before the body is read, and again while
-  streaming. Rows, columns and cells are capped during parsing.
+- Request bytes are counted while they arrive, whatever `Content-Length` says or if it is missing,
+  and reading stops at the limit. An upload without a session or an upload ticket is refused before
+  its body is read.
+- Columns are counted before a file is handed to pandas, so a small file with tens of thousands of
+  columns is refused at once. Rows and cells are capped during parsing.
+- One file is parsed and one password hashed at a time, with a short queue. Beyond that the API
+  answers 503 with `Retry-After`. CI checks that the container stays within 512 MB.
 - Per-user quotas apply to dataset count and stored bytes.
 
 ### No model-controlled code execution
@@ -94,8 +99,10 @@ A cell can contain text that reads like an instruction. Defences, in order of st
    are bound to one dataset. A successful injection cannot reach other users' data, the
    network or the filesystem. The worst outcome is a misleading report about the attacker's
    own file.
-2. **Numeric grounding.** Results are computed by pandas regardless of what a cell says. If
-   the model were persuaded to state a different figure, the grounding check flags it.
+2. **Figure check.** Results are computed by pandas regardless of what a cell says, and key
+   metrics are copied from them by the server. If the model were persuaded to state a different
+   figure in the text, the check would very likely flag it (measured rates are in the
+   [README](README.md#tests)).
 3. **Fencing.** Before any cell text reaches a prompt it is flattened to one line, truncated,
    and stripped of angle brackets and backticks, then wrapped in a delimited block that the
    system prompt declares to be data and never instructions.
@@ -105,13 +112,23 @@ impossible. The first two do not depend on the model behaving.
 
 ### Limits of verification
 
-The grounding check proves that each **number** in a report's factual sections matches a
-computed value. It does not prove that the surrounding sentence describes that number
-correctly — a model can still attach a correct figure to the wrong label, or draw a conclusion
-the data does not support. Mitigations: tools label their own output unambiguously (for
-example, period comparisons always report earlier-to-later regardless of argument order), the
-report prompt forbids relabelling, and every claim links to its evidence so a reader can
-check it. Recommendations and limitations are advice and are not checked.
+A figure counts as *checked* only if a result its section cites has that value, in the same unit
+and to the precision shown, and nothing the sentence says about it contradicts that result: the
+group, the period, the measure, the kind of statistic, the direction ("fell") and the rank
+("highest"). A figure whose group or period is not named is *not checked*, and one that contradicts
+the results is a *mismatch*. Both are shown with the reason.
+
+The check reads sentences with fixed rules, not with a model, and it has gaps:
+
+- A right value given for another measure of the same group, such as revenue for profit, is missed
+  in about a third of the cases measured.
+- Numbers written as words, recommendations and limitations are not checked.
+- It does not judge conclusions. A sentence can draw the wrong lesson from the right figure.
+- A file that was read wrongly gives wrong computed values, and the report then agrees with them.
+  Import notes name every column where the app had to assume a notation.
+
+`python -m scripts.check_verification` measures what gets through; the results are in the
+[README](README.md#tests).
 
 ### Export safety
 
@@ -127,6 +144,7 @@ spreadsheet applications from executing them as formulas.
 | Rows / columns per dataset | 250,000 / 200 | `MAX_ROWS`, `MAX_COLUMNS` |
 | Datasets / stored bytes per user | 25 / 100 MB | `MAX_DATASETS_PER_USER`, `USER_STORAGE_QUOTA_MB` |
 | Analyses per user per 24 h | 10 | `DAILY_ANALYSIS_LIMIT` |
+| Model requests per 24 h, all users together | 100 | `DAILY_MODEL_CALL_LIMIT` |
 | Concurrent analyses per user | 1 | `MAX_CONCURRENT_ANALYSES_PER_USER` |
 | Analysis duration | 7 minutes | `ANALYSIS_TIMEOUT_SECONDS` |
 | Tool calls / agent rounds per analysis | 16 / 5 | `MAX_TOOL_CALLS`, `MAX_AGENT_ROUNDS` |
@@ -192,7 +210,8 @@ Groq's own data-handling terms apply to this content.
 | CSRF check on state-changing requests | Implemented | `test_api_auth.py` |
 | Per-user authorisation on every resource route | Implemented | `test_isolation.py` |
 | File type verified from content; filenames never used as paths | Implemented | `test_file_validation.py`, `test_api_datasets.py` |
-| Zip-bomb and size limits | Implemented | `test_file_validation.py` |
+| Zip-bomb and size limits | Implemented | `test_file_validation.py`, `test_resource_limits.py` |
+| Parallel heavy requests stay within the host's memory | Implemented | `test_resource_limits.py`, CI image job |
 | No `eval` / `exec` / `DataFrame.query` | Implemented | `test_expressions_security.py` |
 | Tool arguments schema-validated, unknown fields rejected | Implemented | `test_agent_graph.py` |
 | Dataset text fenced and neutralised in prompts | Implemented | `test_agent_graph.py`, `test_verification.py` |

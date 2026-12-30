@@ -2,9 +2,9 @@
 
 An AI data analyst for spreadsheets: upload a CSV or Excel file, ask a question in plain language,
 and get a report with key metrics, charts, findings and recommendations. The language model plans
-the analysis and writes the text; it never does the arithmetic. **The figures in the factual
-sections are checked against the pandas computations behind them, and any that cannot be traced
-are flagged.**
+the analysis and writes the text; it never does the arithmetic. **Each figure in the factual
+sections is compared with the computed result it cites, for the group, period and direction the
+sentence names. Figures that do not agree are listed in the report with the reason.**
 
 [![Live app](https://img.shields.io/badge/live-ai--workflow--assistant--app.vercel.app-2ea44f)](https://ai-workflow-assistant-app.vercel.app)
 [![CI](https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/actions/workflows/ci.yml/badge.svg)](https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/actions/workflows/ci.yml)
@@ -18,7 +18,7 @@ are flagged.**
 [Changelog](CHANGELOG.md) ·
 [Contributing](CONTRIBUTING.md)
 
-![Analysis workspace with a completed, verified report](docs/screenshots/analysis.png)
+![Analysis workspace with a completed report](docs/screenshots/analysis.png)
 
 ## Contents
 
@@ -44,8 +44,9 @@ are flagged.**
   quality, and stored privately.
 - **Analysis.** A LangGraph agent plans the work, calls deterministic analytical tools, and
   writes a structured report. Progress is shown live as it happens.
-- **Verification.** Each figure in a report is traced to a tool result. Figures that cannot be
-  traced are corrected, or flagged in the report if they persist.
+- **Checked figures.** Key metrics are copied from computed cells by the server. Every other figure
+  in the factual sections is *checked*, *not checked* or a *mismatch*, with the reason. Mismatches go
+  back to the model once for correction, and those that remain are listed at the top of the report.
 - **Provenance.** Every metric and finding links to the computation behind it, with the
   underlying table.
 - **Follow-ups.** Ask further questions in the same conversation.
@@ -88,8 +89,8 @@ flowchart LR
   question([question]) --> plan[plan] --> agent[agent]
   agent <-->|ReAct loop| tools[tools]
   agent --> verify["verify<br/>were results actually computed?"]
-  verify --> report[report] --> ground["ground<br/>figures in factual sections checked against<br/>tool results; untraced ones flagged"]
-  ground --> done([verified report])
+  verify --> report[report] --> ground["ground<br/>figures in factual sections compared with<br/>the results they cite; mismatches flagged"]
+  ground --> done([report])
 ```
 
 The `agent ⇄ tools` loop is a ReAct agent; planning, verification, structured reporting and
@@ -174,6 +175,7 @@ them all. The essentials:
 | Rows / columns | 250,000 / 200 | 150,000 / 200 |
 | Datasets per user | 25, up to 100 MB stored | same |
 | Analyses per user | 10 per 24 hours, one at a time | same |
+| Model requests, all users together | 100 per 24 hours | same |
 
 Multi-sheet workbooks ask which sheet to import. Formulas and macros are never executed; only
 stored values are read. Limits are configurable, and the reasons for the free-tier values are
@@ -199,21 +201,43 @@ cd frontend && npm run test     # Vitest, Testing Library, axe
 ```
 
 The backend suite covers the tools against hand-computed values, the expression and filter
-sandboxes, upload validation, numeric grounding, the full agent workflow, the HTTP API, tenant
+sandboxes, upload validation, the figure check, the full agent workflow, the HTTP API, tenant
 isolation on every resource route, and exports. One group checks accuracy from file to figure:
 `python -m scripts.check_accuracy` (in `backend/`) writes the bundled 2,400 orders in ten notations,
 such as US, Italian, German and French files and Excel workbooks, and compares 51 figures per
 notation with answers computed in plain Python. All 510 match. It does not measure which tool the
-model picks for a question, or its wording. Two further tests call the real Groq API and
+model picks for a question, or its wording.
+
+A second group measures the figure check. `python -m scripts.check_verification` takes ten reports
+written by `gpt-oss-120b` on ten datasets, confirms that none of their 324 right figures is flagged
+as wrong, and then plants one mistake at a time:
+
+| Planted mistake | Tried | Flagged | Left open as "not checked" | Missed |
+| --- | --- | --- | --- | --- |
+| Figure altered by 2, 10 or 25% | 1,502 | 99.5% | 0.3% | 0.3% |
+| Invented whole percentage | 816 | 97.8% | 1.6% | 0.6% |
+| Amount written as a percentage | 141 | 100% | 0% | 0% |
+| Opposite direction or rank | 44 | 100% | 0% | 0% |
+| Value of another group | 409 | 89.5% | 8.3% | 2.2% |
+| Value of another period | 115 | 76.5% | 22.6% | 0.9% |
+| Value of another measure of the same group | 190 | 53.7% | 13.7% | 32.6% |
+
+The rules were developed on these ten reports, so expect somewhat weaker results on others: on the
+last two, before they were used for that, 2 of about 62 right figures were flagged by mistake.
+
+Two further tests call the real Groq API and
 run only on request: `LIVE_GROQ_API_KEY=... pytest -m live`.
 
-Two scripts check a running deployment, local or hosted. Each makes throwaway accounts and
-deletes them afterwards:
+Three scripts check a running deployment. Each makes throwaway accounts and deletes them
+afterwards:
 
 - `backend/scripts/smoke_test.py --base-url <url>` walks the API journey.
 - `frontend/e2e/journey.mjs`, run as `BASE_URL=<url> npm run e2e`, drives the real UI in
   Chrome or Edge. It covers upload, a real analysis, the report, exports, both
   themes, phone-width layout and sign-out/sign-in, and saves screenshots.
+- `python -m scripts.check_memory --base-url <url>` (in `backend/`) sends oversized bodies, a file
+  with 60,000 columns, 40 sign-ins and six large uploads at once. CI runs it against the container
+  image with 512 MB of memory. It needs raised rate limits, so it is not for the live site.
 
 ## API
 
@@ -241,13 +265,13 @@ limits those tiers impose, and the upgrade path.
 ## Known limitations
 
 - **Free-tier capacity.** On Groq's free tier an analysis takes about a minute and the whole
-  deployment can run roughly a dozen a day.
-- **Verification covers figures in the factual sections, not wording.** Figures in the title,
-  summary, data-quality notes, key metrics, findings and anomalies are checked against the
-  computations; recommendations and limitations are not, and whole numbers up to 12 and years
-  are skipped. A figure still unmatched after at most one correction round is flagged in the
-  report, not removed. The sentence around a figure is the model's. Each claim links to its
-  evidence so you can check.
+  deployment can run roughly a dozen a day. When the shared allowance is used up, the app says
+  from when a new analysis can start.
+- **The figure check does not judge conclusions.** It compares figures in the title, summary,
+  data-quality notes, key metrics, findings and anomalies. Recommendations, limitations and numbers
+  written as words are not checked. A right figure given for the wrong measure of the same group is
+  missed in about a third of the cases (see [Tests](#tests)). Each claim links to its evidence, so
+  you can check it.
 - **Some files do not say how they are written.** `05/03/2026` alone can be March or May, and
   `1.250` can be 1250 or 1.25. The import notes name every column where the app had to assume.
 - **No password reset or email verification.** There is no email provider.

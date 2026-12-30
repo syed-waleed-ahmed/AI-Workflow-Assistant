@@ -62,9 +62,9 @@ without a second caller.
 1. The browser only ever talks to the frontend's origin. Next.js rewrites `/api/*` to the
    backend, so session cookies are first-party and no cross-site cookie configuration is
    needed.
-2. `app/main.py` middleware assigns a request id, rejects oversized bodies from their declared
-   length, adds security headers, converts unexpected exceptions into a generic 500, and
-   writes one structured log line per request.
+2. `app/main.py` middleware assigns a request id, stops reading a body at the size limit
+   (`app/core/body_limit.py`), adds security headers, converts unexpected exceptions into a
+   generic 500, and writes one structured log line per request.
 3. Route dependencies authenticate the session cookie, check the CSRF header on state-changing
    requests, and apply per-user rate limits.
 4. Routes call services. Every service function that reads a user-owned resource takes the
@@ -87,6 +87,7 @@ accepted by the upload route only.
 | `analysis_events` | Progress events written by the worker and polled by the client. |
 | `reports` | One structured report per completed turn (JSON). |
 | `usage_records` | One row per turn: outcome, model calls, tool calls, tokens, duration. |
+| `model_calls` | One row per request to the model: model, outcome, tokens, duration. Counts towards the allowance all users share. |
 
 All user-owned tables cascade from `users`. Deleting a dataset sets `analyses.dataset_id` to
 null and keeps the analysis and its reports, which carry a snapshot of the dataset name.
@@ -115,8 +116,8 @@ Indexes cover the queries that exist: listings by `(user_id, created_at)`, the j
   order of day and month are decided for a whole column, never cell by cell
   (`app/utils/column_types.py`): from the values that allow only one reading, then from the other
   columns, then by convention, with a note that asks the user to check. This matters because the
-  number check compares a report with the computed values, so it cannot notice a misread file.
-- Row, column and cell limits are enforced during parsing.
+  figure check compares a report with the computed values, so it cannot notice a misread file.
+- Columns are counted before pandas sees the file; row and cell limits are enforced during parsing.
 
 The result is stored as **Parquet** in object storage under an application-generated key
 (`datasets/<user id>/<dataset id>.parquet`). Parquet is typed and several times smaller than
@@ -143,7 +144,7 @@ flowchart LR
   agent --> verify[verify]
   verify -->|evidence missing| agent
   verify --> report[report] --> ground[ground]
-  ground -->|"fix: unverified numbers"| report
+  ground -->|"fix: figures that do not agree"| report
   ground --> finish([END])
 ```
 
@@ -154,7 +155,7 @@ flowchart LR
 | `tools` | Validates and executes the requested calls against the dataset. | no |
 | `verify` | Checks that results were actually computed; sends the agent back once if not. | no |
 | `report` | Writes a structured report draft that cites evidence ids. | yes |
-| `ground` | Checks every number in the draft against tool results. | no |
+| `ground` | Fills in the key metrics and compares every other figure with the results it cites. | no |
 
 **Tools compute, the model narrates.** The sixteen tools in `app/tools` are plain functions
 from a DataFrame and validated arguments to a `ToolResult` (summary, scalars, table, chart).
@@ -172,14 +173,26 @@ filter or a comparison, a date without a time means the whole day, `2025-03` the
 report cites these ids, and the stored report includes the records as its methodology
 section, so each figure can be traced to the computation that produced it.
 
-**Numeric grounding.** After the draft is written, `app/agents/verification.py` extracts every
-number from its factual sections and requires each to match a value in the evidence, the
-dataset profile or the user's question — after rounding to the precision shown, or within
-0.5% for abbreviations such as "1.23M". Numbers that match nothing are sent back to the model
-once for correction; anything still unmatched is listed in the report as unverified and the
-report is marked *partially verified*.
+**The figure check.** The model does not type key metrics: it names a cell (evidence id, field,
+row), and the server copies and formats the value. The figures in the text are compared by three
+modules in `app/agents`:
 
-What this does and does not guarantee is stated in [SECURITY.md](../SECURITY.md#limits-of-verification).
+- `facts.py` lists what the results say: each computed value with its unit, group, period, measure,
+  kind of statistic and rank.
+- `claims.py` reads the prose with fixed rules: the figures, and what each clause says about them,
+  such as "Europe", "Q2 2025", "fell" or "the highest".
+- `verification.py` looks for a fact in the results the section cites that has the figure's value at
+  the precision shown and contradicts nothing in its clause.
+
+The result is *checked*, *not checked* (the value exists, but the sentence leaves out a group or
+period it needs, or nothing comparable was cited) or *mismatch*, each with a reason in words.
+Mismatches are sent back to the model once, with their reasons. Those that remain are listed in the
+report, which is then marked *partially verified*.
+
+Fixed rules were chosen over a second model call because they cost no model quota, give the same
+answer every time, and can be measured: `scripts/check_verification.py` plants mistakes in reports
+of the real model and fails when more get through than allowed. What the check does and does not
+guarantee is stated in [SECURITY.md](../SECURITY.md#limits-of-verification).
 
 **Bounded execution.** A run is limited by a cap on agent rounds, a cap on tool calls, a cap
 on calls per batch, LangGraph's recursion limit as a backstop, and a wall-clock deadline.
@@ -204,14 +217,22 @@ simply re-run if the process dies.
 Analyses never run inside an HTTP request.
 
 - **Queue**: the `analyses` table. Creating a turn sets `status = 'queued'`.
+- **Admission**: the limits are checked while the account's row is locked, so two requests at once
+  cannot both pass. A turn is also refused when the model requests left for the whole site
+  (`DAILY_MODEL_CALL_LIMIT`, counted in `model_calls`) would not cover the turns in progress and
+  this one. The interface shows this before a question is sent.
 - **Claim**: a worker takes the oldest queued row with a conditional `UPDATE … WHERE status =
-  'queued'`, so two workers cannot take the same job.
+  'queued'`, so two workers cannot take the same job. The claim writes a token to the row.
 - **Progress**: the worker inserts `analysis_events` rows; the client polls
   `GET /analyses/{id}/events?after=<id>`. Polling was chosen over server-sent events because
   it passes through the frontend proxy and survives instance restarts without special
   handling.
-- **Recovery**: a running job refreshes a heartbeat. A job whose heartbeat goes stale (the
-  instance restarted) is requeued once, then failed with a clear message.
+- **Lease** (`app/workers/lease.py`): a thread refreshes the job's heartbeat every 20 seconds,
+  however long a model call takes. Everything a worker writes requires its own claim token, so a
+  worker that lost the job cannot overwrite the result of the one that has it.
+- **Recovery**: a job without a heartbeat for two minutes is requeued once, then failed with a clear
+  message. On an orderly shutdown, as in a deploy, the worker hands its job back to the queue at once.
+- **Clean-up**: progress events are deleted after 30 days.
 
 The worker is a thread inside the API process. All coordination goes through the database, so
 the same class can run as a separate process, or several, without code changes.
@@ -220,7 +241,8 @@ the same class can run as a separate process, or several, without code changes.
 
 A report is stored as validated JSON (`ReportContent`). The API serves it as-is; the frontend
 renders the key metrics, findings, charts and the methodology from it, and marks each key
-metric with its verification result and the evidence record it came from. Exports are generated on
+metric with the result of its check and the evidence record it came from. Reports written before
+version 1.3 have no result per figure and are shown without marks. Exports are generated on
 request from the same structure: Markdown, PDF (fpdf2 with bundled DejaVu fonts for Unicode;
 charts drawn as vector graphics), Excel (a summary sheet plus one sheet per evidence table)
 and CSV (one evidence table).
@@ -232,7 +254,7 @@ and CSV (one evidence table).
 - Worker logs carry the analysis id and end with outcome, duration, model calls, tool calls
   and tokens.
 - `usage_records` holds the same per-turn metrics for quotas and for answering "how long do
-  analyses take, and how often do they fail?" with a SQL query.
+  analyses take, and how often do they fail?" with a SQL query. `model_calls` does so per request.
 - `GET /health` (liveness) and `GET /ready` (database, storage, model key), also under
   `/api/v1`.
 - Sentry is initialised when `SENTRY_DSN` is set. HTTP bodies, local variables, LLM prompts and

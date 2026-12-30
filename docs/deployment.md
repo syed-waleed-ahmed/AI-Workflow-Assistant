@@ -44,14 +44,16 @@ Options that were evaluated and not chosen:
 
 | Provider | Limit | Effect |
 | --- | --- | --- |
-| Groq (limits checked 2026-12-22) | 10 requests/minute, 100 requests/day, 8,000 tokens/minute and 200,000 tokens/day for this model | An analysis uses about 13,000–17,000 tokens, so it takes 45–90 s (part of it waiting for the per-minute allowance) and the **whole deployment** can run roughly 12–15 analyses a day. The request limit allows about as many: an analysis makes one planning call, up to 5 agent rounds, one report call and at most one correction. When the allowance is spent, users see a clear "usage limit reached" message. |
+| Groq (limits checked 2026-12-22) | 10 requests/minute, 100 requests/day, 8,000 tokens/minute and 200,000 tokens/day for this model | An analysis uses about 13,000–17,000 tokens, so it takes 45–90 s (part of it waiting for the per-minute allowance) and the **whole deployment** can run roughly 12–15 analyses a day. The request limit allows about as many: an analysis makes one planning call, up to 5 agent rounds, one report call and at most one correction. `DAILY_MODEL_CALL_LIMIT` (100) keeps the site inside it: a new analysis is refused, with the time from which one can start, unless enough requests are left to finish it. Lower the value if other projects use the same Groq account. |
 | Render | 512 MB RAM, 0.1 CPU, sleeps after 15 minutes without traffic, about a minute to wake, 750 instance-hours a month, ephemeral disk | The first request after a quiet period is slow; the frontend shows a "waking up the server" state. Upload and row limits are lowered (below). Nothing durable is written to the instance's disk. |
 | Supabase | 500 MB database, 1 GB file storage, 50 MB per file, project paused after a week without database activity | The daily health-check workflow queries the database, which prevents pausing. |
 | Vercel | Hobby plan is for non-commercial use; 120 s proxy timeout | Fine for a personal deployment. A commercial launch needs the Pro plan. |
 
 `render.yaml` sets conservative limits for the 512 MB instance: 10 MB uploads, 150,000 rows,
-a 64 MB dataset cache and one worker. Measured locally, the API idles at about 200 MB and
-peaked near 355 MB while ingesting and analysing a 250,000-row, nine-column CSV (13.6 MB).
+a 64 MB dataset cache and one worker. Measured locally with these settings, the API idles at about
+190 MB and peaked at 456 MB when six 9.5 MB files were uploaded at once, after 40 sign-ins at once.
+Files are parsed and passwords hashed one at a time for this reason. CI repeats the measurement in
+a container limited to 512 MB.
 
 ## What you need
 
@@ -168,6 +170,7 @@ The ones that matter in production:
 | `TRUSTED_PROXY_HOPS` | How many `X-Forwarded-For` entries, counted from the right, were added by proxies you trust. Used for the per-address limit only when no `PROXY_SHARED_SECRET` is set. `render.yaml` sets 0. Measured on the live deployment: Render's edge keeps whatever `X-Forwarded-For` the caller sent, and with 1 or 2 hops a caller could still change or spread the address used; Vercel does not add the visitor's address when it proxies to the API. Hence the shared secret. |
 | `MAX_UPLOAD_MB`, `MAX_ROWS`, `FRAME_CACHE_MB`, `WORKER_CONCURRENCY` | Sized to the instance. |
 | `DAILY_ANALYSIS_LIMIT` | Per-user analyses per 24 hours. |
+| `DAILY_MODEL_CALL_LIMIT` | Requests to the model per 24 hours for all users together; 0 for no limit. |
 | `SENTRY_DSN` | Optional error tracking. |
 
 The application refuses to start in production with a default `SECRET_KEY`, a SQLite database
@@ -190,7 +193,7 @@ The container applies migrations on start. CI applies them to a fresh PostgreSQL
 | When | Move to | Change needed |
 | --- | --- | --- |
 | Cold starts hurt, or files are too large | Render Starter (always on), or any container host | Remove the lowered limits in `render.yaml`. |
-| More than about a dozen analyses a day | Groq Developer tier | Raise `LLM_REQUEST_TOKEN_BUDGET`, `DAILY_ANALYSIS_LIMIT`, `WORKER_CONCURRENCY`. |
+| More than about a dozen analyses a day | Groq Developer tier | Raise `LLM_REQUEST_TOKEN_BUDGET`, `DAILY_MODEL_CALL_LIMIT`, `DAILY_ANALYSIS_LIMIT`, `WORKER_CONCURRENCY`. |
 | Database or storage quota | Supabase Pro, Neon, R2, S3 | Change `DATABASE_URL` or the `S3_*` settings. No data-format change. |
 | Commercial use | Vercel Pro | None in the code. |
 | Several API instances | Add Redis | Swap the in-process rate limiter (see [architecture.md](architecture.md)). Run the worker as a separate service. |
