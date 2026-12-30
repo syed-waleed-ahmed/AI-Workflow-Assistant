@@ -46,12 +46,13 @@ def get_run(run_id: uuid.UUID, user: CurrentUser, db: DbSession) -> RunOut:
 def get_run_events(
     run_id: uuid.UUID, user: CurrentUser, db: DbSession, after: Annotated[int, Query(ge=0)] = 0
 ) -> RunEventsOut:
-    """The state of the run and its events newer than `after`."""
+    """The state of the run and of its steps, and the events newer than `after`."""
     run = workflow_service.get_run(db, user.id, run_id)
     events = workflow_service.list_events(db, run, after=after)
     return RunEventsOut(
         status=run.status,
         cancel_requested=run.cancel_requested,
+        steps=workflow_service.list_progress(db, run),
         events=[RunEventOut.model_validate(event) for event in events],
     )
 

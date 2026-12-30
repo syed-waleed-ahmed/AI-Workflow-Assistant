@@ -4,15 +4,26 @@ import type {
   AnalysisEvents,
   AnalysisList,
   AnalysisSummary,
+  ApprovalList,
   Dataset,
   DatasetList,
   DatasetPreview,
   Report,
   ReportList,
+  Run,
+  RunEvents,
+  RunList,
+  RunStatus,
   SuggestedQuestions,
+  ToolList,
   UploadTicket,
   Usage,
   User,
+  Workflow,
+  WorkflowDefinition,
+  WorkflowList,
+  WorkflowVersionDetail,
+  WorkflowVersionList,
 } from "./types";
 
 export interface PageParams {
@@ -76,4 +87,61 @@ export const reportsApi = {
   list: (params: PageParams = {}) => apiFetch<ReportList>("/reports", { query: { ...params } }),
   get: (reportId: string) => apiFetch<Report>(`/reports/${id(reportId)}`),
   remove: (reportId: string) => apiFetch<void>(`/reports/${id(reportId)}`, { method: "DELETE" }),
+};
+
+export interface WorkflowChanges {
+  /** The revision the changes are based on. The API refuses them when there is a newer one. */
+  revision: number;
+  name?: string;
+  description?: string;
+  definition?: WorkflowDefinition;
+}
+
+export const workflowsApi = {
+  list: (params: PageParams = {}) => apiFetch<WorkflowList>("/workflows", { query: { ...params } }),
+  get: (workflowId: string) => apiFetch<Workflow>(`/workflows/${id(workflowId)}`),
+  create: (body: { name: string; description?: string; definition?: WorkflowDefinition }) =>
+    apiFetch<Workflow>("/workflows", { method: "POST", body }),
+  save: (workflowId: string, body: WorkflowChanges) =>
+    apiFetch<Workflow>(`/workflows/${id(workflowId)}`, { method: "PATCH", body }),
+  remove: (workflowId: string) =>
+    apiFetch<void>(`/workflows/${id(workflowId)}`, { method: "DELETE" }),
+  publish: (workflowId: string, revision: number) =>
+    apiFetch<Workflow>(`/workflows/${id(workflowId)}/publish`, {
+      method: "POST",
+      body: { revision },
+    }),
+  versions: (workflowId: string) =>
+    apiFetch<WorkflowVersionList>(`/workflows/${id(workflowId)}/versions`),
+  version: (workflowId: string, number: number) =>
+    apiFetch<WorkflowVersionDetail>(`/workflows/${id(workflowId)}/versions/${number}`),
+  tools: () => apiFetch<ToolList>("/workflows/tools"),
+  run: (workflowId: string) =>
+    apiFetch<Run>(`/workflows/${id(workflowId)}/runs`, { method: "POST" }),
+  test: (workflowId: string, revision: number) =>
+    apiFetch<Run>(`/workflows/${id(workflowId)}/test`, { method: "POST", body: { revision } }),
+};
+
+export interface RunParams extends PageParams {
+  workflow_id?: string;
+  status?: RunStatus;
+}
+
+export const runsApi = {
+  list: (params: RunParams = {}) => apiFetch<RunList>("/runs", { query: { ...params } }),
+  get: (runId: string) => apiFetch<Run>(`/runs/${id(runId)}`),
+  events: (runId: string, after: number, signal?: AbortSignal) =>
+    apiFetch<RunEvents>(`/runs/${id(runId)}/events`, { query: { after }, signal }),
+  cancel: (runId: string) => apiFetch<Run>(`/runs/${id(runId)}/cancel`, { method: "POST" }),
+  retry: (runId: string, sendAgain: boolean) =>
+    apiFetch<Run>(`/runs/${id(runId)}/retry`, { method: "POST", body: { send_again: sendAgain } }),
+  confirmDelivery: (runId: string, stepRunId: string) =>
+    apiFetch<Run>(`/runs/${id(runId)}/steps/${id(stepRunId)}/confirm-delivery`, { method: "POST" }),
+  remove: (runId: string) => apiFetch<void>(`/runs/${id(runId)}`, { method: "DELETE" }),
+};
+
+export const approvalsApi = {
+  list: (params: PageParams = {}) => apiFetch<ApprovalList>("/approvals", { query: { ...params } }),
+  decide: (approvalId: string, body: { decision: "approve" | "reject"; comment?: string }) =>
+    apiFetch<Run>(`/approvals/${id(approvalId)}`, { method: "POST", body }),
 };

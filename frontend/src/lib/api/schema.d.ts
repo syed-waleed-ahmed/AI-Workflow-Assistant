@@ -702,7 +702,7 @@ export interface paths {
         };
         /**
          * Get Run Events
-         * @description The state of the run and its events newer than `after`.
+         * @description The state of the run and of its steps, and the events newer than `after`.
          */
         get: operations["get_run_events_api_v1_runs__run_id__events_get"];
         put?: never;
@@ -1919,7 +1919,9 @@ export interface components {
         };
         /**
          * RunEventsOut
-         * @description What the page of a run polls: the events after the last one it has, and whether to go on.
+         * @description What the page of a run polls: the events after the last one it has, and how far each step is.
+         *
+         *     The results of the steps are not in it. They are read once, when a step has ended.
          */
         RunEventsOut: {
             /**
@@ -1929,6 +1931,8 @@ export interface components {
             status: "running" | "waiting" | "succeeded" | "failed" | "cancelled";
             /** Cancel Requested */
             cancel_requested: boolean;
+            /** Steps */
+            steps: components["schemas"]["StepProgress"][];
             /** Events */
             events: components["schemas"]["RunEventOut"][];
         };
@@ -2097,8 +2101,8 @@ export interface components {
              */
             message?: string | null;
         };
-        /** StepRunOut */
-        StepRunOut: {
+        /** StepProgress */
+        StepProgress: {
             /**
              * Id
              * Format: uuid
@@ -2106,13 +2110,6 @@ export interface components {
             id: string;
             /** Step Id */
             step_id: string;
-            /** Name */
-            name: string;
-            /**
-             * Type
-             * @enum {string}
-             */
-            type: "get_data" | "transform" | "compute" | "analyse" | "condition" | "approval" | "deliver";
             /**
              * Status
              * @enum {string}
@@ -2130,6 +2127,40 @@ export interface components {
             started_at: string | null;
             /** Finished At */
             finished_at: string | null;
+        };
+        /** StepRunOut */
+        StepRunOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Step Id */
+            step_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "queued" | "running" | "waiting" | "succeeded" | "failed" | "skipped" | "cancelled";
+            /** Attempts */
+            attempts: number;
+            /**
+             * Available At
+             * Format: date-time
+             * @description When a queued step may start: later than now while it waits to retry.
+             */
+            available_at: string;
+            /** Started At */
+            started_at: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** Name */
+            name: string;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "get_data" | "transform" | "compute" | "analyse" | "condition" | "approval" | "deliver";
             /** Error */
             error: string | null;
             /** Skip Reason */

@@ -1,4 +1,4 @@
-import type { PageParams } from "@/lib/api/endpoints";
+import type { PageParams, RunParams } from "@/lib/api/endpoints";
 
 export const queryKeys = {
   me: ["me"] as const,
@@ -17,4 +17,15 @@ export const queryKeys = {
   reportsLists: ["reports", "list"] as const,
   reports: (params: PageParams) => ["reports", "list", params] as const,
   report: (id: string) => ["reports", "detail", id] as const,
+  workflowsLists: ["workflows", "list"] as const,
+  workflows: (params: PageParams) => ["workflows", "list", params] as const,
+  workflow: (id: string) => ["workflows", "detail", id] as const,
+  workflowVersions: (id: string) => ["workflows", "versions", id] as const,
+  workflowVersion: (id: string, number: number) => ["workflows", "versions", id, number] as const,
+  workflowTools: ["workflow-tools"] as const,
+  runsLists: ["runs", "list"] as const,
+  runs: (params: RunParams) => ["runs", "list", params] as const,
+  run: (id: string) => ["runs", "detail", id] as const,
+  runEvents: (id: string) => ["runs", "events", id] as const,
+  approvals: ["approvals"] as const,
 };

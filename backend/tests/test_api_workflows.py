@@ -96,6 +96,8 @@ def test_events_can_be_read_piece_by_piece(alice, created):
     result = run(alice, publish(alice, created))
     first = alice.get(f"/runs/{result['id']}/events").json()
     assert first["status"] == "waiting" and first["events"][0]["message"] == "The run has started."
+    assert steps(first) == {"sales": "succeeded", "enough": "succeeded", "approve": "waiting"}
+    assert first["steps"] == [{key: item[key] for key in first["steps"][0]} for item in result["steps"]]
     last = first["events"][-1]["id"]
     assert alice.get(f"/runs/{result['id']}/events", params={"after": last}).json()["events"] == []
 

@@ -32,6 +32,7 @@ export const user: User = {
   email: "ada@example.com",
   name: "Ada Lovelace",
   created_at: "2026-11-01T09:00:00Z",
+  workflows_enabled: true,
 };
 
 export const usage: Usage = {

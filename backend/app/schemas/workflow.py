@@ -115,18 +115,21 @@ class DeliveryOut(BaseModel):
     finished_at: datetime | None
 
 
-class StepRunOut(BaseModel):
+class StepProgress(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
     step_id: str
-    name: str
-    type: StepType
     status: StepRunStatus
     attempts: int
     available_at: datetime = Field(description="When a queued step may start: later than now while it waits to retry.")
     started_at: datetime | None
     finished_at: datetime | None
+
+
+class StepRunOut(StepProgress):
+    name: str
+    type: StepType
     error: str | None
     skip_reason: SkipReason | None
     output: StepOutput | None
@@ -169,10 +172,14 @@ class RunEventOut(BaseModel):
 
 
 class RunEventsOut(BaseModel):
-    """What the page of a run polls: the events after the last one it has, and whether to go on."""
+    """What the page of a run polls: the events after the last one it has, and how far each step is.
+
+    The results of the steps are not in it. They are read once, when a step has ended.
+    """
 
     status: RunState
     cancel_requested: bool
+    steps: list[StepProgress]
     events: list[RunEventOut]
 
 

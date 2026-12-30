@@ -1939,7 +1939,7 @@
           "runs"
         ],
         "summary": "Get Run Events",
-        "description": "The state of the run and its events newer than `after`.",
+        "description": "The state of the run and of its steps, and the events newer than `after`.",
         "operationId": "get_run_events_api_v1_runs__run_id__events_get",
         "parameters": [
           {
@@ -5874,6 +5874,13 @@
             "type": "boolean",
             "title": "Cancel Requested"
           },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/StepProgress"
+            },
+            "type": "array",
+            "title": "Steps"
+          },
           "events": {
             "items": {
               "$ref": "#/components/schemas/RunEventOut"
@@ -5886,10 +5893,11 @@
         "required": [
           "status",
           "cancel_requested",
+          "steps",
           "events"
         ],
         "title": "RunEventsOut",
-        "description": "What the page of a run polls: the events after the last one it has, and whether to go on."
+        "description": "What the page of a run polls: the events after the last one it has, and how far each step is.\n\nThe results of the steps are not in it. They are read once, when a step has ended."
       },
       "RunList": {
         "properties": {
@@ -6429,7 +6437,7 @@
         "title": "StepOutput",
         "description": "The result of a step, small enough to store with it as JSON."
       },
-      "StepRunOut": {
+      "StepProgress": {
         "properties": {
           "id": {
             "type": "string",
@@ -6439,23 +6447,6 @@
           "step_id": {
             "type": "string",
             "title": "Step Id"
-          },
-          "name": {
-            "type": "string",
-            "title": "Name"
-          },
-          "type": {
-            "type": "string",
-            "enum": [
-              "get_data",
-              "transform",
-              "compute",
-              "analyse",
-              "condition",
-              "approval",
-              "deliver"
-            ],
-            "title": "Type"
           },
           "status": {
             "type": "string",
@@ -6504,6 +6495,95 @@
               }
             ],
             "title": "Finished At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "step_id",
+          "status",
+          "attempts",
+          "available_at",
+          "started_at",
+          "finished_at"
+        ],
+        "title": "StepProgress"
+      },
+      "StepRunOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "step_id": {
+            "type": "string",
+            "title": "Step Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "queued",
+              "running",
+              "waiting",
+              "succeeded",
+              "failed",
+              "skipped",
+              "cancelled"
+            ],
+            "title": "Status"
+          },
+          "attempts": {
+            "type": "integer",
+            "title": "Attempts"
+          },
+          "available_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Available At",
+            "description": "When a queued step may start: later than now while it waits to retry."
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "get_data",
+              "transform",
+              "compute",
+              "analyse",
+              "condition",
+              "approval",
+              "deliver"
+            ],
+            "title": "Type"
           },
           "error": {
             "anyOf": [
@@ -6557,13 +6637,13 @@
         "required": [
           "id",
           "step_id",
-          "name",
-          "type",
           "status",
           "attempts",
           "available_at",
           "started_at",
           "finished_at",
+          "name",
+          "type",
           "error",
           "skip_reason",
           "output"

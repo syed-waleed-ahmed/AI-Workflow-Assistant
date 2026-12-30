@@ -32,6 +32,7 @@ from app.schemas.workflow import (
     LastRun,
     RunOut,
     RunSummary,
+    StepProgress,
     StepRunOut,
     WorkflowOut,
     WorkflowSummary,
@@ -339,6 +340,13 @@ def run_out(db: Session, run: WorkflowRun) -> RunOut:
 def list_events(db: Session, run: WorkflowRun, *, after: int) -> list[RunEvent]:
     statement = select(RunEvent).where(RunEvent.run_id == run.id, RunEvent.id > after)
     return list(db.scalars(statement.order_by(RunEvent.id).limit(200)).all())
+
+
+def list_progress(db: Session, run: WorkflowRun) -> list[StepProgress]:
+    """How far each step is, without loading what the steps have produced."""
+    columns = [getattr(StepRun, name) for name in StepProgress.model_fields]
+    rows = db.execute(select(*columns).where(StepRun.run_id == run.id).order_by(StepRun.position))
+    return [StepProgress.model_validate(row) for row in rows]
 
 
 def cancel_run(db: Session, run: WorkflowRun) -> None:
