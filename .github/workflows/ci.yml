@@ -127,7 +127,8 @@ jobs:
           pip install --quiet "$(grep '^httpx==' requirements-dev.txt)"
           for _ in $(seq 60); do curl -sf localhost:8000/health && break; sleep 1; done
           python -m scripts.check_memory --base-url http://localhost:8000 || { docker logs --tail 50 api; exit 1; }
-          echo "peak: $(($(docker exec api cat /sys/fs/cgroup/memory.peak) / 1048576)) MB"
+          # Of the process, because memory.peak also counts cached files and fills up to the limit.
+          docker exec api grep VmHWM /proc/1/status
           test "$(docker inspect -f '{{.State.OOMKilled}}' api)" = "false"
 
   frontend:

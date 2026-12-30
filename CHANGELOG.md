@@ -21,7 +21,7 @@ The check of the figures in a report was too easy to pass: it accepted any numbe
 
 - A 0.2 MB file with 60,000 columns kept the server busy for half a minute. It is now refused before it is parsed.
 - Request bodies without a declared length were read completely, even without signing in. Reading now stops at the limit.
-- Many sign-ins or uploads at once could use up the memory. They now wait for each other, and CI tests this with 512 MB.
+- Many sign-ins or uploads at once could use up the memory. They now wait for each other, and the memory of a finished upload is given back. CI tests this with 512 MB.
 - Two questions sent at the same moment could both start, past the limit of one at a time and of ten a day.
 - An analysis with a long model call could be taken for dead and run twice. An analysis that is running during a deploy now starts again at once instead of after four minutes.
 - The site stops accepting analyses before the shared daily allowance of the AI model runs out in the middle of one, and says when the next one can start (`DAILY_MODEL_CALL_LIMIT`).

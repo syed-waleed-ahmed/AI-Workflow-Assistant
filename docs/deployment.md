@@ -50,10 +50,24 @@ Options that were evaluated and not chosen:
 | Vercel | Hobby plan is for non-commercial use; 120 s proxy timeout | Fine for a personal deployment. A commercial launch needs the Pro plan. |
 
 `render.yaml` sets conservative limits for the 512 MB instance: 10 MB uploads, 150,000 rows,
-a 64 MB dataset cache and one worker. Measured locally with these settings, the API idles at about
-190 MB and peaked at 456 MB when six 9.5 MB files were uploaded at once, after 40 sign-ins at once.
-Files are parsed and passwords hashed one at a time for this reason. CI repeats the measurement in
-a container limited to 512 MB.
+a 64 MB dataset cache and one worker. Measured on Linux with these settings, 512 MB and no swap, the
+API idles at about 160 MB and peaks at about 300 MB when six 9.5 MB files are uploaded at once,
+after 40 sign-ins at once. Three things keep it there:
+
+- Files are parsed and passwords hashed one at a time. A file that waits for its turn stays on disk.
+- The Dockerfile sets `MALLOC_MMAP_THRESHOLD_` and `ARROW_DEFAULT_MEMORY_POOL`, so that the memory
+  of a parsed file goes back to the system. Without them about 60 MB stay with the process after
+  every large upload, and a few in a row exceed the limit. Set both when the API runs without this
+  image.
+- The dataset cache is limited by `FRAME_CACHE_MB`.
+
+With 0.1 CPU the peak is the same. A large file then takes about 20 seconds, so of six at once the
+last ones may get 503 after a minute of waiting.
+
+CI sends the same requests to a container limited to 512 MB and prints the peak of the process. That
+is about 80 MB higher, because it includes the library files mapped into memory. The memory shown
+for the container also counts cached files and may reach 512 MB without any harm: the kernel drops
+both when it needs the room.
 
 ## What you need
 

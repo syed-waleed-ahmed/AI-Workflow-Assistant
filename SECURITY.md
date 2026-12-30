@@ -72,8 +72,9 @@ failed attempts change nothing, and that an analysis run never sees another user
   its body is read.
 - Columns are counted before a file is handed to pandas, so a small file with tens of thousands of
   columns is refused at once. Rows and cells are capped during parsing.
-- One file is parsed and one password hashed at a time, with a short queue. Beyond that the API
-  answers 503 with `Retry-After`. CI checks that the container stays within 512 MB.
+- One file is parsed and one password hashed at a time, with a short queue, in which files stay on
+  disk. Beyond that the API answers 503 with `Retry-After`. CI checks that the container stays
+  within 512 MB.
 - Per-user quotas apply to dataset count and stored bytes.
 
 ### No model-controlled code execution
