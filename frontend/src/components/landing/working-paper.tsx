@@ -31,6 +31,9 @@ export function WorkingPaper() {
   );
   if (valueColumn < 0) return null;
   const overview = sampleReport.dataset_overview;
+  const unchecked = (sampleReport.verification.figures ?? []).filter(
+    (figure) => figure.result === "not_checked",
+  ).length;
 
   return (
     <figure className="min-w-0 lg:mt-2">
@@ -109,6 +112,7 @@ export function WorkingPaper() {
         <p className="flex items-start gap-2 border-t border-border px-4 py-2.5 text-sm leading-5 font-medium text-success-text sm:px-5">
           <Check className="mt-0.5 size-4 shrink-0" strokeWidth={3} aria-hidden="true" />
           {verificationSummary(sampleReport.verification)}
+          {unchecked > 0 ? `, ${unchecked} not checked` : null}
         </p>
       </div>
       <figcaption className="mt-3 text-sm leading-6 text-muted-foreground">

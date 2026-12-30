@@ -62,7 +62,7 @@ export function RecentWork({
   datasets: readonly DatasetSummary[];
 }) {
   return (
-    <div className="grid gap-6 lg:grid-cols-2">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
       <section className="space-y-3" aria-label="Recent analyses">
         <SectionHeading title="Recent analyses" href="/app/analyses" linkLabel="View all" />
         {analyses.length > 0 ? (

@@ -313,8 +313,8 @@ def _write_recommendations(pdf: ReportPDF, content: ReportContent) -> None:
 def _write_methodology(pdf: ReportPDF, content: ReportContent) -> None:
     pdf.heading("Methodology")
     pdf.paragraph(
-        "Every figure in this report was computed by a deterministic analysis tool. The computations "
-        "are listed below with the ids used as references above.",
+        "The computations behind this report, run on the dataset by deterministic analysis tools. "
+        "Metrics and findings refer to them by these ids.",
         size=9,
         colour=_MUTED,
     )

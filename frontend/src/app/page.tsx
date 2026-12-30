@@ -77,7 +77,7 @@ function Hero() {
           </h1>
           <p className="font-serif text-lg leading-8 text-pretty text-muted-foreground sm:text-xl sm:leading-9">
             Upload a CSV or Excel file and ask in plain language. An AI model plans the analysis,
-            deterministic tools compute every number, and each figure in the report links to the
+            deterministic tools compute the numbers, and each finding in the report links to the
             calculation behind it.
           </p>
           <div className="flex flex-wrap gap-3 pt-1">

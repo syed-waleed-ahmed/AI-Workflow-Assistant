@@ -18,9 +18,9 @@ export function Methodology({ report, records, headingLevel, onDownloadTable }: 
   return (
     <>
       <p className="max-w-[68ch] text-sm leading-6 text-muted-foreground">
-        Every figure above was computed from the dataset by a deterministic tool. Each record below
-        is one of those computations: what was run, with which arguments, and what it returned. A
-        figure and the record it came from carry the same reference.
+        The records below are the computations behind this report, run on the dataset by
+        deterministic tools: what was run, with which arguments, and what it returned. A metric or
+        finding and the record it rests on carry the same reference.
       </p>
 
       {report.plan.length > 0 ? (
