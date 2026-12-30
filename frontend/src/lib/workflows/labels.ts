@@ -1,15 +1,4 @@
-import type { RunStatus, StepType } from "@/lib/api/types";
-
-/** What each type of step is called, in the words that the messages of the API use. */
-export const STEP_TYPES: Record<StepType, string> = {
-  get_data: "Get data",
-  transform: "Transform",
-  compute: "Compute",
-  analyse: "Analyse",
-  condition: "Condition",
-  approval: "Approval",
-  deliver: "Deliver",
-};
+import type { RunStatus } from "@/lib/api/types";
 
 export const RUN_STATUSES: Record<RunStatus, string> = {
   running: "Running",

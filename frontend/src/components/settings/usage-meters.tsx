@@ -33,6 +33,7 @@ function Meter({ label, used, limit, format = formatInteger, hint }: MeterProps)
 }
 
 function Meters({ usage }: { usage: Usage }) {
+  const byRuns = usage.storage_used_by_runs_bytes;
   return (
     <div className="grid max-w-md gap-5">
       <Meter
@@ -46,6 +47,11 @@ function Meters({ usage }: { usage: Usage }) {
         used={usage.storage_used_bytes}
         limit={usage.storage_quota_bytes}
         format={formatBytes}
+        hint={
+          byRuns > 0
+            ? `${formatBytes(byRuns)} of this is data from runs of your workflows. Deleting a run frees its part.`
+            : undefined
+        }
       />
       <Meter label="Datasets" used={usage.datasets} limit={usage.max_datasets} />
     </div>

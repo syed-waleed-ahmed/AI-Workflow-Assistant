@@ -136,6 +136,9 @@ describe("RunPage", () => {
     expect(await row("Big drop")).toHaveTextContent("Took the Yes branch: “Approve”.");
     expect(await row("Notify")).toHaveTextContent("3 attempts");
     expect(await row("Sales")).not.toHaveTextContent("attempts");
+    // The kind of each step, in the words that the builder uses for it.
+    expect(await row("Sales")).toHaveTextContent("Get data");
+    expect(await row("Notify")).toHaveTextContent("Send a message");
 
     // The results stay closed until somebody wants them.
     const sales = await row("Sales");

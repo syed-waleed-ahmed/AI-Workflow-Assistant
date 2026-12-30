@@ -6,7 +6,6 @@ import type { Run, RunEvent, StepRun } from "@/lib/api/types";
 import { formatDuration } from "@/lib/format";
 import { useNow } from "@/lib/use-now";
 import { cn } from "@/lib/utils";
-import { STEP_TYPES } from "@/lib/workflows/labels";
 import {
   branchSentence,
   isRejected,
@@ -14,6 +13,7 @@ import {
   skipSentence,
   waitReason,
 } from "@/lib/workflows/run-view";
+import { STEP_INFO } from "@/lib/workflows/steps";
 import { Duration } from "./duration";
 import { StepBadge } from "./step-badge";
 import { hasDetails, StepDetails } from "./step-details";
@@ -86,7 +86,7 @@ function StepText({ run, step, events }: { run: Run; step: StepRun; events: read
 function StepFacts({ step }: { step: StepRun }) {
   return (
     <p className="flex flex-wrap gap-x-2 text-xs leading-5 text-muted-foreground">
-      <span>{STEP_TYPES[step.type]}</span>
+      <span>{STEP_INFO[step.type].label}</span>
       {step.started_at && step.status !== "queued" ? (
         <span>
           {step.finished_at ? "took " : "for "}
