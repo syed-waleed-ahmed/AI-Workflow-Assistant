@@ -56,6 +56,8 @@ describe("formatting", () => {
     expect(formatBytes(512)).toBe("512 B");
     expect(formatBytes(20 * 1024 * 1024)).toBe("20.0 MB");
     expect(formatDuration(75)).toBe("1m 15s");
+    expect(formatDuration(3 * 3600 + 5 * 60 + 9)).toBe("3h 05m");
+    expect(formatDuration(50 * 3600)).toBe("2d 2h");
     const now = Date.parse("2026-11-14T12:00:00Z");
     expect(formatRelative("2026-11-14T11:59:40Z", now)).toBe("just now");
     expect(formatRelative("2026-11-14T11:30:00Z", now)).toBe("30 min ago");
