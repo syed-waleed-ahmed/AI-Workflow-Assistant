@@ -230,6 +230,20 @@ def test_all_problems_are_returned_with_sentences():
         assert not {"None", "Traceback", "ValidationError"} & set(problem.message.split())
 
 
+@pytest.mark.parametrize(
+    ("value", "advice"),
+    [
+        (with_config("big_drop", path="approve.values.comment"), "runs later"),
+        (sales_alert(approval("calm", "big_drop:no", message="{{ approve.values.comment }}")), "other side of a condition"),
+        (sales_alert(approval("ask", "sales", message="{{ revenue_by_month.values.x }}")), "Connect 'Revenue per month'"),
+        (sales_alert(approval("after", "approve", "big_drop:no", message="{{ approve.values.comment }}")), "may have been skipped"),
+    ],
+)  # fmt: skip
+def test_the_advice_fits_the_reason(value, advice):
+    """Connecting a step that runs later would only make a loop."""
+    assert advice in validate(parse(value)).errors[0].message
+
+
 def test_connections_are_compared_only_when_they_are_given():
     assert validate(parse(with_config("notify", connection_id=DATASET_ID))).ok
 

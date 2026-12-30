@@ -260,6 +260,13 @@ class _Validator:
             return found
         if source == step.id:
             message = f"'{step.name}' cannot use its own result."
+        elif step.id in self.above[source]:
+            message = f"'{step.name}' uses a result of '{found.name}', which runs later. Use a step that comes before."
+        elif not self.runs[step.id] & self.runs[source]:
+            message = (
+                f"'{step.name}' uses a result of '{found.name}', which runs on the other side of a condition, "
+                "so there is never one. Use a step that comes before the condition."
+            )
         elif source not in self.above[step.id]:
             message = (
                 f"'{step.name}' uses a result of '{found.name}' but does not wait for it. "
