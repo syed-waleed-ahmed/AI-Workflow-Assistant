@@ -9,14 +9,39 @@ import { ClientOnly } from "@/components/common/client-only";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { useUsage } from "@/lib/query/hooks";
+import { useApprovals, useWorkflowsEnabled } from "@/lib/query/workflow-hooks";
 import { analysisBlocked, usageLevel } from "@/lib/usage";
+import { useHydrated } from "@/lib/use-browser-value";
 import { cn } from "@/lib/utils";
-import { isCurrent, NAV_ITEMS } from "./nav-items";
+import { APPROVALS, isCurrent, navGroups, type NavItem } from "./nav-items";
 
-function NavList({ pathname, onNavigate }: { pathname: string | null; onNavigate?: () => void }) {
+/** How many approvals wait, as a number to see and as words to hear. */
+function WaitingCount() {
+  const waiting = useApprovals().data?.total ?? 0;
+  if (waiting === 0) return null;
   return (
-    <ul className="flex flex-col gap-0.5">
-      {NAV_ITEMS.map((item) => {
+    <>
+      <span
+        aria-hidden="true"
+        className="tabular ml-auto inline-flex h-5 min-w-5 items-center justify-center rounded-sm bg-primary px-1.5 text-xs font-semibold text-primary-foreground"
+      >
+        {waiting}
+      </span>
+      <span className="sr-only">, {waiting} waiting</span>
+    </>
+  );
+}
+
+interface NavListProps {
+  items: readonly NavItem[];
+  pathname: string | null;
+  onNavigate?: () => void;
+}
+
+function NavList({ items, pathname, onNavigate }: NavListProps) {
+  return (
+    <ul className="flex flex-col gap-0.5 py-2 first:pt-0 last:pb-0">
+      {items.map((item) => {
         const active = isCurrent(item, pathname);
         const Icon = item.icon;
         return (
@@ -34,6 +59,7 @@ function NavList({ pathname, onNavigate }: { pathname: string | null; onNavigate
             >
               <Icon className="size-4 shrink-0" aria-hidden="true" />
               {item.label}
+              {item.href === APPROVALS ? <WaitingCount /> : null}
             </Link>
           </li>
         );
@@ -42,15 +68,28 @@ function NavList({ pathname, onNavigate }: { pathname: string | null; onNavigate
   );
 }
 
-function ActiveNavList({ onNavigate }: { onNavigate?: () => void }) {
-  return <NavList pathname={usePathname()} onNavigate={onNavigate} />;
+function NavGroups({ pathname, onNavigate }: Omit<NavListProps, "items">) {
+  // The server HTML does not know the account, so what depends on it follows in the browser.
+  const enabled = useWorkflowsEnabled();
+  const workflows = useHydrated() && enabled;
+  return (
+    <div className="divide-y divide-border">
+      {navGroups(workflows).map((items) => (
+        <NavList key={items[0]?.href} items={items} pathname={pathname} onNavigate={onNavigate} />
+      ))}
+    </div>
+  );
+}
+
+function ActiveNavGroups({ onNavigate }: { onNavigate?: () => void }) {
+  return <NavGroups pathname={usePathname()} onNavigate={onNavigate} />;
 }
 
 /** The current path is only known per request, so the highlighted item streams in. */
 function Navigation({ onNavigate }: { onNavigate?: () => void }) {
   return (
-    <Suspense fallback={<NavList pathname={null} onNavigate={onNavigate} />}>
-      <ActiveNavList onNavigate={onNavigate} />
+    <Suspense fallback={<NavGroups pathname={null} onNavigate={onNavigate} />}>
+      <ActiveNavGroups onNavigate={onNavigate} />
     </Suspense>
   );
 }

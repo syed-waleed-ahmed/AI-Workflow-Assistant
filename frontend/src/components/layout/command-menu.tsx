@@ -18,9 +18,10 @@ import {
 } from "@/components/ui/command";
 import { formatInteger } from "@/lib/format";
 import { useAnalyses, useDatasets } from "@/lib/query/hooks";
+import { useWorkflowsEnabled } from "@/lib/query/workflow-hooks";
 import { useBrowserValue } from "@/lib/use-browser-value";
 import { cn } from "@/lib/utils";
-import { NAV_ITEMS } from "./nav-items";
+import { navGroups } from "./nav-items";
 import { THEME_OPTIONS } from "./theme-toggle";
 import { useSignOut } from "./use-sign-out";
 
@@ -47,6 +48,22 @@ function Section({
   children: ReactNode;
 }) {
   return flat ? <>{children}</> : <CommandGroup heading={heading}>{children}</CommandGroup>;
+}
+
+/** The sections of the app, which depend on the account. */
+function PageItems({ go }: { go: (href: string) => void }) {
+  const pages = navGroups(useWorkflowsEnabled()).flat();
+  return pages.map((page) => (
+    <CommandItem
+      key={page.href}
+      value={page.label}
+      keywords={["go to", "page"]}
+      onSelect={() => go(page.href)}
+    >
+      <page.icon aria-hidden="true" />
+      {page.label}
+    </CommandItem>
+  ));
 }
 
 /**
@@ -189,17 +206,7 @@ export function CommandMenu({ className }: { className?: string }) {
             </CommandItem>
           </Section>
           <Section heading="Go to" flat={flat}>
-            {NAV_ITEMS.map((page) => (
-              <CommandItem
-                key={page.href}
-                value={page.label}
-                keywords={["go to", "page"]}
-                onSelect={() => go(page.href)}
-              >
-                <page.icon aria-hidden="true" />
-                {page.label}
-              </CommandItem>
-            ))}
+            <PageItems go={go} />
           </Section>
           <RecentItems go={go} flat={flat} />
           {flat ? null : <CommandSeparator />}
