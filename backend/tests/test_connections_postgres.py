@@ -301,6 +301,23 @@ def test_a_server_that_only_claims_to_be_postgresql(internet, monkeypatch):
     assert time.monotonic() - started < 4
 
 
+def test_trying_a_database_out_lets_little_through(internet, monkeypatch):
+    """It asks one small question in a thread of the web server, and megabytes could come back."""
+    watched: list[Relay] = []
+
+    class Watched(Relay):
+        def __enter__(self) -> Relay:
+            watched.append(self)
+            return super().__enter__()
+
+    monkeypatch.setattr(postgres_source, "Relay", Watched)
+    huge = b"D" + struct.pack("!i", 1_000_000_000)
+    internet.add("db.example.com", PgServer(READY + huge, then=b"x" * 65536), tls=False)
+    with pytest.raises((StepError, TransientError)):
+        postgres_source.check(database(), network=internet.network, seconds=5)
+    assert watched[0].problem == "size" and watched[0].received < 500_000
+
+
 def test_notifications_are_not_kept(internet):
     """Each one is small on its way and large in memory, and nobody asked for them."""
     notification = pg_message(b"A", struct.pack("!i", 1) + b"name\0\0")

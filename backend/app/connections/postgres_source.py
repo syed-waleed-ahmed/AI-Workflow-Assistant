@@ -39,6 +39,8 @@ STATEMENT_SECONDS = 60
 # again as in a CSV file, because every value travels with its length.
 ANSWER_PER_UPLOAD = 3
 MAX_PART_BYTES = 8 * 1024 * 1024
+# Trying a connection out asks one small question, in a thread of the web server.
+CHECK_BYTES = 256 * 1024
 # How long the result waits for memory that another request is using.
 _WAIT_SECONDS = 120
 # How much is asked for at once. The size of the rows is known only after the first few.
@@ -137,7 +139,7 @@ def run_query(
 
 def check(details: PostgresDetails, *, network: Network = INTERNET, seconds: float) -> str:
     """Sign in and out again, and say what was found."""
-    with _signed_in(details, network, seconds, MAX_PART_BYTES) as (connection, _):
+    with _signed_in(details, network, seconds, CHECK_BYTES) as (connection, _):
         row = connection.execute(b"SELECT current_setting('is_superuser', true)").fetchone()
     found = f"Signed in to {details.target}."
     if row and row[0] == "on":
