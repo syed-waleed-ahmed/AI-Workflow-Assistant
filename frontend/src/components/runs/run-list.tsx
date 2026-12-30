@@ -17,12 +17,13 @@ export function RunList({ items }: { items: readonly RunSummary[] }) {
           key={run.id}
           className="relative grid items-center gap-x-4 gap-y-1 px-4 py-3 transition-colors first:rounded-t-lg last:rounded-b-lg hover:bg-surface lg:grid-cols-[minmax(0,1fr)_6.5rem_5rem_7.5rem_11rem_5rem]"
         >
-          <p className="truncate text-sm font-medium">
+          <p className="min-w-0 text-sm font-medium">
             <Link
               href={`/app/runs/${run.id}`}
               className="after:absolute after:inset-0 after:rounded-[inherit] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring"
             >
-              {run.workflow_name}
+              {/* Inside the cut-off name, the hidden words would stand past its end and widen the page. */}
+              <span className="block truncate">{run.workflow_name}</span>
               <span className="sr-only">
                 , run of <DateTime iso={run.created_at} />
               </span>
