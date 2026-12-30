@@ -3,21 +3,27 @@
 from __future__ import annotations
 
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.db import count_rows, utcnow
-from app.models import Analysis, Report, UsageRecord
+from app.models import Analysis, ModelCall, Report, UsageRecord
 from app.models.analysis import ACTIVE_STATUSES
 from app.schemas.auth import UsageOut
 from app.services import dataset_service
 
+WINDOW = timedelta(hours=24)
+
 
 def account_usage(db: Session, user_id: uuid.UUID) -> UsageOut:
     settings = get_settings()
+    model_available_at = model_available_from(db)
     return UsageOut(
+        analyses_available=model_available_at is None,
+        analyses_available_at=model_available_at,
         analyses_today=analyses_in_window(db, user_id),
         daily_analysis_limit=settings.daily_analysis_limit,
         analyses_total=count_rows(db, UsageRecord, UsageRecord.user_id == user_id),
@@ -32,6 +38,33 @@ def account_usage(db: Session, user_id: uuid.UUID) -> UsageOut:
     )
 
 
+def model_available_from(db: Session) -> datetime | None:
+    """When the site has model calls left for one more analysis, or None if it has them now.
+
+    Turns that are queued or running count with all the calls they may still make, so that the last
+    one admitted can finish.
+    """
+    settings = get_settings()
+    if not settings.daily_model_call_limit:
+        return None
+    since = utcnow() - WINDOW
+    used = count_rows(db, ModelCall, ModelCall.created_at >= since)
+    waiting = count_rows(db, Analysis, Analysis.status.in_(ACTIVE_STATUSES))
+    missing = used + (waiting + 1) * settings.model_calls_per_analysis - settings.daily_model_call_limit
+    if missing <= 0:
+        return None
+    # The window is a rolling one: each call is available again 24 hours after it was made.
+    freed = db.scalar(
+        select(ModelCall.created_at)
+        .where(ModelCall.created_at >= since)
+        .order_by(ModelCall.created_at)
+        .offset(missing - 1)
+        .limit(1)
+    )
+    # Without enough calls to wait for, it is the turns in progress that have to finish first.
+    return freed + WINDOW if freed else utcnow() + timedelta(minutes=10)
+
+
 def active_analyses(db: Session, user_id: uuid.UUID) -> int:
     """Analysis turns that are queued or running."""
     return count_rows(db, Analysis, Analysis.user_id == user_id, Analysis.status.in_(ACTIVE_STATUSES))
@@ -39,7 +72,7 @@ def active_analyses(db: Session, user_id: uuid.UUID) -> int:
 
 def analyses_in_window(db: Session, user_id: uuid.UUID) -> int:
     """Analysis turns started in the last 24 hours: finished ones plus those still in progress."""
-    since = utcnow() - timedelta(hours=24)
+    since = utcnow() - WINDOW
     # Turns that never reached the model (cancelled while queued, dataset missing) are free.
     finished = count_rows(
         db, UsageRecord, UsageRecord.user_id == user_id, UsageRecord.created_at >= since, UsageRecord.llm_calls > 0

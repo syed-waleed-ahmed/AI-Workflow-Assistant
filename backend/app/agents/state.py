@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.agents.evidence import EvidenceLedger
 from app.agents.llm import ModelGateway, RunControl
+from app.agents.verification import CheckedReport
 from app.schemas.report import ReportDraft
 
 EventKind = Literal["status", "plan", "tool", "verification"]
@@ -40,8 +41,7 @@ class AgentState(TypedDict, total=False):
     draft: ReportDraft
     report_feedback: str
     grounding_attempts: int
-    unverified_numbers: list[str]
-    numbers_checked: int
+    checked: CheckedReport
 
 
 @dataclass

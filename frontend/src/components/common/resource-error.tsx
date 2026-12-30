@@ -1,7 +1,7 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { ApiError } from "@/lib/api/client";
+import { isMissing } from "@/lib/api/client";
 import { PageContainer } from "./page-header";
 import { ErrorState } from "./states";
 
@@ -15,7 +15,7 @@ interface ResourceErrorProps {
 
 /** The page of one resource when it could not be loaded. A missing one is not worth a retry. */
 export function ResourceError({ query, noun, back }: ResourceErrorProps) {
-  const missing = query.error instanceof ApiError && query.error.status === 404;
+  const missing = isMissing(query.error);
   const name = noun.charAt(0).toUpperCase() + noun.slice(1);
   return (
     <PageContainer>

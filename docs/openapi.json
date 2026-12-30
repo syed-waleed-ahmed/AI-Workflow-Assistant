@@ -3,7 +3,7 @@
   "info": {
     "title": "AI Workflow Assistant API",
     "summary": "Upload datasets, run AI-planned analyses computed with pandas, and export verified reports.",
-    "version": "1.2.7"
+    "version": "1.3.0"
   },
   "paths": {
     "/health": {
@@ -2385,6 +2385,61 @@
         "title": "EvidenceRecord",
         "description": "One executed tool call: the provenance for the numbers in a report."
       },
+      "FigureCheck": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text",
+            "description": "The figure as written."
+          },
+          "place": {
+            "type": "string",
+            "title": "Place",
+            "description": "Where it stands, such as 'findings[0].detail'."
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "checked",
+              "not_checked",
+              "mismatch"
+            ],
+            "title": "Result"
+          },
+          "evidence_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Id",
+            "description": "The result it agrees with, or 'dataset'."
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason",
+            "description": "Why it was not checked or does not agree."
+          }
+        },
+        "type": "object",
+        "required": [
+          "text",
+          "place",
+          "result"
+        ],
+        "title": "FigureCheck",
+        "description": "What came of comparing one stated figure with the results."
+      },
       "Finding": {
         "properties": {
           "title": {
@@ -2473,29 +2528,53 @@
         "properties": {
           "label": {
             "type": "string",
-            "title": "Label",
-            "description": "Short name of the metric, e.g. 'Total revenue'."
+            "title": "Label"
           },
           "value": {
             "type": "string",
-            "title": "Value",
-            "description": "The value exactly as computed by a tool, formatted for reading."
+            "title": "Value"
           },
           "context": {
             "type": "string",
-            "title": "Context",
-            "description": "One short clause of context, or an empty string."
+            "title": "Context"
           },
           "evidence_ids": {
             "items": {
               "type": "string"
             },
             "type": "array",
-            "title": "Evidence Ids",
-            "description": "Ids of the tool results this value comes from."
+            "title": "Evidence Ids"
+          },
+          "check": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "checked",
+                  "not_checked",
+                  "mismatch"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Check",
+            "description": "Absent in reports written before version 1.3."
+          },
+          "check_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Check Reason",
+            "description": "Why the label does not fit the value, or may not."
           }
         },
-        "additionalProperties": false,
         "type": "object",
         "required": [
           "label",
@@ -3047,6 +3126,22 @@
       },
       "UsageOut": {
         "properties": {
+          "analyses_available": {
+            "type": "boolean",
+            "title": "Analyses Available"
+          },
+          "analyses_available_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Analyses Available At"
+          },
           "analyses_today": {
             "type": "integer",
             "title": "Analyses Today"
@@ -3094,6 +3189,8 @@
         },
         "type": "object",
         "required": [
+          "analyses_available",
+          "analyses_available_at",
           "analyses_today",
           "daily_analysis_limit",
           "analyses_total",
@@ -3186,18 +3283,29 @@
               "verified",
               "partially_verified"
             ],
-            "title": "Status"
+            "title": "Status",
+            "description": "`verified` when no figure contradicts the results it cites."
           },
           "numbers_checked": {
             "type": "integer",
-            "title": "Numbers Checked"
+            "title": "Numbers Checked",
+            "description": "Figures that were compared, including those that do not agree."
           },
           "unverified_numbers": {
             "items": {
               "type": "string"
             },
             "type": "array",
-            "title": "Unverified Numbers"
+            "title": "Unverified Numbers",
+            "description": "Figures that do not agree."
+          },
+          "figures": {
+            "items": {
+              "$ref": "#/components/schemas/FigureCheck"
+            },
+            "type": "array",
+            "title": "Figures",
+            "description": "Every figure. Empty in reports written before version 1.3."
           },
           "notes": {
             "items": {

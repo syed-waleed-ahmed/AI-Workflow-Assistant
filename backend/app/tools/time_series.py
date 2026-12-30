@@ -14,6 +14,7 @@ from app.utils.dataframe_utils import (
     clean_number,
     date_span,
     frame_to_table,
+    free_name,
     require_columns,
     require_datetime,
     require_numeric,
@@ -293,7 +294,9 @@ def _grouped_series(
 
     columns: dict[str, pd.Series] = {}
     for group in groups:
-        columns[str(to_scalar(group))] = _resample(data[data[group_by] == group], date_column, value_column, agg, freq)
+        name = free_name(str(to_scalar(group)), columns)
+        columns[name] = _resample(data[data[group_by] == group], date_column, value_column, agg, freq)
+    period_key = free_name("period", columns)
     wide = pd.DataFrame(columns)
     full_index = pd.period_range(wide.index.min(), wide.index.max(), freq=freq)
     wide = wide.reindex(full_index)
@@ -302,9 +305,9 @@ def _grouped_series(
         # first and last period instead would report a discontinued product as growing.
         wide = wide.fillna(0)
     frame = wide.reset_index(drop=True)
-    frame.insert(0, "period", [_period_label(period, freq) for period in full_index])
+    frame.insert(0, period_key, [_period_label(period, freq) for period in full_index])
 
-    first_label, last_label = str(frame["period"].iloc[0]), str(frame["period"].iloc[-1])
+    first_label, last_label = str(frame[period_key].iloc[0]), str(frame[period_key].iloc[-1])
     growth_rows: list[str] = []
     scalars: dict[str, Scalar] = {
         "periods": len(frame),
@@ -346,7 +349,7 @@ def _grouped_series(
         chart=Chart(
             type="line",
             title=f"{agg} of {value_column} per {period_name} by {group_by}",
-            x_key="period",
+            x_key=period_key,
             x_label=period_name.capitalize(),
             y_label=f"{agg} of {value_column}",
             series=[ChartSeries(key=name, label=name) for name in columns],
@@ -423,7 +426,13 @@ def compare_periods(
 
     metric = f"{agg} of {value_column}"
     if group_by:
-        table = _change_per_group(earlier, later, value_column, agg, group_by)
+        first, second = free_name("earlier", [group_by]), free_name("later", [group_by])
+        table = _change_per_group(
+            earlier[value_column].groupby(earlier[group_by], observed=True).agg(agg).rename(first),
+            later[value_column].groupby(later[group_by], observed=True).agg(agg).rename(second),
+            group_by,
+            zero_when_absent=agg in ZERO_WHEN_EMPTY,
+        )
         return ToolResult(
             summary=(
                 f"{metric} by {group_by}, change from the earlier period ({early}) to the later period "
@@ -438,11 +447,11 @@ def compare_periods(
                 x_label=group_by,
                 y_label=metric,
                 series=[
-                    ChartSeries(key="earlier", label=f"Earlier: {early}"),
-                    ChartSeries(key="later", label=f"Later: {late}"),
+                    ChartSeries(key=first, label=f"Earlier: {early}"),
+                    ChartSeries(key=second, label=f"Later: {late}"),
                 ],
                 data=[
-                    {key: to_scalar(record[key]) for key in (group_by, "earlier", "later")}
+                    {key: to_scalar(record[key]) for key in (group_by, first, second)}
                     for record in table.head(30).to_dict("records")
                 ],
             ),
@@ -470,29 +479,21 @@ def compare_periods(
     )
 
 
-def _change_per_group(
-    earlier: pd.DataFrame, later: pd.DataFrame, value_column: str, agg: Agg, group_by: str
-) -> pd.DataFrame:
+def _change_per_group(earlier: pd.Series, later: pd.Series, group_by: str, *, zero_when_absent: bool) -> pd.DataFrame:
     """One row per group with both values and the change, the fastest growing group first."""
-    table = pd.concat(
-        [
-            earlier.groupby(group_by, observed=True)[value_column].agg(agg).rename("earlier"),
-            later.groupby(group_by, observed=True)[value_column].agg(agg).rename("later"),
-        ],
-        axis=1,
-    )
-    if agg in ZERO_WHEN_EMPTY:
+    table = pd.concat([earlier, later], axis=1)
+    if zero_when_absent:
         # Without rows in one of the periods a group sold nothing there; it is not unknown.
         table = table.fillna(0)
-    table = table.rename_axis(group_by).reset_index()
-    table["absolute_change"] = table["later"] - table["earlier"]
-    table["change_pct"] = [
-        _pct_change(float(late), float(early)) if pd.notna(early) and pd.notna(late) else None
-        for early, late in zip(table["earlier"], table["later"], strict=True)
+    before, after = table.iloc[:, 0], table.iloc[:, 1]
+    change = free_name("change_pct", [group_by])
+    table[free_name("absolute_change", [group_by])] = after - before
+    table[change] = [
+        _pct_change(float(new), float(old)) if pd.notna(old) and pd.notna(new) else None
+        for old, new in zip(before, after, strict=True)
     ]
-    table = table.sort_values("change_pct", ascending=False, na_position="last")
-    table[group_by] = table[group_by].map(lambda item: str(to_scalar(item)))
-    return table
+    table.insert(0, group_by, [str(to_scalar(item)) for item in table.index])
+    return table.sort_values(change, ascending=False, na_position="last")
 
 
 def time_anomalies(

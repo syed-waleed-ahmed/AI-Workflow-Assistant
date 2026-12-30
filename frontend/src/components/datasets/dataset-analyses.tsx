@@ -17,7 +17,7 @@ export function DatasetAnalyses({ datasetId }: { datasetId: string }) {
       </LoadingRegion>
     );
   }
-  if (analyses.isError) {
+  if (analyses.isLoadingError) {
     return (
       <ErrorState
         error={analyses.error}

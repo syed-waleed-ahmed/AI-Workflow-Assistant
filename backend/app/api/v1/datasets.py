@@ -3,12 +3,12 @@ from __future__ import annotations
 import uuid
 from typing import Annotated, Any
 
-from fastapi import APIRouter, File, Form, Query, Request, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile, status
 from fastapi.concurrency import run_in_threadpool
 
 from app.api.deps import CurrentUser, DbSession, Pagination, get_current_user
 from app.core.config import get_settings
-from app.core.exceptions import AuthenticationError, PayloadTooLargeError, error_response
+from app.core.exceptions import AuthenticationError, error_response
 from app.core.rate_limit import rate_limiter
 from app.core.security import UPLOAD_TICKET_TTL_SECONDS, issue_upload_ticket, verify_upload_ticket
 from app.models import User
@@ -26,11 +26,14 @@ from app.utils.file_validation import SheetSelectionRequired
 from app.utils.suggestions import suggest_questions
 
 router = APIRouter(prefix="/datasets", tags=["datasets"])
-_CHUNK = 1024 * 1024
 
 
 def _upload_user_id(request: Request, db: DbSession) -> uuid.UUID:
-    """Authenticate an upload by upload ticket (direct browser-to-API) or by session cookie."""
+    """Authenticate an upload by upload ticket (direct browser-to-API) or by session cookie.
+
+    A dependency, because FastAPI then runs its database queries in a thread. The upload route is
+    `async` and would hold up every other request for as long as they take.
+    """
     scheme, _, credential = request.headers.get("authorization", "").partition(" ")
     if scheme.lower() == "bearer" and credential:
         user_id = verify_upload_ticket(credential)
@@ -40,16 +43,7 @@ def _upload_user_id(request: Request, db: DbSession) -> uuid.UUID:
     return get_current_user(request, db).id
 
 
-async def _read_limited(upload: UploadFile, limit: int) -> bytes:
-    """Read the upload in chunks, stopping as soon as it exceeds the size limit."""
-    chunks: list[bytes] = []
-    size = 0
-    while chunk := await upload.read(_CHUNK):
-        size += len(chunk)
-        if size > limit:
-            raise PayloadTooLargeError(f"Files are limited to {limit // (1024 * 1024)} MB.", code="file_too_large")
-        chunks.append(chunk)
-    return b"".join(chunks)
+UploadUserId = Annotated[uuid.UUID, Depends(_upload_user_id)]
 
 
 @router.post("/upload-ticket", response_model=UploadTicket)
@@ -65,25 +59,22 @@ def create_upload_ticket(user: CurrentUser) -> UploadTicket:
     responses={409: {"description": "The workbook has several sheets; resend with `sheet`."}},
 )
 async def upload_dataset(
-    request: Request,
+    user_id: UploadUserId,
     db: DbSession,
     file: Annotated[UploadFile, File(description="A .csv, .tsv, .xlsx or .xls file.")],
     sheet: Annotated[str | None, Form(max_length=255)] = None,
     name: Annotated[str | None, Form(max_length=200)] = None,
 ) -> Any:
     """Upload a dataset. It is validated, parsed, profiled and stored as Parquet."""
-    user_id = _upload_user_id(request, db)
-    settings = get_settings()
-    rate_limiter.check(f"upload:{user_id}", settings.rate_limit_upload_per_minute)
-    content = await _read_limited(file, settings.max_upload_bytes)
+    rate_limiter.check(f"upload:{user_id}", get_settings().rate_limit_upload_per_minute)
     try:
-        # Parsing is CPU-bound; run it off the event loop.
+        # Reading and parsing take long; run them off the event loop.
         dataset = await run_in_threadpool(
             dataset_service.create_dataset,
             db,
             user_id,
             filename=file.filename,
-            content=content,
+            source=file.file,
             sheet=sheet or None,
             name=name,
         )

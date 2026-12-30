@@ -38,7 +38,7 @@ export function AnalysisHistory() {
         ))}
       </LoadingRegion>
     );
-  } else if (analyses.isError) {
+  } else if (analyses.isLoadingError) {
     body = (
       <ErrorState
         error={analyses.error}
@@ -97,7 +97,6 @@ export function AnalysisHistory() {
           offset={offset}
           onOffsetChange={setOffset}
           noun="analyses"
-          disabled={analyses.isFetching}
         />
       </div>
     );

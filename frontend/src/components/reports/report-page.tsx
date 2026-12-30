@@ -11,7 +11,7 @@ import { PageContainer } from "@/components/common/page-header";
 import { ResourceError } from "@/components/common/resource-error";
 import { Button } from "@/components/ui/button";
 import { LoadingRegion, Skeleton } from "@/components/ui/skeleton";
-import { errorMessage } from "@/lib/api/client";
+import { errorMessage, isMissing } from "@/lib/api/client";
 import { downloadReportExport } from "@/lib/api/download";
 import { useDeleteReport, useReport } from "@/lib/query/hooks";
 import { ReportExportMenu } from "./report-export-menu";
@@ -43,7 +43,7 @@ export function ReportPage({ reportId }: { reportId: string }) {
     );
   }
 
-  if (report.isError) {
+  if (report.isLoadingError || isMissing(report.error)) {
     return (
       <ResourceError
         query={report}

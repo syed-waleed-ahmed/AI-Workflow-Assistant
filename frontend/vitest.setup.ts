@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, vi } from "vitest";
 import * as axeMatchers from "vitest-axe/matchers";
 import { resetRequestActivity } from "@/lib/api/activity";
 import { setUnauthorizedHandler } from "@/lib/api/client";
-import { router } from "@/test/next-navigation";
+import { router, useSearchParams } from "@/test/next-navigation";
 
 expect.extend(axeMatchers);
 
@@ -13,7 +13,7 @@ expect.extend(axeMatchers);
 vi.mock("next/navigation", () => ({
   useRouter: () => router,
   usePathname: () => "/app",
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => useSearchParams(),
   useParams: () => ({}),
 }));
 
@@ -106,6 +106,7 @@ afterEach(() => {
     if (name) document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/`;
   }
   for (const mock of Object.values(router)) mock.mockReset();
+  window.history.replaceState(null, "", "/");
   setUnauthorizedHandler(null);
   resetRequestActivity();
 });

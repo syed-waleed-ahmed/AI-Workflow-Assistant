@@ -20,7 +20,7 @@ const plexMono = IBM_Plex_Mono({
 export const metadata: Metadata = {
   title: { default: "AI Workflow Assistant", template: "%s · AI Workflow Assistant" },
   description:
-    "Upload a spreadsheet, ask a question in plain language, and get a report whose every figure is computed by deterministic tools and traceable to the calculation behind it.",
+    "Upload a spreadsheet, ask a question in plain language, and get a report whose figures are compared with the computed results, with each finding linked to the calculation behind it.",
   applicationName: "AI Workflow Assistant",
 };
 

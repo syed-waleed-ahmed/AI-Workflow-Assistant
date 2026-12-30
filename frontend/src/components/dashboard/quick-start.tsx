@@ -16,10 +16,11 @@ import { useDatasetSuggestions } from "@/lib/query/hooks";
 /** Asks a question about one of the latest datasets without leaving the dashboard. */
 export function QuickStart({
   datasets,
-  limitReached,
+  blocked,
 }: {
   datasets: readonly DatasetSummary[];
-  limitReached: boolean;
+  /** Why no analysis can start now, or null when one can. */
+  blocked: string | null;
 }) {
   const [selected, setSelected] = useState<string>(datasets[0]?.id ?? "");
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -61,9 +62,8 @@ export function QuickStart({
           placeholder="For example: which regions are underperforming, and why?"
           onSubmit={(question) => start(datasetId, question)}
           pending={pending}
-          disabled={limitReached || !datasetId}
-          disabledReason="You have reached the analysis limit for the last 24 hours."
-          suggestions={limitReached ? [] : (suggestions.data?.questions ?? []).slice(0, 3)}
+          blockedReason={blocked}
+          suggestions={blocked ? [] : (suggestions.data?.questions ?? []).slice(0, 3)}
         />
       </CardContent>
       <UploadDialog open={uploadOpen} onOpenChange={setUploadOpen} />

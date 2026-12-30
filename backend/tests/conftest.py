@@ -1,8 +1,8 @@
 """Shared fixtures.
 
 The environment is configured before any application module is imported, so the app under test
-uses SQLite, local-disk storage in a temp directory, no background worker threads and no model
-key. Tests that run analyses call `worker.process_next()` themselves with a scripted gateway.
+uses a SQLite file and local-disk storage in a temp directory, no background worker threads and no
+model key. Tests that run analyses call `worker.process_next()` themselves with a scripted gateway.
 """
 
 from __future__ import annotations
@@ -18,8 +18,9 @@ _STORAGE = tempfile.TemporaryDirectory(prefix="awa-tests-", ignore_cleanup_error
 os.environ.update(
     {
         "ENVIRONMENT": "test",
+        # A file and not ":memory:", where all threads share one connection and with it one transaction.
         # CI also runs the suite against PostgreSQL by setting TEST_DATABASE_URL.
-        "DATABASE_URL": os.environ.get("TEST_DATABASE_URL", "sqlite://"),
+        "DATABASE_URL": os.environ.get("TEST_DATABASE_URL", f"sqlite:///{_STORAGE.name}/test.db"),
         "STORAGE_BACKEND": "local",
         "LOCAL_STORAGE_DIR": _STORAGE.name,
         "WORKER_ENABLED": "false",
@@ -39,13 +40,13 @@ from fastapi.testclient import TestClient  # noqa: E402
 from langchain_core.messages import AIMessage, BaseMessage  # noqa: E402
 from pydantic import BaseModel  # noqa: E402
 
-from app.agents.llm import RunControl, Usage  # noqa: E402
+from app.agents.llm import CallRecord, RunControl, Usage  # noqa: E402
 from app.agents.state import Plan  # noqa: E402
 from app.core.config import get_settings  # noqa: E402
 from app.core.db import Base, get_engine  # noqa: E402
 from app.core.rate_limit import rate_limiter  # noqa: E402
 from app.main import app  # noqa: E402
-from app.schemas.report import Finding, KeyMetric, Recommendation, ReportDraft  # noqa: E402
+from app.schemas.report import Finding, MetricReference, Recommendation, ReportDraft  # noqa: E402
 from app.services.dataset_service import frame_cache  # noqa: E402
 from app.workers.analysis_worker import worker  # noqa: E402
 
@@ -62,6 +63,10 @@ def _clean_state() -> Iterator[None]:
     frame_cache.clear()
     yield
     worker.gateway_factory = _no_gateway
+
+
+def pytest_sessionfinish() -> None:
+    get_engine().dispose()  # Windows deletes no file that is still open
 
 
 def _no_gateway() -> Any:
@@ -206,7 +211,9 @@ def simple_draft(summary: str = "NA leads on revenue.", **overrides: Any) -> Rep
     fields: dict[str, Any] = {
         "title": "Regional revenue",
         "executive_summary": summary,
-        "key_metrics": [KeyMetric(label="Top region revenue", value="8200", context="NA", evidence_ids=["E1"])],
+        "key_metrics": [
+            MetricReference(label="Revenue, NA", evidence_id="E1", field="sum_revenue", row="NA", context="")
+        ],
         "findings": [
             Finding(title="NA leads", detail="NA has revenue of 8200.", significance="high", evidence_ids=["E1"])
         ],
@@ -243,16 +250,17 @@ class ScriptedGateway:
         self.chat_tools: list[list[dict[str, Any]] | None] = []
         self.structured_requests: list[tuple[type, list[BaseMessage]]] = []
 
-    def _tick(self) -> None:
+    def _tick(self, control: RunControl) -> None:
         self.usage.llm_calls += 1
         self.usage.prompt_tokens += 100
         self.usage.completion_tokens += 20
+        control.on_call(CallRecord(self.model_name, "answered", 5, prompt_tokens=100, completion_tokens=20))
 
     def chat(self, messages: list[BaseMessage], *, tools: Any, max_tokens: int, control: RunControl) -> AIMessage:
         control.check()
         if self._on_chat:
             self._on_chat(control)
-        self._tick()
+        self._tick(control)
         self.chat_requests.append(list(messages))
         self.chat_tools.append(tools)
         response = self._chat.pop(0) if len(self._chat) > 1 else self._chat[0]
@@ -262,7 +270,7 @@ class ScriptedGateway:
         self, messages: list[BaseMessage], schema: type[BaseModel], *, max_tokens: int, control: RunControl
     ) -> Any:
         control.check()
-        self._tick()
+        self._tick(control)
         self.structured_requests.append((schema, list(messages)))
         if schema is Plan:
             if isinstance(self._plan, Exception):

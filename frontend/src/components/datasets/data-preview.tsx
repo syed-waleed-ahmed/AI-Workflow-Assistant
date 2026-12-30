@@ -14,7 +14,7 @@ import {
   TableScroll,
 } from "@/components/ui/table";
 import type { Scalar } from "@/lib/api/types";
-import { formatCell, formatInteger } from "@/lib/format";
+import { formatCell, formatInteger, isLabelColumn } from "@/lib/format";
 import { useDatasetPreview } from "@/lib/query/hooks";
 import { cn } from "@/lib/utils";
 
@@ -35,7 +35,7 @@ export function DataPreview({ datasetId }: { datasetId: string }) {
       </LoadingRegion>
     );
   }
-  if (preview.isError) {
+  if (preview.isLoadingError) {
     return (
       <ErrorState
         error={preview.error}
@@ -87,7 +87,7 @@ export function DataPreview({ datasetId }: { datasetId: string }) {
                       )}
                       title={typeof value === "string" && value.length > 30 ? value : undefined}
                     >
-                      {formatCell(value)}
+                      {formatCell(value, isLabelColumn(column))}
                     </TableCell>
                   );
                 })}
@@ -102,7 +102,6 @@ export function DataPreview({ datasetId }: { datasetId: string }) {
         offset={offset}
         onOffsetChange={setOffset}
         noun="rows"
-        disabled={preview.isFetching}
       />
     </div>
   );

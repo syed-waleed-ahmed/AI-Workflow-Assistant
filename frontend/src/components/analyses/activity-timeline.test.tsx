@@ -76,7 +76,7 @@ describe("ActivityTimeline fed by polling", () => {
         error: null,
         events: [
           event("status", "Verifying figures against computed results"),
-          event("verification", "All 19 figures traced to computed results"),
+          event("verification", "19 figures checked against computed results"),
         ],
       },
     ];
@@ -120,6 +120,10 @@ describe("ActivityTimeline fed by polling", () => {
     // Screen readers hear the newest step only.
     expect(screen.getByRole("status")).toHaveTextContent("Waiting about 12s for AI model capacity");
 
+    const announcer = screen.getByRole("status");
+    // Nothing inside a busy region is read out.
+    expect(announcer.closest("[aria-busy]")).toBeNull();
+
     // Final poll: completed. The list collapses to a summary and polling stops.
     await advance(EVENTS_POLL_MS);
     expect(api.calls[3]?.query.get("after")).toBe("6");
@@ -128,6 +132,9 @@ describe("ActivityTimeline fed by polling", () => {
       "false",
     );
     expect(screen.queryByRole("list", { name: "Analysis activity" })).not.toBeInTheDocument();
+    // The same element announces the end; a new one would not be read out.
+    expect(screen.getByRole("status")).toBe(announcer);
+    expect(announcer).toHaveTextContent("The analysis has finished.");
 
     await advance(EVENTS_POLL_MS * 4);
     expect(api.calls).toHaveLength(4);
@@ -166,7 +173,7 @@ describe("ActivityTimeline", () => {
       <ActivityTimeline
         events={[
           tool("Calculating totals", "E1", "done"),
-          event("verification", "All 4 figures traced to computed results"),
+          event("verification", "4 figures checked against computed results"),
         ]}
         status="completed"
       />,
@@ -178,7 +185,7 @@ describe("ActivityTimeline", () => {
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     expect(stepTexts()).toEqual([
       "done: Calculating totalsE1(done)",
-      "done: All 4 figures traced to computed results(done)",
+      "done: 4 figures checked against computed results(done)",
     ]);
   });
 
@@ -200,8 +207,9 @@ describe("ActivityTimeline", () => {
     ]);
   });
 
-  it("renders nothing for a finished run that reported no events", () => {
-    const { container } = render(<ActivityTimeline events={[]} status="completed" />);
-    expect(container).toBeEmptyDOMElement();
+  it("shows nothing for a finished run that reported no events", () => {
+    render(<ActivityTimeline events={[]} status="completed" />);
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.queryByRole("list")).not.toBeInTheDocument();
   });
 });

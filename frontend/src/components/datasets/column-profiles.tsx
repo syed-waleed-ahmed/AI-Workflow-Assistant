@@ -1,8 +1,21 @@
 import type { ColumnProfile, Scalar } from "@/lib/api/types";
-import { formatCell, formatInteger, formatPercent, formatReadable, humanize } from "@/lib/format";
+import {
+  formatCell,
+  formatInteger,
+  formatPercent,
+  formatReadable,
+  humanize,
+  isLabelColumn,
+} from "@/lib/format";
 import { KindBadge } from "./badges";
 
+/** Whether the numbers of a column are names, such as years or ids. */
+function holdsLabels(column: ColumnProfile): boolean {
+  return column.kind === "identifier" || isLabelColumn(column.name);
+}
+
 function TopValues({ column, rowCount }: { column: ColumnProfile; rowCount: number }) {
+  const label = holdsLabels(column);
   const values = (column.top_values ?? []).slice(0, 5);
   if (values.length === 0) return null;
   return (
@@ -17,9 +30,9 @@ function TopValues({ column, rowCount }: { column: ColumnProfile; rowCount: numb
               <div className="flex items-baseline justify-between gap-3">
                 <span
                   className="min-w-0 truncate"
-                  title={formatCell(entry["value"] as Scalar | undefined)}
+                  title={formatCell(entry["value"] as Scalar | undefined, label)}
                 >
-                  {formatCell(entry["value"] as Scalar | undefined)}
+                  {formatCell(entry["value"] as Scalar | undefined, label)}
                 </span>
                 <span className="tabular shrink-0 text-muted-foreground">
                   {formatInteger(count)} ({formatPercent(share)})
@@ -39,7 +52,7 @@ function TopValues({ column, rowCount }: { column: ColumnProfile; rowCount: numb
   );
 }
 
-function Stats({ stats }: { stats: Record<string, Scalar> }) {
+function Stats({ stats, label }: { stats: Record<string, Scalar>; label: boolean }) {
   const entries = Object.entries(stats).filter(([, value]) => value !== null);
   if (entries.length === 0) return null;
   return (
@@ -47,8 +60,8 @@ function Stats({ stats }: { stats: Record<string, Scalar> }) {
       {entries.map(([key, value]) => (
         <div key={key} className="flex min-w-0 items-baseline justify-between gap-2">
           <dt className="truncate text-muted-foreground">{humanize(key)}</dt>
-          <dd className="tabular min-w-0 truncate font-medium" title={formatCell(value)}>
-            {typeof value === "number" ? formatReadable(value) : formatCell(value)}
+          <dd className="tabular min-w-0 truncate font-medium" title={formatCell(value, label)}>
+            {typeof value === "number" && !label ? formatReadable(value) : formatCell(value, label)}
           </dd>
         </div>
       ))}
@@ -58,7 +71,11 @@ function Stats({ stats }: { stats: Record<string, Scalar> }) {
 
 /** One line of the schedule: what the column is, how complete it is, and what it holds. */
 function ColumnRow({ column, rowCount }: { column: ColumnProfile; rowCount: number }) {
-  const samples = (column.sample_values ?? []).slice(0, 4);
+  const label = holdsLabels(column);
+  const samples = (column.sample_values ?? [])
+    .slice(0, 4)
+    .map((value) => formatCell(value as Scalar, label))
+    .join(", ");
   const hasValues = Boolean(column.stats) || Boolean(column.top_values?.length);
   return (
     <li className="grid min-w-0 gap-x-8 gap-y-3 px-4 py-4 sm:px-5 lg:grid-cols-[minmax(0,13rem)_minmax(0,10rem)_minmax(0,1fr)]">
@@ -90,20 +107,19 @@ function ColumnRow({ column, rowCount }: { column: ColumnProfile; rowCount: numb
       </dl>
 
       <div className="min-w-0 space-y-3">
-        {column.stats ? <Stats stats={column.stats as Record<string, Scalar>} /> : null}
+        {column.stats ? (
+          <Stats stats={column.stats as Record<string, Scalar>} label={label} />
+        ) : null}
         <TopValues column={column} rowCount={rowCount} />
-        {!column.top_values?.length && samples.length > 0 ? (
+        {!column.top_values?.length && samples ? (
           <div className="space-y-0.5">
             <p className="text-sm text-muted-foreground">Sample values</p>
-            <p
-              className="truncate text-sm"
-              title={samples.map((value) => formatCell(value as Scalar)).join(", ")}
-            >
-              {samples.map((value) => formatCell(value as Scalar)).join(", ")}
+            <p className="truncate text-sm" title={samples}>
+              {samples}
             </p>
           </div>
         ) : null}
-        {!hasValues && samples.length === 0 ? (
+        {!hasValues && !samples ? (
           <p className="text-sm text-muted-foreground">No values to profile.</p>
         ) : null}
       </div>

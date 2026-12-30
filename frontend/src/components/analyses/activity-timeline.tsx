@@ -7,6 +7,7 @@ import type { AnalysisEvent, AnalysisStatus } from "@/lib/api/types";
 import { isActiveStatus } from "@/lib/api/types";
 import { formatDuration, pluralize } from "@/lib/format";
 import { useNow } from "@/lib/use-now";
+import { Button } from "@/components/ui/button";
 import { RefMark } from "@/components/reports/ref-mark";
 import { cn } from "@/lib/utils";
 
@@ -105,6 +106,35 @@ interface ActivityTimelineProps {
   status: AnalysisStatus;
   /** When the run was queued or started, for the elapsed-time display. */
   since?: string | null;
+  /** Set while the progress cannot be loaded; tries again at once. */
+  onReconnect?: (() => void) | null;
+}
+
+function announcement(status: AnalysisStatus, current: string | undefined, lost: boolean): string {
+  if (status === "completed") return "The analysis has finished.";
+  if (status === "cancelled") return "The analysis was cancelled.";
+  // The reason a run failed is an alert of its own.
+  if (status === "failed") return "";
+  if (lost) return "Progress cannot be loaded right now.";
+  return current ?? (status === "queued" ? "The analysis is queued." : "");
+}
+
+/**
+ * Tells screen readers about each new step, and about the end of the run. It stays in place
+ * from one state to the next and outside the busy region, or nothing would be read out.
+ */
+export function ActivityTimeline(props: ActivityTimelineProps) {
+  const { events, status, onReconnect } = props;
+  const steps = buildTimeline(events, status);
+  const current = steps.findLast((step) => step.state === "running")?.label;
+  return (
+    <>
+      <p className="sr-only" role="status">
+        {announcement(status, current, Boolean(onReconnect))}
+      </p>
+      <Activity {...props} steps={steps} />
+    </>
+  );
 }
 
 /**
@@ -112,12 +142,15 @@ interface ActivityTimelineProps {
  * planning, each computation, verification); nothing here is simulated. Once the run has
  * finished the list collapses to a one-line summary.
  */
-export function ActivityTimeline({ events, status, since }: ActivityTimelineProps) {
+function Activity({
+  steps,
+  status,
+  since,
+  onReconnect,
+}: Omit<ActivityTimelineProps, "events"> & { steps: TimelineStep[] }) {
   const active = isActiveStatus(status);
-  const steps = buildTimeline(events, status);
   const [open, setOpen] = useState(false);
   const expanded = active || open;
-  const current = active ? steps.findLast((step) => step.state === "running") : undefined;
 
   if (!active && steps.length === 0) return null;
 
@@ -159,23 +192,30 @@ export function ActivityTimeline({ events, status, since }: ActivityTimelineProp
         <p className="text-xs text-muted-foreground">{since ? <Elapsed since={since} /> : null}</p>
       </div>
 
-      {steps.length === 0 ? (
+      {steps.length > 0 ? (
+        list
+      ) : onReconnect ? null : (
         <p className="flex items-center gap-3 text-sm text-muted-foreground">
           <CircleDashed className="size-5 shrink-0" aria-hidden="true" />
           Waiting for a worker to pick this up…
         </p>
-      ) : (
-        list
       )}
+
+      {onReconnect ? (
+        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-warning-text">
+          <p>
+            Progress cannot be loaded right now. The analysis keeps running on the server, and this
+            page keeps trying.
+          </p>
+          <Button variant="outline" size="sm" onClick={onReconnect}>
+            Try now
+          </Button>
+        </div>
+      ) : null}
 
       <p className="mt-3 border-t border-border pt-3 text-xs leading-5 text-muted-foreground">
         Analyses usually take 40–120 seconds on the free model tier. You can leave this page; the
         analysis keeps running and the result will be here when you come back.
-      </p>
-
-      {/* Announces only the newest step, not the whole list, to screen-reader users. */}
-      <p className="sr-only" role="status" aria-live="polite">
-        {current ? current.label : status === "queued" ? "Analysis queued" : ""}
       </p>
     </div>
   );

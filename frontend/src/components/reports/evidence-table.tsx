@@ -8,7 +8,7 @@ import {
   TableScroll,
 } from "@/components/ui/table";
 import type { DataTable, Scalar } from "@/lib/api/types";
-import { formatCell, formatInteger } from "@/lib/format";
+import { formatCell, formatInteger, isLabelColumn } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 function isNumberColumn(table: DataTable, index: number): boolean {
@@ -49,7 +49,7 @@ export function EvidenceTable({ table, label }: { table: DataTable; label: strin
                     key={`${column}-${index}`}
                     className={cn("whitespace-nowrap", numeric[index] && "tabular text-right")}
                   >
-                    {formatCell(row[index] as Scalar | undefined)}
+                    {formatCell(row[index] as Scalar | undefined, isLabelColumn(column))}
                   </TableCell>
                 ))}
               </TableRow>

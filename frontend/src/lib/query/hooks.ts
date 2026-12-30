@@ -10,6 +10,7 @@ import {
   usersApi,
   type PageParams,
 } from "@/lib/api/endpoints";
+import { isMissing } from "@/lib/api/client";
 import type { Analysis, AnalysisList, Dataset, User } from "@/lib/api/types";
 import { isActiveStatus } from "@/lib/api/types";
 import { uploadDataset, type UploadOptions } from "@/lib/api/upload";
@@ -17,6 +18,8 @@ import { queryKeys } from "./keys";
 
 export const EVENTS_POLL_MS = 1500;
 const LIST_POLL_MS = 5000;
+/** The pause after a poll that failed. Lost requests have by then been repeated a few times. */
+const FAILED_POLL_MS = 15_000;
 
 /* ----------------------------------------------------------------------------- account */
 
@@ -25,7 +28,12 @@ export function useMe() {
 }
 
 export function useUsage() {
-  return useQuery({ queryKey: queryKeys.usage, queryFn: usersApi.usage });
+  return useQuery({
+    queryKey: queryKeys.usage,
+    queryFn: usersApi.usage,
+    // The allowance all accounts share comes back by itself.
+    refetchInterval: (query) => (query.state.data?.analyses_available === false ? 60_000 : false),
+  });
 }
 
 /** Starts a session with an empty cache, so nothing of an earlier account shows. */
@@ -173,7 +181,8 @@ export function useAnalysis(id: string) {
  * Polls the progress events of an analysis while it is queued or running.
  *
  * Each poll asks only for events newer than the last one seen and appends them to what is
- * already cached, so leaving the page and coming back resumes where it stopped.
+ * already cached, so leaving the page and coming back resumes where it stopped. A failed poll
+ * is repeated less often, and not at all once the analysis no longer exists.
  */
 export function useAnalysisEvents(id: string) {
   const queryClient = useQueryClient();
@@ -194,7 +203,12 @@ export function useAnalysisEvents(id: string) {
       }
       return next;
     },
-    refetchInterval: (query) => (isActiveStatus(query.state.data?.status) ? EVENTS_POLL_MS : false),
+    refetchInterval: ({ state }) => {
+      if (state.status === "error") return isMissing(state.error) ? false : FAILED_POLL_MS;
+      return isActiveStatus(state.data?.status) ? EVENTS_POLL_MS : false;
+    },
+    // The activity list says itself that progress cannot be loaded.
+    meta: { ownNotice: true },
     staleTime: 0,
     gcTime: 30 * 60_000,
     structuralSharing: false,

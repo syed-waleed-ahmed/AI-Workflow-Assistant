@@ -16,7 +16,7 @@ router = APIRouter(prefix="/reports", tags=["reports"])
 @router.get("", response_model=ReportList)
 def list_reports(user: CurrentUser, db: DbSession, page: Pagination) -> ReportList:
     items, total = report_service.list_reports(db, user.id, limit=page.limit, offset=page.offset)
-    return ReportList(items=[report_service.to_summary(item) for item in items], total=total)
+    return ReportList(items=items, total=total)
 
 
 @router.get("/{report_id}", response_model=ReportOut)

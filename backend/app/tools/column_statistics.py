@@ -11,6 +11,7 @@ from app.tools.filtering import Filter, apply_filters, describe_filters
 from app.tools.types import Chart, ChartSeries, Scalar, Table, ToolInputError, ToolResult
 from app.utils.dataframe_utils import (
     clean_number,
+    free_name,
     pct,
     require_columns,
     require_numeric,
@@ -105,7 +106,8 @@ def value_counts(df: pd.DataFrame, column: str, top_n: int = 10, filters: list[F
         other = total - int(shown.sum())
         notes.append(f"{len(counts) - len(shown)} further values account for {other} rows ({pct(other, total)}%).")
 
-    chart_data = [{column: str(row[0]), "count": row[1]} for row in rows]
+    rows_key = free_name("count", [column])
+    chart_data = [{column: str(row[0]), rows_key: row[1]} for row in rows]
     chart = Chart(
         # A pie only reads well for a handful of slices that together make up the whole.
         type="pie" if len(counts) <= 5 and len(counts) == len(shown) else "bar",
@@ -113,7 +115,7 @@ def value_counts(df: pd.DataFrame, column: str, top_n: int = 10, filters: list[F
         x_key=column,
         x_label=column,
         y_label="Rows",
-        series=[ChartSeries(key="count", label="Rows")],
+        series=[ChartSeries(key=rows_key, label="Rows")],
         data=chart_data,
     )
     top = rows[0] if rows else None
@@ -124,7 +126,7 @@ def value_counts(df: pd.DataFrame, column: str, top_n: int = 10, filters: list[F
         ),
         scalars={"distinct_values": len(counts), "rows_counted": total},
         table=Table(
-            columns=[column, "count", "pct_of_rows"],
+            columns=[column, rows_key, free_name("pct_of_rows", [column])],
             rows=rows,
             total_rows=len(counts),
             truncated=len(counts) > len(shown),

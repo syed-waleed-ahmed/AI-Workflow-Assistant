@@ -11,6 +11,7 @@ from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.styles import Font
 from openpyxl.worksheet.worksheet import Worksheet
 
+from app.exports.wording import disagreements, figures_checked
 from app.schemas.report import EvidenceRecord, ReportContent
 from app.tools.types import Scalar, Table
 
@@ -71,12 +72,16 @@ def _fill_summary(sheet: Worksheet, content: ReportContent) -> None:
         ["Rows", content.dataset_overview.rows],
         ["Columns", content.dataset_overview.columns],
         ["Generated (UTC)", content.generated_at.strftime("%Y-%m-%d %H:%M")],
-        ["Verification", content.verification.status.replace("_", " ")],
+        ["Verification", figures_checked(content.verification)],
+        *(["Does not agree", line] for line in disagreements(content.verification)),
         [],
         ["Executive summary", content.executive_summary],
         [],
-        ["Key metric", "Value", "Context", "Sources"],
-        *([m.label, m.value, m.context, ", ".join(m.evidence_ids)] for m in content.key_metrics),
+        ["Key metric", "Value", "Context", "Sources", "Label"],
+        *(
+            [m.label, m.value, m.context, ", ".join(m.evidence_ids), "does not fit" if m.check == "mismatch" else ""]
+            for m in content.key_metrics
+        ),
         [],
         ["Finding", "Detail", "Significance", "Sources"],
         *([f.title, f.detail, f.significance, ", ".join(f.evidence_ids)] for f in content.findings),

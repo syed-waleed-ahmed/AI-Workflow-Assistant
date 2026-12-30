@@ -14,8 +14,13 @@ from openpyxl import load_workbook
 from app import __version__
 from app.core.config import Settings
 from app.core.logging import JsonFormatter
-from app.exports.spreadsheet import neutralise_formula
+from app.exports.markdown import report_to_markdown
+from app.exports.pdf import ReportPDF, report_to_pdf
+from app.exports.spreadsheet import neutralise_formula, report_to_xlsx
+from app.exports.wording import figures_checked
 from app.main import app
+from app.schemas.report import ReportContent
+from app.tools.types import Chart, ChartSeries, Table
 from app.workers.analysis_worker import worker
 from tests.conftest import DONE, batch, simple_draft
 
@@ -69,7 +74,7 @@ def test_markdown_export(alice, report_id):
     ):
         assert section in text
     assert "| NA | 5 | 8,200 | 47.26 |" in text and "### E1 — Calculating sum of revenue by region" in text
-    assert "All figures verified" in text
+    assert "2 figures agree with the computed results." in text
 
 
 def test_exports_say_how_many_figures_were_checked(alice, scripted, sales_csv):
@@ -78,7 +83,38 @@ def test_exports_say_how_many_figures_were_checked(alice, scripted, sales_csv):
     calls = [batch(("aggregate", {"metrics": [{"column": "revenue", "agg": "sum"}], "group_by": ["region"]})), DONE]
     report = run_report(alice, sales_csv, scripted, chat=calls, drafts=[one_figure])
     text = alice.get(f"/reports/{report}/export", params={"format": "md"}).text
-    assert "**All figures verified.** 1 figure was checked against computed results." in text
+    assert "1 figure agrees with the computed results." in text
+
+
+def test_exports_name_the_figures_that_do_not_agree(alice, scripted, sales_csv):
+    draft = simple_draft(summary="EU leads with revenue of 8,200, one of the top 7.")
+    draft.key_metrics[0].label = "Revenue, EU"
+    calls = [batch(("aggregate", {"metrics": [{"column": "revenue", "agg": "sum"}], "group_by": ["region"]})), DONE]
+    report = run_report(alice, sales_csv, scripted, chat=calls, drafts=[draft])
+    text = alice.get(f"/reports/{report}/export", params={"format": "md"}).text
+    assert "2 of 3 figures do not agree with the computed results. 1 figure was not checked." in text
+    assert "- 8,200 in key metric 1: E1 gives this for NA, not for EU" in text
+    assert "- 8,200 in summary: E1 gives this for NA, not for EU" in text
+    assert "| Revenue, EU | 8,200 (label does not fit) |" in text
+    workbook = load_workbook(
+        io.BytesIO(alice.get(f"/reports/{report}/export", params={"format": "xlsx"}).content), read_only=True
+    )
+    rows = list(workbook["Summary"].iter_rows(values_only=True))
+    assert [row[1] for row in rows if "in summary" in str(row[1])] == [
+        "8,200 in summary: E1 gives this for NA, not for EU"
+    ]
+
+
+@pytest.mark.parametrize("export", [report_to_markdown, report_to_pdf, report_to_xlsx])
+def test_reports_of_earlier_versions_still_open_and_export(export):
+    """Written by version 1.2.7: no result per figure, and key metrics whose value the model typed."""
+    stored = (Path(__file__).parent / "data" / "report_1_2_7.json").read_text(encoding="utf-8")
+    content = ReportContent.model_validate_json(stored)
+    assert content.verification.figures == [] and content.key_metrics[0].check is None
+    assert export(content)
+    assert figures_checked(content.verification) == (
+        "16 figures compared with the computed values, without checking what each one refers to."
+    )
 
 
 def test_pdf_export_is_a_real_pdf_with_the_report_text(alice, report_id):
@@ -86,6 +122,16 @@ def test_pdf_export_is_a_real_pdf_with_the_report_text(alice, report_id):
     assert response.status_code == 200 and response.headers["content-type"] == "application/pdf"
     assert response.content.startswith(b"%PDF-") and response.content.rstrip().endswith(b"%%EOF")
     assert len(response.content) > 5000
+
+
+def test_pdf_tables_after_a_chart_have_no_background():
+    pdf = ReportPDF()
+    pdf.add_page()
+    series = [ChartSeries(key="revenue", label="Revenue")]
+    pdf.chart(Chart(type="bar", title="Revenue", x_key="region", series=series, data=[{"region": "NA", "revenue": 5}]))
+    rectangles = pdf.pages[1].contents.count(b" re ")
+    pdf.data_table(Table(columns=["region", "revenue"], rows=[["NA", 5]], total_rows=1))
+    assert rectangles > 0 and pdf.pages[1].contents.count(b" re ") == rectangles
 
 
 def test_pdf_export_handles_non_latin_text(alice, scripted):
@@ -105,7 +151,8 @@ def test_excel_export_has_summary_and_evidence_sheets(alice, report_id):
     workbook = load_workbook(io.BytesIO(response.content))
     assert workbook.sheetnames == ["Summary", "E1"]
     summary = {row[0]: row[1] for row in workbook["Summary"].iter_rows(values_only=True) if row[0]}
-    assert summary["Report"] == "Regional revenue" and summary["Rows"] == 12 and summary["Verification"] == "verified"
+    assert summary["Report"] == "Regional revenue" and summary["Rows"] == 12
+    assert summary["Verification"] == "2 figures agree with the computed results."
     evidence = list(workbook["E1"].iter_rows(values_only=True))
     assert evidence[3][:3] == ("region", "rows", "sum_revenue") and evidence[4][:3] == ("NA", 5, 8200)
 
@@ -279,6 +326,16 @@ def test_log_records_are_json_and_redact_sensitive_fields():
     payload = json.loads(JsonFormatter().format(record))
     assert payload["message"] == "user alice signed in" and payload["user_id"] == "u-1" and payload["level"] == "INFO"
     assert payload["password"] == payload["session_token"] == payload["api_key"] == "[redacted]"
+
+
+def test_token_counts_are_logged_and_tokens_are_not():
+    record = logging.LogRecord("app.test", logging.INFO, __file__, 1, "analysis finished", (), None)
+    record.total_tokens = 5120
+    record.access_tokens = ["abc123"]
+    record.upload_ticket = "xyz"
+    payload = json.loads(JsonFormatter().format(record))
+    assert payload["total_tokens"] == 5120
+    assert payload["access_tokens"] == payload["upload_ticket"] == "[redacted]"
 
 
 def test_request_log_omits_bodies_cookies_and_query_strings(alice, sales_csv, caplog):

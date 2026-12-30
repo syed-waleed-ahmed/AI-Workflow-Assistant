@@ -101,7 +101,14 @@ export function TurnView({ turn, run, since, onRetry, retrying }: TurnViewProps)
   return (
     <section aria-label={`Question ${turn.turn}`} className="flex flex-col gap-4">
       {turn.question ? <QuestionBubble message={turn.question} /> : null}
-      {run ? <ActivityTimeline events={run.events} status={run.status} since={since} /> : null}
+      {run ? (
+        <ActivityTimeline
+          events={run.events}
+          status={run.status}
+          since={since}
+          onReconnect={run.reconnect}
+        />
+      ) : null}
       {outcome}
     </section>
   );

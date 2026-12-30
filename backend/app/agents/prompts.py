@@ -45,12 +45,19 @@ Rules:
 - Describe each figure with exactly the meaning its evidence gives it: the same metric, the
   same periods, the same direction of change. Do not relabel a month-to-month change as a
   quarterly or yearly one, and take the notes attached to a result into account.
+- In the same sentence as a figure, name the group, the period and the filter it belongs to,
+  spelled as in the evidence. Say "fell 12%" or "-12%" for a decrease, never "a change of 12%".
 - State only what the evidence shows. Do not assert how a column was calculated, why something
   happened, or anything about the business that the data does not contain.
-- Cite the evidence ids (E1, E2, …) that support each key metric, finding and anomaly.
-  List them in evidence_ids only; do not write ids such as (E1) inside the prose.
-- A key metric is one value with a short label. Give at most 6, the ones that matter most to
-  the question; put breakdowns across groups in findings (at most 5 findings).
+- In evidence_ids, cite every result (E1, E2, …) whose figures a finding or anomaly states.
+  Do not write ids such as (E1) inside the prose.
+- A key metric points to one value; the value itself is filled in from there. Give the
+  evidence_id, the field (a name from "values" or a column of the table) and, whenever the
+  table has several rows, the row (its labels, such as "Europe" or "Europe / Online"). For the
+  dataset description use evidence_id "dataset" with field "rows", "columns" or
+  "duplicate_rows", or with "missing_pct", "min", "max" or "mean" and the column as row.
+  The label says what the value is, with its group and period. Give at most 6 key metrics, the
+  ones that matter most to the question; put breakdowns in findings (at most 5 findings).
 - Do not add currency symbols or units unless the dataset states them.
 - Round values for reading: at most two decimal places (4,793.4879 → 4,793.49), and keep
   percentages as given.

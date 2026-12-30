@@ -10,7 +10,7 @@ from fpdf import FPDF
 from fpdf.enums import XPos, YPos
 from fpdf.fonts import FontFace
 
-from app.exports.wording import figures_checked
+from app.exports.wording import disagreements, figures_checked
 from app.schemas.report import ReportContent
 from app.tools.types import Chart, ChartSeries, Scalar, Table
 from app.utils.dataframe_utils import plain_number
@@ -133,12 +133,12 @@ class ReportPDF(FPDF):
         rows = [row[:max_columns] for row in table.rows[:max_rows]]
         self.set_font(_FONT, "", 8)
         self.set_text_color(*_INK)
+        self.set_fill_color(0)  # the default: cells take over any other colour, such as that of a chart
         with self.table(
             first_row_as_headings=True,
             line_height=5,
             text_align="LEFT",
             borders_layout="HORIZONTAL_LINES",
-            cell_fill_mode="NONE",  # charts drawn earlier leave a fill colour set on the document
             headings_style=FontFace(emphasis="BOLD"),
         ) as pdf_table:
             pdf_table.row([str(column) for column in columns])
@@ -283,6 +283,8 @@ def _write_key_metrics(pdf: ReportPDF, content: ReportContent) -> None:
     for metric in content.key_metrics:
         pdf.paragraph(metric.value, style="B", size=11, colour=_ACCENT, line_height=6)
         detail = metric.label + (f" — {metric.context}" if metric.context else "")
+        if metric.check == "mismatch":
+            detail += " (label does not fit)"
         pdf.paragraph(detail + _references(metric.evidence_ids), size=9, colour=_MUTED)
         pdf.ln(1)
 
@@ -311,8 +313,8 @@ def _write_recommendations(pdf: ReportPDF, content: ReportContent) -> None:
 def _write_methodology(pdf: ReportPDF, content: ReportContent) -> None:
     pdf.heading("Methodology")
     pdf.paragraph(
-        "Every figure in this report was computed by a deterministic analysis tool. The computations "
-        "are listed below with the ids used as references above.",
+        "The computations behind this report, run on the dataset by deterministic analysis tools. "
+        "Metrics and findings refer to them by these ids.",
         size=9,
         colour=_MUTED,
     )
@@ -329,11 +331,10 @@ def _write_methodology(pdf: ReportPDF, content: ReportContent) -> None:
 
 def _write_verification(pdf: ReportPDF, content: ReportContent) -> None:
     verification = content.verification
-    status = "All figures verified." if verification.status == "verified" else "Partially verified."
     pdf.heading("Verification")
-    pdf.paragraph(f"{status} {figures_checked(verification)}")
-    if verification.unverified_numbers:
-        pdf.paragraph("Unverified: " + ", ".join(verification.unverified_numbers) + ".")
+    pdf.paragraph(figures_checked(verification))
+    for line in disagreements(verification):
+        pdf.note(line)
     pdf.paragraph(f"Model: {content.model}", size=8, colour=_MUTED)
 
 

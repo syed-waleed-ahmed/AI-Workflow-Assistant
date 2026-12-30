@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { errorMessage } from "@/lib/api/client";
 import type { EvidenceRecord, Scalar } from "@/lib/api/types";
-import { formatCell, humanize } from "@/lib/format";
+import { formatCell, humanize, isLabelColumn } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { EvidenceTable } from "./evidence-table";
 import { RefMark } from "./ref-mark";
@@ -21,7 +21,7 @@ function ScalarList({ scalars }: { scalars: readonly [string, Scalar][] }) {
           className="flex min-w-0 items-baseline justify-between gap-3 border-b border-border py-1"
         >
           <dt className="min-w-0 wrap-break-word text-muted-foreground">{humanize(key)}</dt>
-          <dd className="tabular shrink-0 font-medium">{formatCell(value)}</dd>
+          <dd className="tabular shrink-0 font-medium">{formatCell(value, isLabelColumn(key))}</dd>
         </div>
       ))}
     </dl>

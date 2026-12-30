@@ -11,6 +11,7 @@ from langgraph.errors import GraphRecursionError
 from app.agents.evidence import EvidenceLedger
 from app.agents.graph import build_graph, recursion_limit
 from app.agents.state import AnalysisFailed, Plan, RunDeps
+from app.agents.verification import CheckedReport
 from app.schemas.report import (
     DatasetOverview,
     ReportContent,
@@ -36,7 +37,7 @@ def _visualizations(draft: ReportDraft, ledger: EvidenceLedger) -> list[Visualiz
     order = list(draft.chart_evidence_ids)
     if not order:
         cited = [ref for finding in draft.findings for ref in finding.evidence_ids]
-        cited += [ref for metric in draft.key_metrics for ref in metric.evidence_ids]
+        cited += [metric.evidence_id for metric in draft.key_metrics]
         order = list(dict.fromkeys(cited))
     return [Visualization(evidence_id=ref, chart=charts[ref]) for ref in order if ref in charts and charts[ref].data][
         :MAX_VISUALIZATIONS
@@ -48,23 +49,22 @@ def assemble_report(
     *,
     deps: RunDeps,
     plan: Plan | None,
-    unverified: list[str],
-    numbers_checked: int,
+    checked: CheckedReport,
 ) -> ReportContent:
     """Combine the model's draft with server-side facts, charts, provenance and verification."""
     profile = deps.profile
     limitations = list(draft.limitations)
+    unverified = list(dict.fromkeys(figure.text for figure in checked.mismatches))
     notes = [
-        "Every figure in the summary, key metrics, findings and anomalies was compared with the "
-        "values computed by the analysis tools."
+        "Key metrics are copied from the computed results. Figures in the title, summary, findings, anomalies "
+        "and data-quality notes were compared with the results they cite."
     ]
     if unverified:
         limitations.append(
-            "Some figures could not be traced to a computed result and should be checked before use: "
+            "These figures do not agree with the computed results and should not be used without checking: "
             + ", ".join(unverified[:15])
             + "."
         )
-        notes.append("Figures listed as unverified did not match any computed value.")
     return ReportContent(
         title=draft.title.strip()[:300] or "Analysis report",
         question=deps.question,
@@ -78,7 +78,7 @@ def assemble_report(
             missing_cells_pct=profile["quality"]["missing_cells_pct"],
             duplicate_rows=profile["duplicate_rows"],
         ),
-        key_metrics=draft.key_metrics,
+        key_metrics=checked.metrics,
         findings=draft.findings,
         anomalies=draft.anomalies,
         data_quality=draft.data_quality,
@@ -89,8 +89,9 @@ def assemble_report(
         methodology=[item.to_record() for item in deps.ledger.successful],
         verification=Verification(
             status="partially_verified" if unverified else "verified",
-            numbers_checked=numbers_checked,
+            numbers_checked=checked.compared,
             unverified_numbers=unverified,
+            figures=checked.figures,
             notes=notes,
         ),
         model=deps.gateway.model_name,
@@ -119,8 +120,7 @@ def run_analysis(deps: RunDeps) -> RunResult:
         draft,
         deps=deps,
         plan=state.get("plan"),
-        unverified=state.get("unverified_numbers", []),
-        numbers_checked=state.get("numbers_checked", 0),
+        checked=state["checked"],
     )
     return RunResult(
         report=report,

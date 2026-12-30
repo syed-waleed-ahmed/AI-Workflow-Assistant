@@ -9,6 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useShown } from "@/lib/use-shown";
 import { DatasetUploader } from "./dataset-uploader";
 
 interface UploadDialogProps {
@@ -19,6 +20,7 @@ interface UploadDialogProps {
 /** Uploads a dataset and then opens it. The dialog stays open while a file is on its way. */
 export function UploadDialog({ open, onOpenChange }: UploadDialogProps) {
   const router = useRouter();
+  const shown = useShown();
   const [busy, setBusy] = useState(false);
   return (
     <Dialog open={open} onOpenChange={(next) => (busy ? undefined : onOpenChange(next))}>
@@ -36,7 +38,7 @@ export function UploadDialog({ open, onOpenChange }: UploadDialogProps) {
           onBusyChange={setBusy}
           onUploaded={(dataset) => {
             onOpenChange(false);
-            router.push(`/app/datasets/${dataset.id}`);
+            if (shown.current) router.push(`/app/datasets/${dataset.id}`);
           }}
         />
       </DialogContent>

@@ -3,7 +3,7 @@
     START → plan → agent ⇄ tools → verify → report → ground → END
                      ▲               │        ▲         │
                      └── evidence ───┘        └─ fix ───┘
-                         missing                unverified numbers
+                         missing                figures that do not match
 
 The `agent ⇄ tools` cycle is a ReAct loop: the model asks for computations and reads their
 results until it has enough. The stages around it are:
@@ -36,7 +36,8 @@ from app.agents.llm import LLMError, estimate_message_tokens, estimate_tokens
 from app.agents.state import AgentState, AnalysisFailed, Plan, RunDeps
 from app.agents.verification import (
     check_evidence_references,
-    check_grounding,
+    check_report,
+    describe_problems,
     evidence_gaps,
     strip_inline_references,
 )
@@ -52,6 +53,10 @@ REPORT_SCHEMA_TOKENS = 650  # the JSON schema sent with a structured-output requ
 MAX_VERIFY_ATTEMPTS = 1
 MAX_GROUNDING_ATTEMPTS = 1
 MIN_SECONDS_FOR_CORRECTION = 45
+
+
+def _figures(count: int) -> str:
+    return f"{count} figure" if count == 1 else f"{count} figures"
 
 
 def _join(*parts: str) -> str:
@@ -82,7 +87,7 @@ def _requested_calls(tool_call: ToolCall) -> list[tuple[str, dict[str, Any]]]:
     return calls
 
 
-class _Workflow:
+class AnalysisSteps:
     """The nodes and routes of the graph, bound to the dependencies of one analysis run."""
 
     def __init__(self, deps: RunDeps) -> None:
@@ -189,32 +194,29 @@ class _Workflow:
         return {"draft": draft}
 
     def ground(self, state: AgentState) -> dict[str, Any]:
-        """Verify every number in the draft against computed results."""
+        """Fill in the key metrics and compare every figure of the draft with the results it cites."""
         deps = self._deps
         deps.emit("status", "Verifying figures against computed results", None)
         draft = strip_inline_references(check_evidence_references(state["draft"], deps.ledger))
-        result = check_grounding(draft, deps.ledger, deps.profile, deps.question)
+        checked = check_report(draft, deps.ledger, deps.profile, deps.question)
+        update: dict[str, Any] = {"draft": draft, "checked": checked, "report_feedback": ""}
+        problems = describe_problems(checked)
+        wrong = len(checked.mismatches)
+        if not problems:
+            deps.emit("verification", f"{_figures(checked.compared)} checked against computed results", None)
+            return update
         attempts = state.get("grounding_attempts", 0)
-        update: dict[str, Any] = {
-            "draft": draft,
-            "unverified_numbers": result.unverified,
-            "numbers_checked": result.checked,
-            "report_feedback": "",
-        }
-        if not result.unverified:
-            deps.emit("verification", f"All {result.checked} figures traced to computed results", None)
-            return update
-        unverified = f"{len(result.unverified)} figure(s)"
         if attempts >= MAX_GROUNDING_ATTEMPTS or deps.control.remaining() <= MIN_SECONDS_FOR_CORRECTION:
-            deps.emit("verification", f"{unverified} remain unverified and are flagged", None)
+            if wrong:
+                deps.emit("verification", f"{_figures(wrong)} could not be confirmed and will be marked", None)
             return update
-        deps.emit("verification", f"{unverified} could not be traced to a computation; correcting", None)
+        deps.emit("verification", f"{_figures(len(problems))} did not match the computed results; correcting", None)
         update["grounding_attempts"] = attempts + 1
         update["report_feedback"] = (
-            "Your previous draft stated these numbers, which do not appear in the evidence: "
-            + ", ".join(result.unverified[:20])
-            + ". Rewrite the report using only values present in the evidence; remove any figure "
-            "you cannot copy from it."
+            "Your previous draft had these errors:\n"
+            + "\n".join(f"- {problem}" for problem in problems)
+            + "\nWrite the report again. Correct or remove these figures, and name the group and the period "
+            "each figure belongs to."
         )
         return update
 
@@ -301,23 +303,23 @@ class _Workflow:
 
 def build_graph(deps: RunDeps) -> Any:
     """Compile the workflow for one analysis run."""
-    workflow = _Workflow(deps)
+    steps = AnalysisSteps(deps)
     # Typed as Any: LangGraph's add_node overloads do not accept nodes over a partial TypedDict.
     graph: Any = StateGraph(AgentState)
-    graph.add_node("plan", workflow.plan)
-    graph.add_node("agent", workflow.agent)
-    graph.add_node("tools", workflow.tools)
-    graph.add_node("verify", workflow.verify)
-    graph.add_node("report", workflow.report)
-    graph.add_node("ground", workflow.ground)
+    graph.add_node("plan", steps.plan)
+    graph.add_node("agent", steps.agent)
+    graph.add_node("tools", steps.tools)
+    graph.add_node("verify", steps.verify)
+    graph.add_node("report", steps.report)
+    graph.add_node("ground", steps.ground)
 
     graph.add_edge(START, "plan")
     graph.add_edge("plan", "agent")
-    graph.add_conditional_edges("agent", workflow.after_agent, {"tools": "tools", "verify": "verify"})
+    graph.add_conditional_edges("agent", steps.after_agent, {"tools": "tools", "verify": "verify"})
     graph.add_edge("tools", "agent")  # the ReAct loop
-    graph.add_conditional_edges("verify", workflow.after_verify, {"agent": "agent", "report": "report"})
+    graph.add_conditional_edges("verify", steps.after_verify, {"agent": "agent", "report": "report"})
     graph.add_edge("report", "ground")
-    graph.add_conditional_edges("ground", workflow.after_ground, {"report": "report", END: END})
+    graph.add_conditional_edges("ground", steps.after_ground, {"report": "report", END: END})
     return graph.compile()
 
 

@@ -1,0 +1,118 @@
+{
+  "model": "openai/gpt-oss-120b",
+  "wrong": [],
+  "draft": {
+    "title": "Revenue Development Overview and Outlook",
+    "executive_summary": "Quarterly revenue rose from 1,487,588.58 in 2024Q1 to 2,225,733.54 in 2025Q2, a 49.62% increase over the six‑quarter span. All three sales channels showed similar gains, with Partner leading at 52.4% growth. The time‑series analysis flags an upward direction but the fit is weak (R² = 0.36), and no monthly anomalies were detected. Because the series is short and the trend model does not meet the required confidence, a reliable forecast cannot be produced. Continued monitoring and extending the data window are needed before projecting future revenue.",
+    "key_metrics": [
+      {
+        "label": "Total revenue, 2024Q1",
+        "evidence_id": "E1",
+        "field": "first_value",
+        "row": "",
+        "context": ""
+      },
+      {
+        "label": "Total revenue, 2025Q2",
+        "evidence_id": "E1",
+        "field": "last_value",
+        "row": "",
+        "context": ""
+      },
+      {
+        "label": "Revenue change, 2024Q1‑2025Q2",
+        "evidence_id": "E1",
+        "field": "change_pct_first_to_last_period",
+        "row": "",
+        "context": ""
+      },
+      {
+        "label": "Online channel revenue change, 2024Q1‑2025Q2",
+        "evidence_id": "E2",
+        "field": "change_pct_first_to_last_period[Online]",
+        "row": "",
+        "context": ""
+      },
+      {
+        "label": "Retail channel revenue change, 2024Q1‑2025Q2",
+        "evidence_id": "E2",
+        "field": "change_pct_first_to_last_period[Retail]",
+        "row": "",
+        "context": ""
+      },
+      {
+        "label": "Partner channel revenue change, 2024Q1‑2025Q2",
+        "evidence_id": "E2",
+        "field": "change_pct_first_to_last_period[Partner]",
+        "row": "",
+        "context": ""
+      }
+    ],
+    "findings": [
+      {
+        "title": "Overall revenue increased substantially",
+        "detail": "Total revenue was 1,487,588.58 in 2024Q1 and rose to 2,225,733.54 in 2025Q2, a 49.62% increase over the six‑quarter period. The mean quarterly revenue was 1,917,395.16 and the highest quarter was 2025Q2 (2,225,733.54).",
+        "significance": "high",
+        "evidence_ids": [
+          "E1"
+        ]
+      },
+      {
+        "title": "All channels grew, Partner fastest",
+        "detail": "Online revenue grew from 696,549.31 to 1,032,598.26 (48.24%); Retail grew from 498,696.36 to 747,597.50 (49.91%); Partner grew from 292,342.91 to 445,537.78 (52.4%).",
+        "significance": "medium",
+        "evidence_ids": [
+          "E2"
+        ]
+      },
+      {
+        "title": "Trend model weak, no forecast possible",
+        "detail": "The upward trend identified by the time‑series tool has a slope of 82,540.11 per quarter but a low R² of 0.36, below the 0.5 threshold required for a forecast.",
+        "significance": "medium",
+        "evidence_ids": [
+          "E1"
+        ]
+      },
+      {
+        "title": "No monthly revenue anomalies detected",
+        "detail": "Across 18 monthly periods, the modified z‑score analysis found zero anomalous months, with a median monthly sum of 634,273.78 and a threshold of 3.5.",
+        "significance": "low",
+        "evidence_ids": [
+          "E4"
+        ]
+      }
+    ],
+    "anomalies": [],
+    "data_quality": [
+      "Unit price is missing for 2.92% of rows, which could affect revenue calculations if imputed.",
+      "Only six quarterly observations are available, limiting the robustness of trend analysis."
+    ],
+    "chart_evidence_ids": [
+      "E1",
+      "E2",
+      "E4"
+    ],
+    "recommendations": [
+      {
+        "action": "Continue collecting quarterly revenue data to reach at least eight periods.",
+        "rationale": "A longer series will allow the trend model to meet the R² ≥ 0.5 requirement and enable a forecast.",
+        "priority": "high"
+      },
+      {
+        "action": "Monitor channel‑specific performance and investigate the higher growth rate of the Partner channel.",
+        "rationale": "Partner shows the strongest relative increase (52.4%) and may present an opportunity for focused investment.",
+        "priority": "medium"
+      },
+      {
+        "action": "Address the 2.92% missing unit_price values to ensure complete revenue attribution.",
+        "rationale": "Missing pricing data could bias revenue calculations if not handled consistently.",
+        "priority": "low"
+      }
+    ],
+    "limitations": [
+      "The series covers only six quarters; the tool requires at least eight periods for a reliable forecast.",
+      "Low R² (0.36) indicates the upward trend explains limited variance.",
+      "Quarterly changes can be noisy; single‑quarter comparisons may not reflect longer‑term patterns."
+    ]
+  }
+}

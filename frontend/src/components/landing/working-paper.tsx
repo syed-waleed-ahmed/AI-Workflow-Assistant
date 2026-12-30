@@ -1,11 +1,11 @@
 import { Check } from "lucide-react";
 import { RefMark } from "@/components/reports/ref-mark";
-import { FigureCheck, verificationSummary } from "@/components/reports/verification-badge";
+import { FigureMark, verificationSummary } from "@/components/reports/verification-badge";
 import sampleReportJson from "@/data/sample-report.json";
 import type { ReportContent } from "@/lib/api/types";
 import { formatInteger, formatNumber } from "@/lib/format";
 
-// Real output of the backend for data/sample_sales.csv (src/data/sample-report.json).
+// Written by the model from computations on data/sample_sales.csv (src/data/sample-report.json).
 const sampleReport = sampleReportJson as unknown as ReportContent;
 
 /**
@@ -19,8 +19,8 @@ export function WorkingPaper() {
   const table = evidence?.table;
   if (!evidence || !table) return null;
 
-  const metrics = sampleReport.key_metrics.filter((metric) =>
-    metric.evidence_ids.includes(evidence.id),
+  const metrics = sampleReport.key_metrics.filter(
+    (metric) => metric.check === "checked" && metric.evidence_ids.includes(evidence.id),
   );
   const stated = new Set(metrics.map((metric) => metric.value));
   const cellText = (value: unknown) =>
@@ -31,6 +31,9 @@ export function WorkingPaper() {
   );
   if (valueColumn < 0) return null;
   const overview = sampleReport.dataset_overview;
+  const unchecked = (sampleReport.verification.figures ?? []).filter(
+    (figure) => figure.result === "not_checked",
+  ).length;
 
   return (
     <figure className="min-w-0 lg:mt-2">
@@ -56,7 +59,7 @@ export function WorkingPaper() {
                 {metric.value}
               </span>
               <span className="flex h-5 items-center gap-1.5">
-                <FigureCheck verified />
+                <FigureMark result="checked" />
                 <RefMark id={evidence.id} />
               </span>
             </li>
@@ -97,7 +100,7 @@ export function WorkingPaper() {
                     <td className="py-1.5 pr-3">{cellText(row[0])}</td>
                     <td className="tabular py-1.5 text-right">{value}</td>
                     <td className="py-1.5 pl-2">
-                      {stated.has(value) ? <FigureCheck verified className="flex" /> : null}
+                      {stated.has(value) ? <FigureMark result="checked" className="flex" /> : null}
                     </td>
                   </tr>
                 );
@@ -109,6 +112,7 @@ export function WorkingPaper() {
         <p className="flex items-start gap-2 border-t border-border px-4 py-2.5 text-sm leading-5 font-medium text-success-text sm:px-5">
           <Check className="mt-0.5 size-4 shrink-0" strokeWidth={3} aria-hidden="true" />
           {verificationSummary(sampleReport.verification)}
+          {unchecked > 0 ? `, ${unchecked} not checked` : null}
         </p>
       </div>
       <figcaption className="mt-3 text-sm leading-6 text-muted-foreground">

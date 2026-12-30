@@ -12,6 +12,7 @@ from app.tools.types import Chart, ChartSeries, Scalar, Table, ToolInputError, T
 from app.utils.dataframe_utils import (
     clean_number,
     frame_to_table,
+    free_name,
     pct,
     require_columns,
     require_numeric,
@@ -54,7 +55,6 @@ def aggregate(
 ) -> ToolResult:
     """Aggregate metrics, optionally per group, with each group's share of every summed total."""
     group_by = group_by or []
-    names = [_metric_name(metric) for metric in metrics]
     if not metrics:
         raise ToolInputError("Provide at least one metric, e.g. {'column': 'sales', 'agg': 'sum'}.")
     if len(metrics) > MAX_METRICS:
@@ -71,8 +71,10 @@ def aggregate(
     if group_by and data.empty:
         raise ToolInputError(f"No rows match{describe_filters(filters)}, so there is nothing to group.")
 
-    if len(set(names)) != len(names):
+    if len({_metric_name(metric) for metric in metrics}) != len(metrics):
         raise ToolInputError("Each metric (column + aggregation) may appear only once.")
+    names = [free_name(_metric_name(metric), group_by) for metric in metrics]
+    row_count = free_name("rows", group_by)
 
     if not group_by:
         row = [to_scalar(data[metric.column].agg(metric.agg)) for metric in metrics]
@@ -86,14 +88,15 @@ def aggregate(
 
     grouped = data.groupby(group_by, dropna=False, observed=True)
     result = grouped.agg(**{name: (metric.column, metric.agg) for name, metric in zip(names, metrics, strict=True)})
-    result.insert(0, "rows", grouped.size())
+    result.insert(0, row_count, grouped.size())
     result = result.reset_index()
 
     for name, metric in zip(names, metrics, strict=True):
         if metric.agg == "sum":
             total = float(result[name].sum())
             if total:
-                result[f"share_pct_{metric.column}"] = (100.0 * result[name] / total).round(2)
+                share = free_name(f"share_pct_{metric.column}", group_by)
+                result[share] = (100.0 * result[name] / total).round(2)
 
     order = sort_by or names[0]
     if order not in result.columns:
@@ -114,14 +117,14 @@ def aggregate(
         ),
         scalars={"groups": group_count, "rows": len(data)},
         table=frame_to_table(shown, max_rows=top_n, total_rows=group_count),
-        chart=_metric_chart(shown, metrics, group_by),
+        chart=_metric_chart(shown, dict(zip(names, metrics, strict=True)), group_by),
         notes=notes,
     )
 
 
-def _metric_chart(shown: pd.DataFrame, metrics: list[Metric], group_by: list[str]) -> Chart | None:
+def _metric_chart(shown: pd.DataFrame, metrics: dict[str, Metric], group_by: list[str]) -> Chart | None:
     """Bars per group for the first metric that is a number, and for others on a similar scale."""
-    labels = {_metric_name(metric): f"{metric.agg} of {metric.column}" for metric in metrics}
+    labels = {name: f"{metric.agg} of {metric.column}" for name, metric in metrics.items()}
     # The latest date or the first name of a group is a result, but nothing to draw.
     drawable = [name for name in labels if pd.api.types.is_numeric_dtype(shown[name])]
     if not drawable:
@@ -173,10 +176,12 @@ def pivot(
     column_order = table.abs().sum(axis=0).sort_values(ascending=False).index[:8]
     row_order = table.abs().sum(axis=1).sort_values(ascending=False).index[:25]
     trimmed = table.loc[row_order, column_order]
-    out = trimmed.reset_index()
-    out.columns = [str(to_scalar(column)) for column in out.columns]
-    out[rows] = out[rows].map(lambda item: str(to_scalar(item)))
-    series_keys = [column for column in out.columns if column != rows]
+    # The other column's values become column names; one of them may be the name of the first.
+    series_keys: list[str] = []
+    for column in trimmed.columns:
+        series_keys.append(free_name(str(to_scalar(column)), [rows, *series_keys]))
+    out = trimmed.set_axis(series_keys, axis=1)
+    out.insert(0, rows, [str(to_scalar(item)) for item in trimmed.index])
 
     notes: list[str] = []
     if table.shape[1] > len(column_order) or table.shape[0] > len(row_order):
@@ -278,10 +283,11 @@ def rate_metric(
             },
         )
 
-    work = data[group_by].assign(numerator=numerator, denominator=denominator)
-    grouped = work.groupby(group_by, dropna=False, observed=True)[["numerator", "denominator"]].sum().reset_index()
-    grouped[kind.key] = [kind.value(n, d) for n, d in zip(grouped["numerator"], grouped["denominator"], strict=True)]
-    grouped = grouped.sort_values(kind.key, ascending=False, na_position="last")
+    top, bottom, rate = (free_name(name, group_by) for name in ("numerator", "denominator", kind.key))
+    work = data[group_by].assign(**{top: numerator, bottom: denominator})
+    grouped = work.groupby(group_by, dropna=False, observed=True)[[top, bottom]].sum().reset_index()
+    grouped[rate] = [kind.value(n, d) for n, d in zip(grouped[top], grouped[bottom], strict=True)]
+    grouped = grouped.sort_values(rate, ascending=False, na_position="last")
     shown = grouped.head(30)
     groups = " / ".join(group_by)
     return ToolResult(
@@ -296,8 +302,8 @@ def rate_metric(
             y_label=kind.label,
             series=[ChartSeries(key=kind.key, label=kind.label)],
             data=[
-                {"group": group, kind.key: to_scalar(rate)}
-                for group, rate in zip(_group_label(shown, group_by), shown[kind.key], strict=True)
+                {"group": group, kind.key: to_scalar(value)}
+                for group, value in zip(_group_label(shown, group_by), shown[rate], strict=True)
             ],
         ),
     )

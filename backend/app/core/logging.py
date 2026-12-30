@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import sys
 from contextvars import ContextVar
 from datetime import UTC, datetime
@@ -14,7 +15,13 @@ analysis_id_var: ContextVar[str | None] = ContextVar("analysis_id", default=None
 
 _RESERVED = set(logging.makeLogRecord({}).__dict__) | {"message", "asctime"}
 # Values under these keys are redacted, whoever passes them.
-_SENSITIVE_KEYS = ("password", "token", "secret", "authorization", "cookie", "api_key", "ticket")
+_SENSITIVE_KEY = re.compile(r"password|token|secret|authorization|cookie|api_?key|ticket", re.IGNORECASE)
+# How many tokens a model call used is a number to watch, not a credential.
+_TOKEN_COUNT = re.compile(r"(^|_)tokens$", re.IGNORECASE)
+
+
+def _is_secret(key: str, value: Any) -> bool:
+    return _SENSITIVE_KEY.search(key) is not None and not (_TOKEN_COUNT.search(key) and isinstance(value, int))
 
 
 class JsonFormatter(logging.Formatter):
@@ -32,9 +39,7 @@ class JsonFormatter(logging.Formatter):
         for key, value in record.__dict__.items():
             if key in _RESERVED or key.startswith("_"):
                 continue
-            if any(marker in key.lower() for marker in _SENSITIVE_KEYS):
-                value = "[redacted]"
-            payload[key] = value
+            payload[key] = "[redacted]" if _is_secret(key, value) else value
         if record.exc_info:
             payload["exception"] = self.formatException(record.exc_info)
         return json.dumps(payload, default=str)

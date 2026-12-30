@@ -18,8 +18,8 @@ const STEPS: { title: string; text: string }[] = [
     text: "Aggregations, time series, correlations and other analyses run as deterministic Python and pandas code on your data. You watch each step as it happens.",
   },
   {
-    title: "Read a verified report",
-    text: "The model writes the report from the computed results. Every figure in it is then checked against those results, and any that cannot be traced is flagged.",
+    title: "Read a checked report",
+    text: "The model writes the report from the computed results. Key metrics are copied from those results, figures in the text are compared with them, and any that do not agree are flagged.",
   },
 ];
 
@@ -29,8 +29,8 @@ const FEATURES: { title: string; text: string }[] = [
     text: "Numbers in a report come from deterministic Python and pandas tools. The language model plans and writes; it does not do the arithmetic.",
   },
   {
-    title: "Every figure verified",
-    text: "Each figure in the summary, metrics and findings is compared with the computed results. Unverified figures are listed, not hidden.",
+    title: "Figures checked in context",
+    text: "A figure has to match the result it cites in value, unit and direction, and for the group and period the sentence names. What does not agree is listed with the reason, and so is what could not be checked.",
   },
   {
     title: "Provenance on every finding",
@@ -77,7 +77,7 @@ function Hero() {
           </h1>
           <p className="font-serif text-lg leading-8 text-pretty text-muted-foreground sm:text-xl sm:leading-9">
             Upload a CSV or Excel file and ask in plain language. An AI model plans the analysis,
-            deterministic tools compute every number, and each figure in the report links to the
+            deterministic tools compute the numbers, and each finding in the report links to the
             calculation behind it.
           </p>
           <div className="flex flex-wrap gap-3 pt-1">

@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from app.exports.wording import figures_checked
-from app.schemas.report import ReportContent
+from app.exports.wording import disagreements, figures_checked
+from app.schemas.report import KeyMetric, ReportContent
 from app.tools.types import Scalar, Table
 from app.utils.dataframe_utils import plain_number
 
@@ -36,6 +36,10 @@ def _refs(evidence_ids: list[str]) -> str:
     return f" _[{', '.join(evidence_ids)}]_" if evidence_ids else ""
 
 
+def _doubt(metric: KeyMetric) -> str:
+    return " (label does not fit)" if metric.check == "mismatch" else ""
+
+
 def report_to_markdown(report: ReportContent) -> str:
     overview = report.dataset_overview
     lines: list[str] = [
@@ -55,7 +59,7 @@ def report_to_markdown(report: ReportContent) -> str:
         lines += ["## Key metrics", "", "| Metric | Value | Context | Source |", "| --- | --- | --- | --- |"]
         for metric in report.key_metrics:
             lines.append(
-                f"| {_escape_cell(metric.label)} | {_escape_cell(metric.value)} | "
+                f"| {_escape_cell(metric.label)} | {_escape_cell(metric.value)}{_doubt(metric)} | "
                 f"{_escape_cell(metric.context)} | {', '.join(metric.evidence_ids)} |"
             )
         lines.append("")
@@ -88,8 +92,7 @@ def report_to_markdown(report: ReportContent) -> str:
     if report.plan:
         lines += ["**Plan**", ""] + [f"{index}. {step}" for index, step in enumerate(report.plan, 1)] + [""]
     lines += [
-        "Every figure above was computed by a deterministic analysis tool. The computations are "
-        "listed below with the ids used as references in this report.",
+        "These computations are the source of the figures above. Their ids are the references used in this report.",
         "",
     ]
     for record in report.methodology:
@@ -101,13 +104,12 @@ def report_to_markdown(report: ReportContent) -> str:
             lines.append("")
 
     verification = report.verification
-    status = "All figures verified" if verification.status == "verified" else "Partially verified"
     lines += [
         "## Verification",
         "",
-        f"**{status}.** {figures_checked(verification)}",
+        figures_checked(verification),
     ]
-    if verification.unverified_numbers:
-        lines.append(f"Unverified: {', '.join(verification.unverified_numbers)}.")
+    if wrong := disagreements(verification):
+        lines += ["", *(f"- {line}" for line in wrong)]
     lines += ["", f"_Generated {report.generated_at:%Y-%m-%d %H:%M} UTC with {report.model}._", ""]
     return "\n".join(lines)

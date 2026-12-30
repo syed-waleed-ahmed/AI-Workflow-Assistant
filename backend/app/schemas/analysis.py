@@ -6,11 +6,13 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.utils.plain_text import without_control_characters
+
 Status = Literal["queued", "running", "completed", "failed", "cancelled"]
 
 
 def _clean_question(value: str) -> str:
-    cleaned = " ".join(value.split())
+    cleaned = " ".join(without_control_characters(value).split())
     if len(cleaned) < 3:
         raise ValueError("Ask a question of at least 3 characters.")
     return cleaned

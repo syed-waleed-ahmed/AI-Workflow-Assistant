@@ -1,0 +1,118 @@
+{
+  "model": "openai/gpt-oss-120b",
+  "wrong": [],
+  "draft": {
+    "title": "Delivery Reliability Assessment Since May 2026",
+    "executive_summary": "Delivery reliability has declined since May 2026, as indicated by higher average days late across the later period and a clear upward monthly trend. All carriers show increased lateness, but Via Rapida exhibits the largest rise in mean days late (from 1.6962 to 3.0, a 76.87% increase) and the highest overall mean (2.1557). Damage rates remain low for all carriers, with Via Rapida having the lowest damaged‑parcel share (0.82%). Therefore, the worsening reliability is most strongly associated with Via Rapida.",
+    "key_metrics": [
+      {
+        "label": "Mean days late, Via Rapida (later period)",
+        "evidence_id": "E1",
+        "field": "later",
+        "row": "Via Rapida",
+        "context": ""
+      },
+      {
+        "label": "Change pct in mean days late, Via Rapida (Jan‑Apr to May‑Jul)",
+        "evidence_id": "E1",
+        "field": "change_pct",
+        "row": "Via Rapida",
+        "context": ""
+      },
+      {
+        "label": "Overall mean days late per month, May 2026",
+        "evidence_id": "E3",
+        "field": "mean_days_late",
+        "row": "2026-05",
+        "context": ""
+      },
+      {
+        "label": "Overall mean days late per month, July 2026 (incomplete)",
+        "evidence_id": "E3",
+        "field": "mean_days_late",
+        "row": "2026-07",
+        "context": ""
+      },
+      {
+        "label": "Damaged‑parcel rate, Via Rapida",
+        "evidence_id": "E4",
+        "field": "rate_pct",
+        "row": "Via Rapida",
+        "context": ""
+      },
+      {
+        "label": "Mean days late, all carriers (overall)",
+        "evidence_id": "E3",
+        "field": "mean_per_period",
+        "row": "",
+        "context": ""
+      }
+    ],
+    "findings": [
+      {
+        "title": "All carriers are later",
+        "detail": "Mean days late increased for BlitzCargo from -0.1912 to 0.7765 (+506.19%), for Nordpost from 0.3858 to 1.4932 (+287.04%), and for Via Rapida from 1.6962 to 3.0 (+76.87%) when comparing the earlier period (2026‑01‑05 to 2026‑04‑30) to the later period (2026‑05‑01 to 2026‑07‑05).",
+        "significance": "high",
+        "evidence_ids": [
+          "E1"
+        ]
+      },
+      {
+        "title": "Via Rapida shows the greatest absolute lateness",
+        "detail": "Via Rapida has the highest overall mean days late (2.1557) among carriers across all 1,700 deliveries, and its mean rose to 3.0 in the later period, the highest of the three carriers.",
+        "significance": "high",
+        "evidence_ids": [
+          "E2",
+          "E1"
+        ]
+      },
+      {
+        "title": "Monthly trend confirms worsening reliability",
+        "detail": "The monthly mean days late rose from 0.6494 in January to 1.5 in July, a 130.97% increase, with the peak in May (1.7374). The upward trend has a slope of 0.2183 per month (R²=0.63).",
+        "significance": "medium",
+        "evidence_ids": [
+          "E3"
+        ]
+      },
+      {
+        "title": "Damage rates are low and not driving the reliability issue",
+        "detail": "The share of damaged parcels is 2.31% for BlitzCargo, 1.47% for Nordpost, and only 0.82% for Via Rapida, indicating that damage is not the primary cause of increased lateness.",
+        "significance": "low",
+        "evidence_ids": [
+          "E4"
+        ]
+      }
+    ],
+    "anomalies": [],
+    "data_quality": [
+      "The July 2026 month is incomplete (data ends on 2026‑07‑05), so its mean days late likely understates the full month.",
+      "Days late includes negative values (early deliveries) which affect mean calculations."
+    ],
+    "chart_evidence_ids": [
+      "E1",
+      "E3",
+      "E4"
+    ],
+    "recommendations": [
+      {
+        "action": "Investigate operational processes for Via Rapida to identify causes of higher lateness.",
+        "rationale": "Via Rapida shows the largest increase in mean days late and the highest overall lateness, making it the primary contributor to the reliability decline.",
+        "priority": "high"
+      },
+      {
+        "action": "Monitor daily lateness trends for all carriers, especially in the months following May.",
+        "rationale": "The upward monthly trend suggests a systemic issue that could worsen if unaddressed.",
+        "priority": "medium"
+      },
+      {
+        "action": "Collect complete data for July and subsequent months to validate the trend.",
+        "rationale": "Current July data is incomplete, limiting confidence in the latest period's metrics.",
+        "priority": "low"
+      }
+    ],
+    "limitations": [
+      "Analysis relies on aggregate means; variability within carriers is not shown.",
+      "No external factors (e.g., weather, volume spikes) are available to explain changes."
+    ]
+  }
+}

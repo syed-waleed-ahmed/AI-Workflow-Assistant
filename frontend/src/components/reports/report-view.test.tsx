@@ -3,22 +3,18 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { axe } from "@/test/axe";
 import type { ReportContent } from "@/lib/api/types";
-import { sampleReport } from "@/test/fixtures";
+import { earlierReport, sampleReport } from "@/test/fixtures";
 import { ReportView } from "./report-view";
 import { verificationSummary } from "./verification-badge";
 
-describe("ReportView with the real sample report", () => {
+describe("ReportView with the sample report", () => {
   it("shows the title, question, summary and the verification result", () => {
     render(<ReportView report={sampleReport} />);
 
-    expect(
-      screen.getByRole("heading", { level: 2, name: "Regional Sales Performance Analysis" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: sampleReport.title })).toBeInTheDocument();
     expect(screen.getByText(sampleReport.question)).toBeInTheDocument();
     expect(screen.getByText(sampleReport.executive_summary)).toBeInTheDocument();
-    expect(
-      screen.getByText("All 16 figures verified against computed results"),
-    ).toBeInTheDocument();
+    expect(screen.getByText("35 figures agree with the computed results")).toBeInTheDocument();
     expect(screen.getByText("2,400 rows × 11 columns")).toBeInTheDocument();
     expect(screen.getByText("openai/gpt-oss-120b")).toBeInTheDocument();
   });
@@ -35,8 +31,7 @@ describe("ReportView with the real sample report", () => {
           within(card).getByRole("button", { name: `Show evidence ${id}` }),
         ).toBeInTheDocument();
       }
-      // The sample report is fully verified, so every figure carries the tick.
-      expect(within(card).getByText("Verified")).toBeInTheDocument();
+      expect(within(card).getByText("Agrees with the computed result")).toBeInTheDocument();
     }
   });
 
@@ -70,7 +65,7 @@ describe("ReportView with the real sample report", () => {
 
     const charts = screen.getByRole("region", { name: "Charts" });
     expect(within(charts).getAllByRole("figure")).toHaveLength(sampleReport.visualizations.length);
-    expect(within(charts).getByRole("button", { name: "Show evidence E5" })).toBeInTheDocument();
+    expect(within(charts).getByRole("button", { name: "Show evidence E4" })).toBeInTheDocument();
   });
 
   it("opens the cited evidence record when a chip is clicked", async () => {
@@ -82,8 +77,7 @@ describe("ReportView with the real sample report", () => {
     const e2 = sampleReport.methodology.find((record) => record.id === "E2")!;
     expect(screen.getByText(e2.summary)).not.toBeVisible();
 
-    // The overall mean revenue per order metric cites E2.
-    const metric = screen.getByText(/^Mean revenue per order . overall$/).closest("li")!;
+    const metric = screen.getByText("Revenue change pct, LATAM").closest("li")!;
     await user.click(within(metric).getByRole("button", { name: "Show evidence E2" }));
 
     expect(trigger).toHaveAttribute("aria-expanded", "true");
@@ -94,7 +88,7 @@ describe("ReportView with the real sample report", () => {
         .getAllByRole("columnheader")
         .map((cell) => cell.textContent),
     ).toEqual(e2.table!.columns);
-    expect(within(table).getByText("4,793.4879")).toBeInTheDocument();
+    expect(within(table).getByText("-116,854.84")).toBeInTheDocument();
     // Other records stay closed.
     expect(screen.getByRole("button", { name: /^E1/ })).toHaveAttribute("aria-expanded", "false");
   });
@@ -103,14 +97,14 @@ describe("ReportView with the real sample report", () => {
     const user = userEvent.setup();
     render(<ReportView report={sampleReport} />);
 
-    await user.click(screen.getByRole("button", { name: /^E3/ }));
+    await user.click(screen.getByRole("button", { name: /^E2/ }));
 
-    const panel = screen.getByRole("region", { name: /^E3\s*Analysing/ });
-    const e3 = sampleReport.methodology.find((record) => record.id === "E3")!;
-    expect(within(panel).getByText(e3.notes![0]!)).toBeVisible();
+    const panel = screen.getByRole("region", { name: /^E2\s*Comparing/ });
+    const e2 = sampleReport.methodology.find((record) => record.id === "E2")!;
+    expect(within(panel).getByText(e2.notes![0]!)).toBeVisible();
     expect(within(panel).getByText(/"date_column": "order_date"/)).toBeVisible();
-    expect(within(panel).getByText("68.61")).toBeVisible();
-    expect(within(panel).getAllByRole("row")).toHaveLength(e3.table!.rows.length + 1);
+    expect(within(panel).getByText("-33.2")).toBeVisible();
+    expect(within(panel).getAllByRole("row")).toHaveLength(e2.table!.rows.length + 1);
   });
 
   it("expands and collapses all evidence at once", async () => {
@@ -157,57 +151,121 @@ describe("ReportView with the real sample report", () => {
   });
 });
 
-describe("ReportView edge cases", () => {
-  const partial: ReportContent = {
+describe("ReportView with figures that were not confirmed", () => {
+  const [first, second, ...others] = sampleReport.key_metrics;
+  const doubtful: ReportContent = {
     ...sampleReport,
+    key_metrics: [
+      { ...first!, check: "mismatch" },
+      { ...second!, check: "not_checked" },
+      ...others,
+    ],
     verification: {
       status: "partially_verified",
       numbers_checked: 19,
-      unverified_numbers: ["12.5%", "3,400"],
-      notes: ["2 figures could not be matched to a computed value."],
+      unverified_numbers: ["12.5%"],
+      figures: [
+        {
+          text: "12.5%",
+          place: "findings[0].detail",
+          result: "mismatch",
+          evidence_id: "E2",
+          reason: "E2 gives a decrease here",
+        },
+        {
+          text: "3,400",
+          place: "executive_summary",
+          result: "not_checked",
+          evidence_id: null,
+          reason: "no cited result has this value",
+        },
+        {
+          text: "42.17%",
+          place: "findings[0].detail",
+          result: "checked",
+          evidence_id: "E1",
+          reason: null,
+        },
+      ],
+      notes: [],
     },
-    anomalies: [
-      {
-        title: "Revenue spike in March",
-        detail: "One week accounts for most of the month.",
-        evidence_ids: ["E2", "E9"],
-      },
-    ],
   };
 
-  it("flags a partially verified report and lists the unverified figures", () => {
-    render(<ReportView report={partial} />);
+  it("names each figure that does not agree, where it stands and why", () => {
+    render(<ReportView report={doubtful} />);
 
-    expect(
-      screen.getByText("Partially verified: 2 of 19 figures could not be traced to a computation"),
-    ).toBeInTheDocument();
-    expect(screen.getByText("12.5%, 3,400")).toBeInTheDocument();
-    expect(screen.queryByText(/figures verified against computed results/)).not.toBeInTheDocument();
-    expect(
-      screen.getByText("2 figures could not be matched to a computed value."),
-    ).toBeInTheDocument();
+    const summary = screen.getByText("1 of 19 figures does not agree with the computed results");
+    const [wrong] = within(summary.parentElement!).getAllByRole("listitem");
+    expect(wrong).toHaveTextContent("12.5% in finding 1: E2 gives a decrease here");
+    expect(screen.queryByText(/figures agree with/)).not.toBeInTheDocument();
   });
 
-  it("marks only the key metrics whose figures could not be traced", () => {
-    render(
-      <ReportView
-        report={{
-          ...partial,
-          verification: { ...partial.verification, unverified_numbers: ["1.72%"] },
-        }}
-      />,
-    );
+  it("offers the figures that could not be checked, without counting them as wrong", async () => {
+    const user = userEvent.setup();
+    render(<ReportView report={doubtful} />);
+
+    const unchecked = screen.getByText("3,400").closest("li")!;
+    expect(unchecked).not.toBeVisible();
+    await user.click(screen.getByText("1 figure not checked"));
+    expect(unchecked).toBeVisible();
+    expect(unchecked).toHaveTextContent("3,400 in summary: no cited result has this value");
+  });
+
+  it("marks every key metric with its own result", () => {
+    render(<ReportView report={doubtful} />);
 
     const region = within(screen.getByRole("region", { name: "Key metrics" }));
-    const growth = region.getByText(/^Revenue growth/).closest("li")!;
-    expect(within(growth).getByText("Not verified")).toBeInTheDocument();
-    expect(within(growth).queryByText("Verified")).not.toBeInTheDocument();
-    const total = region.getByText(/North America$/).closest("li")!;
-    expect(within(total).getByText("Verified")).toBeInTheDocument();
+    const row = (label: string) => within(region.getByText(label).closest("li")!);
+    expect(
+      row(first!.label).getByText("Does not agree with the computed result"),
+    ).toBeInTheDocument();
+    expect(row(second!.label).getByText("Not checked")).toBeInTheDocument();
+    expect(row(others[0]!.label).getByText("Agrees with the computed result")).toBeInTheDocument();
   });
 
+  it("has no detectable accessibility violations", async () => {
+    const { container } = render(
+      <main>
+        <h1>Report</h1>
+        <ReportView report={doubtful} />
+      </main>,
+    );
+    expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+describe("ReportView with a report from version 1.2.7", () => {
+  it("puts no tick on a figure, because none has a result of its own", () => {
+    render(<ReportView report={earlierReport} />);
+
+    const region = within(screen.getByRole("region", { name: "Key metrics" }));
+    expect(region.getAllByRole("listitem").length).toBeGreaterThan(0);
+    expect(region.queryByText("Agrees with the computed result")).not.toBeInTheDocument();
+    expect(screen.getByText("16 figures compared with the computed values")).toBeInTheDocument();
+  });
+
+  it("lists the figures that matched nothing", () => {
+    const verification = {
+      status: "partially_verified" as const,
+      numbers_checked: 19,
+      unverified_numbers: ["12.5%", "3,400"],
+      notes: [],
+    };
+    render(<ReportView report={{ ...earlierReport, verification }} />);
+
+    expect(screen.getByText("2 of 19 figures matched no computed value")).toBeInTheDocument();
+    expect(screen.getByText("12.5%, 3,400")).toBeInTheDocument();
+  });
+});
+
+describe("ReportView edge cases", () => {
   it("renders anomalies, and shows a citation without a record as plain text rather than a dead button", () => {
-    render(<ReportView report={partial} />);
+    const anomaly = {
+      title: "Revenue spike in March",
+      detail: "One week accounts for most of the month.",
+      evidence_ids: ["E2", "E9"],
+    };
+    render(<ReportView report={{ ...sampleReport, anomalies: [anomaly] }} />);
 
     const anomalies = screen.getByRole("region", { name: /^Anomalies/ });
     expect(
@@ -221,42 +279,24 @@ describe("ReportView edge cases", () => {
   });
 
   it("omits sections the report has no content for", () => {
-    render(<ReportView report={sampleReport} />);
+    render(<ReportView report={{ ...sampleReport, anomalies: [] }} />);
     expect(screen.queryByRole("region", { name: /^Anomalies/ })).not.toBeInTheDocument();
   });
 
   it.each([
-    ["verified", 19, [], "All 19 figures verified against computed results"],
-    ["verified", 1, [], "The 1 figure in this report was verified against computed results"],
-    ["verified", 0, [], "No numeric figures needed verification"],
-    [
-      "partially_verified",
-      7,
-      ["4", "9"],
-      "Partially verified: 2 of 7 figures could not be traced to a computation",
-    ],
-    [
-      "partially_verified",
-      7,
-      ["4"],
-      "Partially verified: 1 of 7 figures could not be traced to a computation",
-    ],
-    [
-      "partially_verified",
-      1,
-      ["4"],
-      "Partially verified: 1 of 1 figure could not be traced to a computation",
-    ],
-  ] as const)(
-    "words the outcome %s of %i figures, untraced: %j",
-    (status, checked, untraced, text) => {
-      const summary = verificationSummary({
-        status,
-        numbers_checked: checked,
-        unverified_numbers: [...untraced],
-        notes: [],
-      });
-      expect(summary).toBe(text);
-    },
-  );
+    [[], 0, "No figure needed checking"],
+    [["checked"], 1, "1 figure agrees with the computed results"],
+    [["checked", "not_checked"], 1, "1 figure agrees with the computed results"],
+    [["checked", "checked"], 2, "2 figures agree with the computed results"],
+    [["not_checked"], 0, "No figure could be compared with the computed results"],
+    [["mismatch", "checked"], 2, "1 of 2 figures does not agree with the computed results"],
+    [["mismatch", "mismatch"], 2, "2 of 2 figures do not agree with the computed results"],
+  ] as const)("words the results %j", (results, compared, text) => {
+    const summary = verificationSummary({
+      status: "verified",
+      numbers_checked: compared,
+      figures: results.map((result) => ({ text: "4", place: "title", result, reason: null })),
+    });
+    expect(summary).toBe(text);
+  });
 });

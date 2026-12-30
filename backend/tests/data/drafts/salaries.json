@@ -1,0 +1,138 @@
+{
+  "model": "openai/gpt-oss-120b",
+  "wrong": [
+    {
+      "place": "findings[0].detail",
+      "text": "29,500",
+      "why": "worked out by the model; no result has it"
+    },
+    {
+      "place": "findings[1].detail",
+      "text": "70,000",
+      "why": "the gaps are 50,800 and 47,900"
+    }
+  ],
+  "draft": {
+    "title": "Pay Differences Across Departments",
+    "executive_summary": "The data show clear pay differences between departments. Engineering has the highest median annual salary at 64,500, while Support has the lowest median at 35,000. Median salaries also vary by level within each department, with Lead roles earning substantially more than Junior roles. A small number of high‑salary outliers (17 of 420, 4.05%) are concentrated in Engineering and Finance. Overall, the correlation between salary and years employed is negligible (r = -0.114).",
+    "key_metrics": [
+      {
+        "label": "Median annual salary, Engineering",
+        "evidence_id": "E1",
+        "field": "median_annual_salary",
+        "row": "Engineering",
+        "context": ""
+      },
+      {
+        "label": "Median annual salary, Support",
+        "evidence_id": "E1",
+        "field": "median_annual_salary",
+        "row": "Support",
+        "context": ""
+      },
+      {
+        "label": "Mean annual salary, Engineering",
+        "evidence_id": "E1",
+        "field": "mean_annual_salary",
+        "row": "Engineering",
+        "context": ""
+      },
+      {
+        "label": "Mean annual salary, Support",
+        "evidence_id": "E1",
+        "field": "mean_annual_salary",
+        "row": "Support",
+        "context": ""
+      },
+      {
+        "label": "Median salary for Lead level, Engineering",
+        "evidence_id": "E2",
+        "field": "Lead",
+        "row": "Engineering",
+        "context": ""
+      },
+      {
+        "label": "Correlation (r) between annual salary and years employed",
+        "evidence_id": "E4",
+        "field": "r",
+        "row": "",
+        "context": ""
+      }
+    ],
+    "findings": [
+      {
+        "title": "Departmental median salary gap",
+        "detail": "Engineering’s median annual salary is 64,500, which is 29,500 higher than Support’s median of 35,000. Finance, Marketing, and Sales have median salaries of 61,700, 54,400, and 51,900 respectively, showing a clear ranking of pay across departments.",
+        "significance": "high",
+        "evidence_ids": [
+          "E1"
+        ]
+      },
+      {
+        "title": "Level‑based salary differences within departments",
+        "detail": "Across all departments, Lead roles earn the most (e.g., Engineering Lead median 108,400) and Junior roles earn the least (e.g., Support Junior median 32,600). The gap between Lead and Junior medians exceeds 70,000 in Engineering and Finance.",
+        "significance": "high",
+        "evidence_ids": [
+          "E2"
+        ]
+      },
+      {
+        "title": "High‑salary outliers concentrated in Engineering and Finance",
+        "detail": "Seventeen high outliers (4.05% of records) exceed the upper bound of 104,112.5, with the top salaries of 410,000 in Engineering and 119,100 in Engineering, plus several above 110,000 in Finance and Engineering.",
+        "significance": "medium",
+        "evidence_ids": [
+          "E3"
+        ]
+      },
+      {
+        "title": "Salary does not increase with tenure",
+        "detail": "The correlation between annual salary and years employed is -0.114, indicating a negligible negative association; longer tenure does not correspond to higher pay in this dataset.",
+        "significance": "low",
+        "evidence_ids": [
+          "E4"
+        ]
+      }
+    ],
+    "anomalies": [
+      {
+        "title": "High‑salary outliers",
+        "detail": "Seventeen salaries above the calculated upper bound (104,112.5) are present, all above 109,000, primarily in Engineering and Finance.",
+        "evidence_ids": [
+          "E3"
+        ]
+      }
+    ],
+    "data_quality": [
+      "No duplicate rows were found.",
+      "The dataset contains 420 unique employee IDs, providing full coverage of the sample.",
+      "Outlier detection used a 1.5×IQR rule; the presence of high outliers may affect mean values."
+    ],
+    "chart_evidence_ids": [
+      "E1",
+      "E2",
+      "E4"
+    ],
+    "recommendations": [
+      {
+        "action": "Review compensation structures for Support and Sales to assess whether lower median salaries align with market benchmarks and internal equity goals.",
+        "rationale": "Support’s median salary (35,000) is substantially lower than Engineering’s (64,500) and the overall mean (59,999).",
+        "priority": "high"
+      },
+      {
+        "action": "Investigate the high‑salary outliers in Engineering and Finance to determine if they reflect special roles, promotions, or data entry errors.",
+        "rationale": "Seventeen salaries exceed the upper bound, potentially skewing department means.",
+        "priority": "medium"
+      },
+      {
+        "action": "Consider a more granular analysis of salary by level and years employed within each department to identify any hidden inequities.",
+        "rationale": "Lead roles earn markedly more than Junior roles, and tenure shows negligible impact on pay.",
+        "priority": "low"
+      }
+    ],
+    "limitations": [
+      "The analysis is limited to the 420 employees in the file; results may not generalize to the entire organization.",
+      "Salary figures are not adjusted for inflation, bonuses, or other compensation components.",
+      "Small sample sizes for some departments (e.g., Marketing with 32 rows) may reduce reliability of department‑level estimates."
+    ]
+  }
+}
