@@ -1,5 +1,7 @@
+import { QueryClientProvider } from "@tanstack/react-query";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { Activity } from "react";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Run, RunEvent, StepRun } from "@/lib/api/types";
 import { axe } from "@/test/axe";
@@ -588,6 +590,37 @@ describe("RunPage: cancel and delete", () => {
     expect(sent("DELETE")).toHaveLength(1);
     const deleted = api.calls.findIndex((call) => call.method === "DELETE");
     expect(api.calls.slice(deleted + 1).filter((call) => call.path.startsWith(PATH))).toEqual([]);
+  });
+
+  it("says that a deleted run is not there when somebody goes back to its page", async () => {
+    const user = userEvent.setup();
+    let gone = false;
+    const missing = () => errorResponse(404, "not_found", "Run not found.");
+    const { state } = serve(failedRun(failedNotify()), {
+      [`GET ${PATH}`]: () => (gone ? missing() : jsonResponse(state.run)),
+      [`GET ${PATH}/events`]: () => (gone ? missing() : jsonResponse(eventsOf(state.run))),
+      [`DELETE ${PATH}`]: () => {
+        gone = true;
+        return emptyResponse();
+      },
+    });
+    // The list is opened: this page is hidden, not removed.
+    const page = (mode: "visible" | "hidden") => (
+      <Activity mode={mode}>
+        <RunPage runId={RUN_ID} />
+      </Activity>
+    );
+    const { client, rerender } = renderWithClient(page("visible"));
+    await user.click(await screen.findByRole("button", { name: "Delete run" }));
+    await user.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete run" }),
+    );
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/app/runs"));
+    expect(screen.getByText("Loading your runs")).toBeInTheDocument();
+
+    rerender(<QueryClientProvider client={client}>{page("hidden")}</QueryClientProvider>);
+    rerender(<QueryClientProvider client={client}>{page("visible")}</QueryClientProvider>);
+    expect(await screen.findByRole("heading", { name: "Run not found" })).toBeInTheDocument();
   });
 });
 

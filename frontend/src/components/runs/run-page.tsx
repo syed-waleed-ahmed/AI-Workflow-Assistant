@@ -15,6 +15,7 @@ import { errorMessage, isMissing } from "@/lib/api/client";
 import type { Run } from "@/lib/api/types";
 import { isActiveRun } from "@/lib/api/types";
 import { useCancelRun, useDeleteRun, useRun } from "@/lib/query/workflow-hooks";
+import { useVisitState } from "@/lib/use-visit-state";
 import { triggerLabel, versionLabel } from "@/lib/workflows/labels";
 import { Duration } from "./duration";
 import { RunLog } from "./run-log";
@@ -149,8 +150,9 @@ function RunDetail({ runId, onDeleted }: { runId: string; onDeleted: () => void 
 /** One run: where it stands, what waits for a decision, its steps and its log. */
 export function RunPage({ runId }: { runId: string }) {
   const router = useRouter();
-  const [deleted, setDeleted] = useState(false);
-  // The queries of a deleted run would ask for it once more and get "not found".
+  // The queries of a deleted run would ask for it once more on the way to the list. Whoever comes
+  // back to this page later is told that the run does not exist.
+  const [deleted, setDeleted] = useVisitState(false);
   if (deleted) return <RouteFallback label="Loading your runs" />;
   return (
     <RunDetail

@@ -10,6 +10,7 @@ import { errorMessage } from "@/lib/api/client";
 import type { Run } from "@/lib/api/types";
 import { isActiveRun } from "@/lib/api/types";
 import { useConfirmDelivery, useRetryRun } from "@/lib/query/workflow-hooks";
+import { useVisitState } from "@/lib/use-visit-state";
 import {
   endedSteps,
   failedSteps,
@@ -36,7 +37,7 @@ export function RunState({ run, box, outdated, onReconnect }: RunStateProps) {
   const retry = useRetryRun(run.id);
   const confirm = useConfirmDelivery(run.id);
   const [asking, setAsking] = useState(false);
-  const [refusal, setRefusal] = useState<string | null>(null);
+  const [refusal, setRefusal] = useVisitState<string | null>(null);
 
   const active = isActiveRun(run.status);
   const approvals = waitingApprovals(run);

@@ -1,5 +1,7 @@
+import { QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { Activity } from "react";
 import { describe, expect, it } from "vitest";
 import type { Approval, Run } from "@/lib/api/types";
 import { axe } from "@/test/axe";
@@ -170,6 +172,27 @@ describe("ApprovalsView", () => {
     expect(api.calls.filter((call) => call.method === "POST")).toHaveLength(0);
     fireEvent.click(reject, { detail: 1 });
     expect(await screen.findByText(/You rejected “Approve the alert”/)).toBeInTheDocument();
+  });
+
+  it("does not come back to an old answer, nor take the focus for it", async () => {
+    const user = userEvent.setup();
+    serve([first, second]);
+    // Another page is opened: this one is hidden, not removed.
+    const page = (mode: "visible" | "hidden") => (
+      <Activity mode={mode}>
+        <ApprovalsView />
+      </Activity>
+    );
+    const { client, rerender } = renderWithClient(page("visible"));
+    await user.click(await screen.findByRole("button", { name: "Approve: Approve the alert" }));
+    const outcome = await screen.findByText(/You approved “Approve the alert”/);
+    expect(outcome.closest("[tabindex]")).toHaveFocus();
+
+    rerender(<QueryClientProvider client={client}>{page("hidden")}</QueryClientProvider>);
+    rerender(<QueryClientProvider client={client}>{page("visible")}</QueryClientProvider>);
+    expect(await screen.findByRole("heading", { name: "Order more stock" })).toBeVisible();
+    expect(screen.queryByText(/You approved/)).not.toBeInTheDocument();
+    expect(document.body).toHaveFocus();
   });
 
   it("says how many more there are than it can list", async () => {

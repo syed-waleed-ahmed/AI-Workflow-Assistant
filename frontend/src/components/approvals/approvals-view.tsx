@@ -1,7 +1,7 @@
 "use client";
 
 import { Ban, Check, CircleCheckBig, Info } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { DateTime } from "@/components/common/date-time";
 import { TextLink } from "@/components/common/links";
 import { PageContainer, PageHeader } from "@/components/common/page-header";
@@ -13,6 +13,7 @@ import { isActiveRun } from "@/lib/api/types";
 import { formatInteger, formatRelative } from "@/lib/format";
 import { useApprovals } from "@/lib/query/workflow-hooks";
 import { useNow } from "@/lib/use-now";
+import { useVisitState } from "@/lib/use-visit-state";
 import { cn } from "@/lib/utils";
 import { ApprovalAnswer, CONSEQUENCES, type Decision } from "./approval-answer";
 
@@ -64,7 +65,7 @@ function OutcomeNotice({ outcome }: { outcome: Outcome }) {
 export function ApprovalsView() {
   const approvals = useApprovals();
   const now = useNow(30_000);
-  const [outcome, setOutcome] = useState<Outcome | null>(null);
+  const [outcome, setOutcome] = useVisitState<Outcome | null>(null);
 
   let body: React.ReactNode;
   if (approvals.isPending) {
