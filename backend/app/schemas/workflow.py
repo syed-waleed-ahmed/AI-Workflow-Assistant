@@ -1,0 +1,201 @@
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints
+
+from app.utils.plain_text import without_control_characters
+from app.workflows.definition import StepType, WorkflowDefinition
+from app.workflows.planning import RunState, SkipReason
+from app.workflows.validation import ValidationResult
+from app.workflows.values import StepOutput
+
+StepRunStatus = Literal["pending", "queued", "running", "waiting", "succeeded", "failed", "skipped", "cancelled"]
+DeliveryState = Literal["sending", "sent", "failed", "unknown"]
+
+
+def _one_line(value: object) -> object:
+    return " ".join(without_control_characters(value).split()) if isinstance(value, str) else value
+
+
+def _text(value: object) -> object:
+    return without_control_characters(value).strip() if isinstance(value, str) else value
+
+
+WorkflowName = Annotated[str, BeforeValidator(_one_line), StringConstraints(min_length=1, max_length=120)]
+Description = Annotated[str, BeforeValidator(_text), StringConstraints(max_length=500)]
+Comment = Annotated[str, BeforeValidator(_text), StringConstraints(max_length=1000)]
+
+
+# ---------------------------------------------------------------- workflows
+
+
+class CreateWorkflowRequest(BaseModel):
+    name: WorkflowName
+    description: Description = ""
+    definition: WorkflowDefinition = Field(default_factory=WorkflowDefinition)
+
+
+class SaveWorkflowRequest(BaseModel):
+    """What is left out stays as it is."""
+
+    revision: int = Field(description="The revision these changes are based on.")
+    name: WorkflowName | None = None
+    description: Description | None = None
+    definition: WorkflowDefinition | None = None
+
+
+class RevisionRequest(BaseModel):
+    revision: int = Field(description="The revision that you have seen.")
+
+
+class LastRun(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    status: RunState
+    created_at: datetime
+
+
+class WorkflowSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    name: str
+    description: str
+    revision: int
+    published_version: int | None = Field(description="The version that runs use. None: not published yet.")
+    has_unpublished_changes: bool
+    created_at: datetime
+    updated_at: datetime
+    last_run: LastRun | None = None
+
+
+class WorkflowOut(WorkflowSummary):
+    definition: WorkflowDefinition
+    problems: ValidationResult
+
+
+class WorkflowList(BaseModel):
+    items: list[WorkflowSummary]
+    total: int
+
+
+class VersionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    number: int
+    created_at: datetime
+
+
+class VersionList(BaseModel):
+    items: list[VersionOut]
+
+
+class VersionDetail(VersionOut):
+    definition: WorkflowDefinition
+
+
+# ---------------------------------------------------------------- runs
+
+
+class DeliveryOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    target: str
+    status: DeliveryState
+    detail: str | None
+    finished_at: datetime | None
+
+
+class StepRunOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    step_id: str
+    name: str
+    type: StepType
+    status: StepRunStatus
+    attempts: int
+    available_at: datetime = Field(description="When a queued step may start: later than now while it waits to retry.")
+    started_at: datetime | None
+    finished_at: datetime | None
+    error: str | None
+    skip_reason: SkipReason | None
+    output: StepOutput | None
+    delivery: DeliveryOut | None = None
+
+
+class RunSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    workflow_id: uuid.UUID
+    workflow_name: str
+    version: int | None
+    is_test: bool
+    trigger: str
+    status: RunState
+    cancel_requested: bool
+    created_at: datetime
+    finished_at: datetime | None
+
+
+class RunOut(RunSummary):
+    definition: WorkflowDefinition
+    steps: list[StepRunOut]
+
+
+class RunList(BaseModel):
+    items: list[RunSummary]
+    total: int
+
+
+class RunEventOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    step_id: str | None
+    level: Literal["info", "warning", "error"]
+    message: str
+    created_at: datetime
+
+
+class RunEventsOut(BaseModel):
+    """What the page of a run polls: the events after the last one it has, and whether to go on."""
+
+    status: RunState
+    cancel_requested: bool
+    events: list[RunEventOut]
+
+
+class RetryRequest(BaseModel):
+    send_again: bool = Field(
+        default=False, description="Also send a message again that may already have arrived the last time."
+    )
+
+
+# ---------------------------------------------------------------- approvals
+
+
+class ApprovalOut(BaseModel):
+    id: uuid.UUID
+    run_id: uuid.UUID
+    workflow_id: uuid.UUID
+    workflow_name: str
+    is_test: bool
+    name: str
+    message: str
+    waiting_since: datetime
+
+
+class ApprovalList(BaseModel):
+    items: list[ApprovalOut]
+    total: int
+
+
+class DecisionRequest(BaseModel):
+    decision: Literal["approve", "reject"]
+    comment: Comment = ""

@@ -6,20 +6,25 @@ identical to a resource that does not exist, so ids cannot be probed.
 
 from __future__ import annotations
 
+import re
 import uuid
 
 import pytest
 from sqlalchemy import select
 
 from app.core.db import session_scope
+from app.main import app
 from app.models import Analysis, Dataset, Report
 from app.workers.analysis_worker import worker
+from app.workers.workflow_worker import HEAVY_STEPS, LIGHT_STEPS, WorkflowWorker
 from tests.conftest import PASSWORD
+from tests.workflow_examples import approval, step
 
 
 @pytest.fixture
-def alice_resources(alice, sales_csv, scripted) -> dict[str, str]:
-    """Alice owns a dataset, a completed analysis and a report."""
+def alice_resources(alice, sales_csv, scripted, settings) -> dict[str, str]:
+    """Alice owns a dataset, a completed analysis, a report and a workflow with a run that waits for her."""
+    settings.workflows_enabled = True
     scripted()
     dataset_id = alice.upload(sales_csv).json()["id"]
     analysis_id = alice.post("/analyses", json={"dataset_id": dataset_id, "question": "Which region leads?"}).json()[
@@ -27,11 +32,28 @@ def alice_resources(alice, sales_csv, scripted) -> dict[str, str]:
     ]
     worker.process_next()
     report_id = alice.get(f"/analyses/{analysis_id}").json()["messages"][1]["report_id"]
-    return {"dataset": dataset_id, "analysis": analysis_id, "report": report_id}
+    return {"dataset": dataset_id, "analysis": analysis_id, "report": report_id} | _workflow_resources(
+        alice, dataset_id
+    )
+
+
+def _workflow_resources(alice, dataset_id: str) -> dict[str, str]:
+    steps = [
+        step("get_data", "sales", source="dataset", dataset_id=dataset_id),
+        approval("approve", "sales", message="Send the revenue?"),
+    ]
+    workflow_id = alice.post("/workflows", json={"name": "Revenue", "definition": {"steps": steps}}).json()["id"]
+    assert alice.post(f"/workflows/{workflow_id}/publish", json={"revision": 1}).status_code == 200
+    run_id = alice.post(f"/workflows/{workflow_id}/runs").json()["id"]
+    steps_worker = WorkflowWorker()
+    assert steps_worker.process_next(HEAVY_STEPS) and steps_worker.process_next(LIGHT_STEPS)
+    approval_id = alice.get("/approvals").json()["items"][0]["id"]
+    return {"workflow": workflow_id, "run": run_id, "approval": approval_id}
 
 
 def cross_user_requests(ids: dict[str, str]) -> list[tuple[str, str, dict | None, dict | None]]:
     d, a, r = ids["dataset"], ids["analysis"], ids["report"]
+    w, run, waiting = ids["workflow"], ids["run"], ids["approval"]
     return [
         ("GET", f"/datasets/{d}", None, None),
         ("GET", f"/datasets/{d}/preview", None, None),
@@ -50,6 +72,21 @@ def cross_user_requests(ids: dict[str, str]) -> list[tuple[str, str, dict | None
         ("GET", f"/reports/{r}/export", None, {"format": "xlsx"}),
         ("GET", f"/reports/{r}/export", None, {"format": "csv", "evidence_id": "E1"}),
         ("DELETE", f"/reports/{r}", None, None),
+        ("GET", f"/workflows/{w}", None, None),
+        ("PATCH", f"/workflows/{w}", {"revision": 1, "name": "stolen"}, None),
+        ("DELETE", f"/workflows/{w}", None, None),
+        ("POST", f"/workflows/{w}/publish", {"revision": 1}, None),
+        ("GET", f"/workflows/{w}/versions", None, None),
+        ("GET", f"/workflows/{w}/versions/1", None, None),
+        ("POST", f"/workflows/{w}/runs", None, None),
+        ("POST", f"/workflows/{w}/test", {"revision": 1}, None),
+        ("GET", f"/runs/{run}", None, None),
+        ("GET", f"/runs/{run}/events", None, None),
+        ("POST", f"/runs/{run}/cancel", None, None),
+        ("POST", f"/runs/{run}/retry", {"send_again": True}, None),
+        ("POST", f"/runs/{run}/steps/{waiting}/confirm-delivery", None, None),
+        ("DELETE", f"/runs/{run}", None, None),
+        ("POST", f"/approvals/{waiting}", {"decision": "approve"}, None),
     ]
 
 
@@ -77,12 +114,21 @@ def test_anonymous_requests_get_401_on_every_resource_route(alice_resources, ano
     for method, path, body, params in cross_user_requests(alice_resources):
         response = anon.request(method, path, json=body, params=params)
         assert response.status_code == 401, f"{method} {path} returned {response.status_code}"
-    for path in ("/datasets", "/analyses", "/reports", "/users/me/usage", "/auth/me"):
+    for path in (
+        "/datasets",
+        "/analyses",
+        "/reports",
+        "/workflows",
+        "/runs",
+        "/approvals",
+        "/users/me/usage",
+        "/auth/me",
+    ):
         assert anon.get(path).status_code == 401
 
 
 def test_lists_and_usage_only_include_own_resources(alice_resources, alice, bob):
-    for path in ("/datasets", "/analyses", "/reports"):
+    for path in ("/datasets", "/analyses", "/reports", "/workflows", "/runs", "/approvals"):
         assert alice.get(path).json()["total"] == 1
         body = bob.get(path).json()
         assert body == {"items": [], "total": 0}
@@ -105,6 +151,8 @@ def test_failed_cross_user_attempts_change_nothing(alice_resources, alice, bob):
     dataset = alice.get(f"/datasets/{alice_resources['dataset']}").json()
     assert dataset["name"] == "sales"
     assert alice.get(f"/analyses/{alice_resources['analysis']}").json()["status"] == "completed"
+    assert alice.get(f"/workflows/{alice_resources['workflow']}").json()["name"] == "Revenue"
+    assert alice.get(f"/runs/{alice_resources['run']}").json()["status"] == "waiting"
     assert alice.get(f"/reports/{alice_resources['report']}").status_code == 200
     with session_scope() as db:
         assert len(db.scalars(select(Dataset)).all()) == 1
@@ -142,3 +190,18 @@ def test_a_run_only_ever_sees_its_own_dataset(alice, bob, sales_csv, scripted):
     everything_sent += " ".join(str(m.content) for _, request in gateway.structured_requests for m in request)
     assert "SECRET-REGION" not in everything_sent and "999999" not in everything_sent
     assert "8200" in everything_sent
+
+
+def test_every_route_with_an_id_is_tried_as_the_wrong_user(alice_resources):
+    """A new route that takes an id has to be added to the list above."""
+    tried = {
+        (method, re.sub(r"[0-9a-f-]{36}|(?<=/versions/)1", "{}", path))
+        for method, path, _, _ in cross_user_requests(alice_resources)
+    }
+    routes = {
+        (method.upper(), re.sub(r"{[^}]+}", "{}", path).removeprefix("/api/v1"))
+        for path, methods in app.openapi()["paths"].items()
+        for method in methods
+        if "{" in path
+    }
+    assert routes - tried == set()
