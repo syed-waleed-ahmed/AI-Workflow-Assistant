@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -30,6 +30,9 @@ interface ConflictDialogProps {
 export function ConflictDialog({ open, onOpenChange, onContinue }: ConflictDialogProps) {
   const [pending, setPending] = useState<Keep | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The buttons stay in reach of the keyboard while one of them works, so a second press of
+  // either is passed over here.
+  const working = useRef(false);
 
   const close = () => {
     setError(null);
@@ -37,6 +40,8 @@ export function ConflictDialog({ open, onOpenChange, onContinue }: ConflictDialo
   };
 
   const choose = async (keep: Keep) => {
+    if (working.current) return;
+    working.current = true;
     setPending(keep);
     setError(null);
     try {
@@ -45,9 +50,12 @@ export function ConflictDialog({ open, onOpenChange, onContinue }: ConflictDialo
     } catch (reason) {
       setError(errorMessage(reason, "The newest version could not be loaded. Please try again."));
     } finally {
+      working.current = false;
       setPending(null);
     }
   };
+  /** Whether a button has to wait because the other choice is being carried out. */
+  const waits = (own: Keep | null) => (pending !== null && pending !== own) || undefined;
 
   return (
     <AlertDialog open={open} onOpenChange={(next) => (next || pending ? undefined : close())}>
@@ -62,7 +70,8 @@ export function ConflictDialog({ open, onOpenChange, onContinue }: ConflictDialo
               </p>
               <p>
                 Load the newest version, and this page shows what was saved there. Undo then brings
-                your changes back. Or keep your changes, and they are saved over the other version.
+                your changes back. Or keep your changes: this page is saved as it is, and what was
+                changed elsewhere is replaced.
               </p>
             </div>
           </AlertDialogDescription>
@@ -74,21 +83,21 @@ export function ConflictDialog({ open, onOpenChange, onContinue }: ConflictDialo
         ) : null}
         <AlertDialogFooter className="sm:flex-wrap">
           <AlertDialogCancel asChild>
-            <Button variant="outline" disabled={pending !== null}>
+            <Button variant="outline" aria-disabled={waits(null)}>
               Decide later
             </Button>
           </AlertDialogCancel>
           <Button
             variant="outline"
             loading={pending === "ours"}
-            disabled={pending !== null}
+            aria-disabled={waits("ours")}
             onClick={() => void choose("ours")}
           >
             Keep my changes
           </Button>
           <Button
             loading={pending === "theirs"}
-            disabled={pending !== null}
+            aria-disabled={waits("theirs")}
             onClick={() => void choose("theirs")}
           >
             Load the newest version

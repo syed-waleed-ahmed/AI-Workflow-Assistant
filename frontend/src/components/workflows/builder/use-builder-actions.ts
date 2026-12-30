@@ -2,7 +2,7 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { ApiError, errorMessage } from "@/lib/api/client";
 import type { Run, Workflow } from "@/lib/api/types";
@@ -33,6 +33,19 @@ export function useBuilderActions({ workflowId, saver, onProblems, onConflict }:
   const shown = useShown();
   const [, startLeaving] = useTransition();
   const [action, setAction] = useState<Action | null>(null);
+  // The same, known at once: the buttons stay in reach of the keyboard while something is on its
+  // way, so a second press has to be passed over here.
+  const running = useRef<Action | null>(null);
+  useEffect(() => {
+    running.current = action;
+  }, [action]);
+  /** False when something else is on its way already. */
+  const begin = (next: Action): boolean => {
+    if (running.current) return false;
+    running.current = next;
+    setAction(next);
+    return true;
+  };
   const { mutateAsync: startTest } = useTestWorkflow(workflowId);
   const { mutateAsync: publishDraft } = usePublishWorkflow(workflowId);
   const { mutateAsync: startRun } = useStartRun(workflowId);
@@ -78,7 +91,7 @@ export function useBuilderActions({ workflowId, saver, onProblems, onConflict }:
   };
 
   const test = async (until: string | null) => {
-    setAction({ kind: "test", until });
+    if (!begin({ kind: "test", until })) return;
     const revision = await save("The test did not start, because the last changes are not saved.");
     if (revision === null) return setAction(null);
     try {
@@ -93,7 +106,7 @@ export function useBuilderActions({ workflowId, saver, onProblems, onConflict }:
   };
 
   const publish = async () => {
-    setAction({ kind: "publish" });
+    if (!begin({ kind: "publish" })) return;
     try {
       const revision = await save("Nothing was published, because the last changes are not saved.");
       if (revision === null) return;
@@ -118,7 +131,7 @@ export function useBuilderActions({ workflowId, saver, onProblems, onConflict }:
 
   /** `unpublished`: whether the draft has changes that the published version does not have. */
   const run = async (unpublished: boolean) => {
-    setAction({ kind: "run" });
+    if (!begin({ kind: "run" })) return;
     try {
       const started = await startRun();
       const note = unpublished

@@ -67,6 +67,8 @@ export function BuilderHeader({
   onResolve,
 }: BuilderHeaderProps) {
   const id = useId();
+  /** Whether an action has to wait because another one is on its way. */
+  const waits = (own: Busy) => (busy !== null && busy !== own) || undefined;
   return (
     <header className="flex flex-col gap-3">
       <BackLink href="/app/workflows">Workflows</BackLink>
@@ -102,8 +104,9 @@ export function BuilderHeader({
             onChange={(event) => onDescription(event.target.value)}
           />
         </div>
-        {/* Undo, Redo and Publish stay in reach of the keyboard when they have nothing to do:
-            a button that is switched off while it has the focus would drop the focus. */}
+        {/* The buttons stay in reach of the keyboard when they have nothing to do, and while
+            another action is on its way: a button that is switched off while it has the focus
+            would drop the focus. */}
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           <Button
             variant="ghost"
@@ -129,8 +132,9 @@ export function BuilderHeader({
             variant="outline"
             size="sm"
             aria-describedby={`${id}-test`}
+            aria-disabled={waits("test")}
             loading={busy === "test"}
-            disabled={busy !== null || empty}
+            disabled={empty}
             onClick={onTest}
           >
             {busy === "test" ? null : <FlaskConical aria-hidden="true" />}
@@ -139,9 +143,9 @@ export function BuilderHeader({
           <Button
             size="sm"
             aria-describedby={`${id}-version`}
-            aria-disabled={!unpublished || undefined}
+            aria-disabled={!unpublished || waits("publish")}
             loading={busy === "publish"}
-            disabled={busy !== null || empty}
+            disabled={empty}
             onClick={onPublish}
           >
             {busy === "publish" ? null : <Upload aria-hidden="true" />}
@@ -152,8 +156,8 @@ export function BuilderHeader({
               variant="outline"
               size="sm"
               aria-describedby={`${id}-version`}
+              aria-disabled={waits("run")}
               loading={busy === "run"}
-              disabled={busy !== null}
               onClick={onRun}
             >
               {busy === "run" ? null : <Play aria-hidden="true" />}

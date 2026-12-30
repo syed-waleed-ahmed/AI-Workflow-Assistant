@@ -34,6 +34,8 @@ export interface StepSettingsProps {
   /** Runs the draft up to this step. */
   onTest: () => void;
   testing: boolean;
+  /** Whether something else is on its way, so that a test cannot start right now. */
+  waiting?: boolean;
   onRemove: () => void;
 }
 
@@ -73,6 +75,7 @@ function Settings({
   onChange,
   onTest,
   testing,
+  waiting = false,
   onRemove,
   tool,
 }: StepSettingsProps & { tool?: ToolForm }) {
@@ -153,7 +156,13 @@ function Settings({
 
         <div className="space-y-2 border-t border-border pt-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <Button variant="outline" size="sm" loading={testing} onClick={onTest}>
+            <Button
+              variant="outline"
+              size="sm"
+              loading={testing}
+              aria-disabled={waiting || undefined}
+              onClick={onTest}
+            >
               {testing ? null : <FlaskConical aria-hidden="true" />}
               Test up to here
             </Button>

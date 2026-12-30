@@ -58,6 +58,7 @@ interface ShownStepProps {
   beside: boolean;
   edit: DraftEditor["edit"];
   testing: boolean;
+  waiting: boolean;
   onTest: (id: string) => void;
   onRemove: (id: string) => void;
 }
@@ -175,24 +176,28 @@ export function Builder({ workflow: read }: { workflow: Workflow }) {
 
   const unpublished = workflow.has_unpublished_changes || editor.unsavedSteps;
 
-  const settings = (step: WorkflowStep) => (
-    <ShownStep
-      key={step.id}
-      step={step}
-      steps={steps}
-      problems={problems}
-      outputs={outputs}
-      sources={sources}
-      beside={beside}
-      edit={edit}
-      testing={action?.kind === "test" && action.until === step.id}
-      onTest={(id) => void actions.test(id)}
-      onRemove={(id) => {
-        if (usersOf(steps, id).length > 0) setRemoving(id);
-        else want(remove(id));
-      }}
-    />
-  );
+  const settings = (step: WorkflowStep) => {
+    const testing = action?.kind === "test" && action.until === step.id;
+    return (
+      <ShownStep
+        key={step.id}
+        step={step}
+        steps={steps}
+        problems={problems}
+        outputs={outputs}
+        sources={sources}
+        beside={beside}
+        edit={edit}
+        testing={testing}
+        waiting={action !== null && !testing}
+        onTest={(id) => void actions.test(id)}
+        onRemove={(id) => {
+          if (usersOf(steps, id).length > 0) setRemoving(id);
+          else want(remove(id));
+        }}
+      />
+    );
+  };
 
   return (
     <PageContainer>
