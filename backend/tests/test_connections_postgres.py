@@ -14,11 +14,13 @@ import struct
 import threading
 import time
 import traceback
+import tracemalloc
 from collections.abc import Callable, Iterator
 from contextlib import suppress
 
 import pandas as pd
 import psycopg
+import pyarrow as pa
 import pytest
 from sqlalchemy.engine import make_url
 
@@ -50,7 +52,7 @@ def database(**changes) -> PostgresDetails:
 
 
 def column(oid: int, *values: str | None) -> pd.Series:
-    return _column([pd.Series(values[:2], dtype="str"), pd.Series(values[2:], dtype="str")], oid)
+    return _column([pa.array(values[:2], type=pa.string()), pa.array(values[2:], type=pa.string())], oid)
 
 
 @pytest.mark.parametrize(
@@ -101,7 +103,7 @@ class Cursor:
         return [("x", "y")] * count
 
 
-@pytest.mark.parametrize(("size", "later"), [(20, 10_000), (10_000, 104), (5_000_000, 1)])
+@pytest.mark.parametrize(("size", "later"), [(20, 50_000), (10_000, 104), (5_000_000, 1)])
 def test_large_rows_are_fetched_in_smaller_parts(size, later):
     ours, theirs = socket.socketpair()
     with ours, theirs:
@@ -298,8 +300,27 @@ def test_a_server_that_only_claims_to_be_postgresql(internet, monkeypatch):
     server = PgServer(READY + huge, then=b"x" * 65536)
     started = time.monotonic()
     error = sign_in(internet, server)
-    assert isinstance(error, StepError) and "more text than can be read" in str(error)
+    assert isinstance(error, StepError) and "too large to be read" in str(error)
     assert time.monotonic() - started < 4
+
+
+def test_notifications_are_not_kept(internet):
+    """Each one is small on its way and large in memory, and nobody asked for them."""
+    notification = pg_message(b"A", struct.pack("!i", 1) + b"name\0\0")
+    server = PgServer(READY + notification * 200_000 + fatal("XX000", "enough"))
+    tracemalloc.start()
+    try:
+        sign_in(internet, server)
+        assert tracemalloc.get_traced_memory()[1] < 5_000_000
+    finally:
+        tracemalloc.stop()
+
+
+@pytest.mark.parametrize("name", ["host=10.0.0.1 port=1 dbname=x", "postgresql://10.0.0.1:1/x", "a' host='10.0.0.1"])
+def test_the_name_of_a_database_is_nothing_but_a_name(internet, name):
+    server = PgServer(fatal("3D000", "no such database"))
+    sign_in(internet, server, database=name)
+    assert b"\0database\0" + name.encode() + b"\0" in server.received
 
 
 def test_a_silent_server_and_a_missing_one(internet):
@@ -427,11 +448,11 @@ def test_the_limits_of_a_result(query):
         ("SELECT n, n, n, n, n, n FROM generate_series(1, 834) n", "more than 833 rows with 6 columns"),
         ("SELECT * FROM pg_class", "columns. The limit is 20"),
         ("SELECT FROM pg_class", "no columns"),
-        ("SELECT repeat('x', 100000000) AS big", "more text than can be read"),
+        ("SELECT repeat('x', 100000000) AS big", "too large to be read"),
     ):
         with pytest.raises(StepError, match=said):
             query(sql)
-    with pytest.raises(StepError, match="more text than can be read"):
+    with pytest.raises(StepError, match="too large to be read"):
         query("SELECT repeat('x', 30000) AS big FROM generate_series(1, 900)", max_bytes=10_000_000)
 
 

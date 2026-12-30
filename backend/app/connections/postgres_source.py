@@ -2,7 +2,7 @@
 
 A query runs in a read-only transaction and through a cursor on the server, which has two effects:
 rows arrive in small parts, so the limits hold before the memory is full, and PostgreSQL itself
-refuses anything but one single SELECT. Nothing here tries to understand the SQL. What the query may
+refuses anything but a single SELECT. Nothing here tries to understand the SQL. What the query may
 read is decided by the database: the best sign-in is a user with SELECT on the needed tables only.
 
 The sign-in: a password in readable form is only ever given to a server whose certificate has
@@ -20,11 +20,14 @@ import certifi
 import numpy as np
 import pandas as pd
 import psycopg
+import pyarrow as pa
 from psycopg.adapt import AdaptersMap, Buffer, Loader
 
 from app.connections.details import Details, PostgresDetails
 from app.connections.network import CONNECT_SECONDS, INTERNET, Deadline, Network
 from app.connections.relay import Relay
+from app.core import capacity
+from app.core.config import get_settings
 from app.utils.file_validation import clean_column_names
 from app.utils.plain_text import without_control_characters
 from app.workflows.errors import StepError, TransientError
@@ -32,11 +35,15 @@ from app.workflows.errors import StepError, TransientError
 # For the whole visit, and for each statement on the server.
 QUERY_SECONDS = 120.0
 STATEMENT_SECONDS = 60
-MAX_ANSWER_BYTES = 64 * 1024 * 1024
-MAX_PART_BYTES = 16 * 1024 * 1024
+# How much may arrive, compared with the size of an upload. The same table takes about half as much
+# again as in a CSV file, because every value travels with its length.
+ANSWER_PER_UPLOAD = 3
+MAX_PART_BYTES = 8 * 1024 * 1024
+# How long the result waits for memory that another request is using.
+_WAIT_SECONDS = 120
 # How much is asked for at once. The size of the rows is known only after the first few.
 _FIRST_ROWS = 10
-_CELLS_AT_ONCE = 20_000
+_CELLS_AT_ONCE = 100_000
 _BYTES_AT_ONCE = 1024 * 1024
 _MAX_ERROR = 300
 _LARGEST_EXACT_FLOAT = 2**53
@@ -83,13 +90,15 @@ def run_query(
     max_cells: int,
     network: Network = INTERNET,
     seconds: float = QUERY_SECONDS,
-    max_bytes: int = MAX_ANSWER_BYTES,
+    max_bytes: int | None = None,
 ) -> pd.DataFrame:
-    """The result of one SELECT, with the types that the same table would have as an upload."""
+    """The result of one SELECT. The columns have the types that the database declares, in the form
+    in which a file would have them: whole numbers, floats, dates, yes and no, and text."""
     if not sql.strip():
         raise StepError("The step has no query.")
     if "\0" in sql:
         raise StepError("The query contains a character that SQL cannot have.")
+    max_bytes = max_bytes or ANSWER_PER_UPLOAD * get_settings().max_upload_bytes
     with _signed_in(details, network, seconds, max_bytes) as (connection, relay):
         connection.read_only = True
         for setting in (
@@ -108,22 +117,27 @@ def run_query(
                 raise StepError(f"The query gives {len(columns):,} columns. The limit is {max_columns:,}.")
             most = min(max_rows, max_cells // len(columns))
             limit = f"{most:,} rows" + (f" with {len(columns):,} columns" if most < max_rows else "")
-            parts: list[list[pd.Series]] = []
+            texts: list[list[pa.Array]] = [[] for _ in columns]
             count = 0
             for part in _parts(cursor, relay, len(columns)):
                 count += len(part[0])
                 if count > most:
                     raise StepError(f"The query gives more than {limit}, which is the limit. Add a condition.")
-                parts.append(part)
-    types = [column.type_code for column in columns]
-    frame = pd.concat([_column([part[i] for part in parts], oid) for i, oid in enumerate(types)], axis=1)
+                for pieces, piece in zip(texts, part, strict=True):
+                    pieces.append(piece)
+    typed: dict[int, pd.Series] = {}
+    with capacity.parsing.hold(wait_seconds=_WAIT_SECONDS):
+        for place, column in enumerate(columns):
+            typed[place] = _column(texts[place], column.type_code)
+            texts[place] = []  # one column after the other, so that the memory never holds everything twice
+        frame = pd.DataFrame(typed, copy=False)
     frame.columns = pd.Index([column.name for column in columns])
     return clean_column_names(frame)
 
 
-def check(details: PostgresDetails, *, network: Network = INTERNET) -> str:
+def check(details: PostgresDetails, *, network: Network = INTERNET, seconds: float) -> str:
     """Sign in and out again, and say what was found."""
-    with _signed_in(details, network, 3 * CONNECT_SECONDS, MAX_PART_BYTES) as (connection, _):
+    with _signed_in(details, network, seconds, MAX_PART_BYTES) as (connection, _):
         row = connection.execute(b"SELECT current_setting('is_superuser', true)").fetchone()
     found = f"Signed in to {details.target}."
     if row and row[0] == "on":
@@ -149,6 +163,8 @@ def _signed_in(
             connection = _connect(details, relay.port)
         except psycopg.Error as exc:
             raise _why_no_sign_in(str(exc), details) from None
+        # Without a handler the library would keep every notification, however many a server sends.
+        connection.add_notify_handler(lambda _notification: None)
         try:
             yield connection, relay
         except psycopg.Error as exc:
@@ -160,11 +176,11 @@ def _signed_in(
 
 
 def _connect(details: PostgresDetails, port: int) -> _Connection:
-    security = {
+    ways: dict[str, dict[str, Any]] = {
         "verified": {"sslmode": "verify-full", "sslrootcert": certifi.where()},
         "encrypted": {"sslmode": "require", "require_auth": "!password"},
         "off": {"sslmode": "disable", "require_auth": "!password"},
-    }[details.tls]
+    }
     return psycopg.Connection.connect(
         host=details.host,  # for the certificate; the connection goes to `hostaddr`
         hostaddr="127.0.0.1",
@@ -181,7 +197,7 @@ def _connect(details: PostgresDetails, port: int) -> _Connection:
         # Prepared statements get lost behind a connection pooler.
         prepare_threshold=None,
         context=_all_as_text(),
-        **security,
+        **ways[details.tls],
     )
 
 
@@ -207,8 +223,7 @@ def _why_no_result(exc: psycopg.Error, relay: Relay, details: PostgresDetails) -
     code = exc.sqlstate or ""
     if relay.problem == "size":
         return StepError(
-            "The result holds more text than can be read at once. Select fewer rows, or leave out the columns "
-            "with long texts."
+            "The result is too large to be read. Select fewer rows or columns, or leave out those with long texts."
         )
     if relay.problem == "time" or code == "57014":
         return StepError("The query took too long and was stopped. Let it read fewer rows.")
@@ -231,7 +246,7 @@ def _shown(said: str, details: PostgresDetails) -> str:
 # ---------------------------------------------------------------- the result
 
 
-def _parts(cursor: psycopg.ServerCursor[_Row], relay: Relay, width: int) -> Iterator[list[pd.Series]]:
+def _parts(cursor: psycopg.ServerCursor[_Row], relay: Relay, width: int) -> Iterator[list[pa.Array]]:
     """The columns of the rows that arrive together, until there are no more."""
     size = _FIRST_ROWS
     while True:
@@ -239,15 +254,16 @@ def _parts(cursor: psycopg.ServerCursor[_Row], relay: Relay, width: int) -> Iter
         before = relay.received
         rows = cursor.fetchmany(size)
         if rows:
-            yield [pd.Series(values, dtype="str") for values in zip(*rows, strict=True)]
+            # Arrow keeps the texts of a column in one piece of memory, without an object for each.
+            yield [pa.array(values, type=pa.string()) for values in zip(*rows, strict=True)]
         if len(rows) < size:
             return
         bytes_per_row = max(1, (relay.received - before) // len(rows))
         size = max(1, min(_CELLS_AT_ONCE // width, _BYTES_AT_ONCE // bytes_per_row))
 
 
-def _column(parts: Sequence[pd.Series], oid: int) -> pd.Series:
-    texts = pd.concat(parts, ignore_index=True) if parts else pd.Series([], dtype="str")
+def _column(pieces: Sequence[pa.Array], oid: int) -> pd.Series:
+    texts = pd.Series(pd.array(pa.chunked_array(pieces, type=pa.string()), dtype="str"))
     if oid in _WHOLE_NUMBERS or oid in _NUMBERS:
         return _numbers(texts, keep_exact=oid in _WHOLE_NUMBERS)
     if oid == _BOOLEAN:

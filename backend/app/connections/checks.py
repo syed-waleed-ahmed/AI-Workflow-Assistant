@@ -17,14 +17,15 @@ from app.connections.http_client import Broken, reach, request
 from app.connections.network import INTERNET, Network
 from app.workflows.errors import StepError, TransientError
 
-_SECONDS = 20.0
+# Somebody is waiting for the answer, and a thread of the web server with them.
+SECONDS = 15.0
 _MAX_BYTES = 1024 * 1024
 
 
 def check(details: Details, *, network: Network = INTERNET) -> str:
     """A sentence about what works. Raises `StepError` or `TransientError` about what does not."""
     if isinstance(details, PostgresDetails):
-        return postgres_source.check(details, network=network)
+        return postgres_source.check(details, network=network, seconds=SECONDS)
     if isinstance(details, EmailDetails):
         return _check_email(details, network)
     if isinstance(details, SlackDetails):
@@ -45,7 +46,7 @@ def _check_email(details: EmailDetails, network: Network) -> str:
         reply = request(
             "GET",
             httpx.URL(f"{RESEND_URL}/domains"),
-            seconds=_SECONDS,
+            seconds=SECONDS,
             max_bytes=_MAX_BYTES,
             headers=resend_login(details),
             network=network,

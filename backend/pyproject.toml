@@ -30,7 +30,7 @@ plugins = ["pydantic.mypy"]
 files = ["app"]
 
 [[tool.mypy.overrides]]
-module = ["fpdf.*", "boto3.*", "botocore.*", "langchain_groq.*", "groq.*", "sentry_sdk.*", "itsdangerous.*", "charset_normalizer.*", "openpyxl.*"]
+module = ["fpdf.*", "boto3.*", "botocore.*", "langchain_groq.*", "groq.*", "sentry_sdk.*", "itsdangerous.*", "charset_normalizer.*", "openpyxl.*", "pyarrow.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
