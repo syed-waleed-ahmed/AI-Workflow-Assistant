@@ -46,7 +46,8 @@ backend/
     exports/           reports as Markdown, PDF, Excel and CSV files
     agents/            LangGraph graph of an analysis, model gateway, prompts, evidence, verification
     tools/             deterministic pandas analytics (no LLM calls)
-    workflows/         definition of a workflow, validation, planning, engine and step runners
+    workflows/         definition of a workflow, validation, planning, engine, step runners, and
+                       the schedules and webhook signatures of triggers
     connections/       encrypted sign-in details, and everything that leaves for a connected service
     workers/           background job runners for analyses and for workflow steps
     utils/             upload validation, column types, DataFrame helpers
@@ -101,6 +102,8 @@ accepted by the upload route only.
 | `run_starts` | One row per start and per new try of a run, for the daily limit. Deleting runs does not remove them. |
 | `deliveries` | One message of a deliver step: where it went, and whether it arrived. |
 | `connections` | Sign-in details of a service the user connected, encrypted. |
+| `triggers` | What starts runs of a workflow without a person: a schedule, the address of a webhook, or the name of an upload. |
+| `trigger_events` | A hash of each request that a webhook accepted in the last day, so that a repeat starts nothing. |
 
 All user-owned tables cascade from `users`. Deleting a dataset sets `analyses.dataset_id` to
 null and keeps the analysis and its reports, which carry a snapshot of the dataset name.
@@ -349,10 +352,56 @@ the data is gone instead of reading it again under an approval that was given fo
 **Tests.** A test runs the draft, or its steps up to a chosen one, with real data. A deliver step in
 a test fills in its message and sends nothing.
 
+**Triggers** (`app/services/trigger_service.py`). A published workflow can have triggers of three
+kinds: a schedule, a webhook, and the upload of a dataset with a certain name. Whatever the kind, a
+start goes through the function that starts a run by hand, with its limits, and the run records
+which trigger started it. A trigger starts nothing while a run that it started before is still
+going. What cannot be started is skipped and not queued: the trigger keeps a note that says when
+and why.
+
+- **Schedules** (`schedule.py`) name a time on the clocks of a time zone: every hour at a minute,
+  every day, every week on a weekday, or every month on a day. `next_run` is a function of the
+  schedule and a moment and reads no clock, so the rules for clock changes are in one place and
+  can be tried for any date: a time that the clocks skip is due at the instant of the change, a
+  time that comes twice is due the first time, and a month without the day runs on its last day.
+  The worker looks for due schedules in every round of its light lane. Moving a schedule on to
+  its next time is a conditional `UPDATE` in the transaction that creates the run, so two servers
+  that see the same time start one run, and a schedule has moved on exactly when its run exists.
+  However many of its times have passed, there is one run. It stands for the last of them and
+  says how late it is.
+- **A host that sleeps.** The free instance stops after some minutes without a request, and a
+  thread inside it cannot wake it. A schedule that falls into the sleep runs when the server next
+  wakes up. `SCHEDULES_EXACT` tells the interface whether this server is awake at every minute,
+  and nothing else depends on it.
+- **Webhooks** (`webhook_auth.py`). The address is `/api/v1/hooks/<token>`. The table stores the
+  SHA-256 of the token, so finding the trigger is one indexed query, and a copy of the database
+  gives nobody an address. The route has no sign-in. Its lookup and its rate limits run before the
+  body is read. A webhook requires a signature unless its owner says otherwise, and it is the
+  signature that a deliver step puts on a webhook message: `app/utils/webhook_signature.py` holds
+  the one function that both sides call, so one workflow can start another and the two cannot come
+  to differ. The body is used for the signature only, and nothing of it is handed to the run.
+- **Repeats.** `trigger_events` holds a hash for each accepted request: of its signature, and of
+  its `Idempotency-Key` if it carries one. Trigger and hash are the primary key, so of two equal
+  requests at the same moment the database refuses one. The worker deletes rows that are older
+  than a day. A key counts for the address it came to, and apart for signed and unsigned requests.
+  The price is that a repeat runs a second time when the address was replaced, or the signature
+  became required, in between. The gain is that nobody who once had the address or an old secret
+  can leave a key behind that silences a later request.
+- **Uploads.** After an upload is stored, the triggers of the account that wait for a dataset of
+  that name start their runs. The upload has succeeded whatever happens there. A table that a run
+  made is not an upload, or a workflow could start itself again and again.
+- **Triggers that keep failing** (`pause.py`). When a run ends as failed, the engine looks at the
+  last runs of its trigger in the same transaction. Five failures in a row since the trigger was
+  last switched on switch it off, with a note; a run that succeeded or was cancelled breaks the
+  row. Otherwise a schedule with a broken step would use up the runs of its owner day after day.
+- **Locks.** A start holds the account, then the workflow, then the trigger. That is the order in
+  which the deletion of an account or of a workflow reaches them, so a start and a deletion at the
+  same moment cannot wait for each other.
+
 **Limits.** A workflow has at most 50 steps and 10 conditions. The settings allow each account 50
-workflows, 20 connections, 3 runs at a time and 100 starts or new tries in 24 hours, and keep its
-newest 500 runs that have ended. The daily count is kept in `run_starts`, so deleting runs does not
-reset it.
+workflows, 20 connections, 20 triggers of which 5 for one workflow, 3 runs at a time and 100 starts
+or new tries in 24 hours, and keep its newest 500 runs that have ended. The daily count is kept in
+`run_starts`, so deleting runs does not reset it.
 
 Left out, with the reasons:
 
@@ -364,6 +413,10 @@ Left out, with the reasons:
   nothing in this system does.
 - **Several agents.** One agent with tools answers the questions; several would spend more model
   requests on each of them.
+- **Cron expressions.** The four kinds of schedule can each be said in one sentence and checked
+  completely. None runs more often than every hour, and 100 starts a day would not carry more.
+- **The body of a webhook request as input.** A request starts a run and hands it nothing, so no
+  text from outside enters a workflow by that way.
 
 ## Connections
 

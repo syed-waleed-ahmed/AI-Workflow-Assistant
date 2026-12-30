@@ -48,7 +48,8 @@ in a report.
 
 Every state-changing request authenticated by cookie must carry an `X-CSRF-Token` header equal
 to the readable `awa_csrf` cookie (double-submit). A page on another origin can neither read
-the cookie nor set the header. CORS never allows credentials.
+the cookie nor set the header. CORS never allows credentials. The address of a webhook trigger
+reads no cookie at all: its token and its signature decide what it accepts.
 
 ### Authorisation and tenant isolation
 
@@ -118,9 +119,9 @@ A cell can contain text that reads like an instruction. Defences, in order of st
 The third layer reduces the chance that a model follows injected text; it cannot make it
 impossible. The first two do not depend on the model behaving.
 
-### Workflows and connections
+### Workflows, connections and triggers
 
-Workflows and connections exist only while `WORKFLOWS_ENABLED` is on. Without it their routes
+Workflows, connections and triggers exist only while `WORKFLOWS_ENABLED` is on. Without it their routes
 answer 404.
 
 **What a workflow does is written by its author.** A workflow is a list of steps of seven fixed
@@ -168,6 +169,37 @@ receiver can refuse a forged or a replayed one. A message is stored before it le
 not certain whether it arrived, the step stops and says so, and only a person can decide to send it
 again.
 
+**What starts a run without a person.** A trigger is a schedule, a webhook or the upload of a
+dataset with a certain name. It starts the published version and nothing else, it is counted and
+limited like a start by hand, and it starts nothing while a run that it started before is still
+going. What it cannot start is skipped and not made up for later, and the trigger says when and
+why. A schedule whose times passed while the server slept starts one run, which says how late it
+is. Five failed runs in a row switch a trigger off until its owner switches it on again. A table
+that a run has made is not an upload, so a workflow does not start itself through its own result.
+
+**The address of a webhook.** A webhook trigger listens on an address that ends in a token of 32
+random bytes. The token is shown once, when the trigger is created or its address is replaced, and
+only its SHA-256 is stored. The route needs no sign-in, because its senders are other programs. An
+address that does not exist, one that is switched off and a server without workflows give the same
+404. The body can be 64 KB and is used for the signature only: nothing of it reaches the run, so a
+sender cannot put values into a workflow. The token is left out of the request log and of error
+reports.
+
+**Signatures and repeats.** A webhook requires a signature unless its owner has said otherwise: an
+HMAC-SHA256 over the timestamp and the body, with a secret that is made with the address, shown
+once and stored encrypted like the details of a connection. It is the signature that a webhook
+message of a workflow carries, so one workflow can start another. The signature is compared in
+constant time and before the time is looked at, and a timestamp that is more than 300 seconds off
+is refused. An accepted request is remembered for at least 24 hours by its signature and, if it
+has one, by its `Idempotency-Key`. A request with a known signature or a known key starts nothing
+and is answered as a repeat, so a message that is sent again under its key starts no second run.
+The key is looked at only after the signature has been accepted, it counts for the address it was
+sent to, and a key left by an unsigned request means nothing once a signature is required. It is
+not part of what is signed. A refused request leaves nothing behind. Without a signature, whoever
+has the address can start runs within the limits, and only a request that carries an
+`Idempotency-Key` is recognised as a repeat. A server without `CREDENTIALS_KEYS` cannot store a
+signing secret, so there a webhook can only be set up without a signature.
+
 ### Limits of verification
 
 A figure counts as *checked* only if a result its section cites has that value, in the same unit
@@ -214,6 +246,10 @@ spreadsheet applications from executing them as formulas.
 | Starts and new tries of runs per user per 24 h | 100 | `DAILY_RUN_LIMIT` |
 | Runs of one user at the same time | 3 | `MAX_ACTIVE_RUNS_PER_USER` |
 | Ended runs kept per user / days their tables are kept | 500 / 14 | `MAX_RUNS_KEPT_PER_USER`, `RUN_DATA_DAYS` |
+| Triggers per workflow / per user | 5 / 20 | `MAX_TRIGGERS_PER_WORKFLOW`, `MAX_TRIGGERS_PER_USER` |
+| Shortest schedule | every hour | fixed |
+| Requests per minute to one webhook address | 30 | `WEBHOOK_REQUESTS_PER_MINUTE` |
+| Requests per minute to unknown webhook addresses, per client address | 20 | fixed |
 | Recipients of an email | 10 | fixed |
 | Trials of a connection per minute per user | 10 | fixed |
 
@@ -245,7 +281,8 @@ is read from the right for `TRUSTED_PROXY_HOPS` entries.
   database, or local-disk storage.
 - Logs contain ids, paths, status codes and timings. Request bodies, cookies, query strings
   and dataset contents are not logged, and log fields whose names suggest a secret are
-  redacted.
+  redacted. The token in the address of a webhook trigger is replaced by `[redacted]` in the
+  request log and in error reports.
 
 ### Dependencies
 
@@ -300,6 +337,10 @@ Slack channel, the author's webhook, or Resend for an email, with the user's own
 | Sign-in details encrypted, bound to their connection and never returned | Implemented | `test_connections_details.py`, `test_api_connections.py` |
 | Values in messages neutralised | Implemented | `test_workflow_values.py` |
 | Webhook messages signed; no message sent twice without a person | Implemented | `test_connections_delivery.py`, `test_workflow_engine.py` |
+| A trigger starts the published version only, within the limits of a start by hand | Implemented | `test_trigger_service.py` |
+| Webhook addresses stored as a hash and kept out of logs; signature required unless the owner says otherwise | Implemented | `test_api_triggers.py`, `test_webhook_auth.py` |
+| A repeated webhook request starts nothing again | Implemented | `test_api_triggers.py`, `test_trigger_service.py` |
+| A trigger whose runs keep failing is switched off | Implemented | `test_trigger_service.py` |
 
 ## Not implemented
 
@@ -312,6 +353,8 @@ Slack channel, the author's webhook, or Resend for an email, with the user's own
 - **A list of allowed receivers.** A webhook can post to any public https server its author
   enters. The limits on runs bound how often.
 - **Approval by somebody else.** A workflow belongs to one account, and its owner approves.
+- **A stop for workflows that start each other.** Two workflows can start each other through a
+  webhook message and a webhook trigger. The limits on runs bound how often.
 - **Audit log** of account and data access.
 - **Distributed rate limiting.** The limiter is in-process, which is correct for one instance
   and must be replaced before running several.
