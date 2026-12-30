@@ -13,15 +13,16 @@ import pandas as pd
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core import capacity
 from app.core.config import get_settings
-from app.core.db import count_rows
+from app.core.db import count_rows, lock_row
 from app.core.exceptions import (
     NotFoundError,
     PayloadTooLargeError,
     QuotaExceededError,
     ServiceUnavailableError,
 )
-from app.models import Dataset
+from app.models import Dataset, User
 from app.services.storage_service import ObjectNotFoundError, StorageError, get_storage
 from app.tools.dataset_overview import profile_dataframe
 from app.utils.dataframe_utils import frame_to_table
@@ -101,6 +102,15 @@ def list_datasets(db: Session, user_id: uuid.UUID, limit: int, offset: int) -> t
     return list(rows), total
 
 
+def _enforce_dataset_limit(db: Session, user_id: uuid.UUID) -> None:
+    limit = get_settings().max_datasets_per_user
+    if dataset_count(db, user_id) >= limit:
+        raise QuotaExceededError(
+            f"You have reached the limit of {limit} datasets. Delete one to upload another.",
+            code="dataset_limit_reached",
+        )
+
+
 def create_dataset(
     db: Session,
     user_id: uuid.UUID,
@@ -114,25 +124,27 @@ def create_dataset(
     settings = get_settings()
     if len(content) > settings.max_upload_bytes:
         raise PayloadTooLargeError(f"Files are limited to {settings.max_upload_mb} MB.", code="file_too_large")
-    if dataset_count(db, user_id) >= settings.max_datasets_per_user:
-        raise QuotaExceededError(
-            f"You have reached the limit of {settings.max_datasets_per_user} datasets. Delete one to upload another.",
-            code="dataset_limit_reached",
-        )
+    _enforce_dataset_limit(db, user_id)  # before the file is parsed, to save the work
+    db.commit()  # parsing can take a while; do not keep a database connection for it
 
     display_name = safe_display_name(filename)
-    parsed = parse_upload(
-        display_name,
-        content,
-        sheet=sheet,
-        max_rows=settings.max_rows,
-        max_columns=settings.max_columns,
-        max_cells=settings.max_cells,
-    )
-    buffer = io.BytesIO()
-    parsed.frame.to_parquet(buffer, engine="pyarrow", compression="zstd", index=False)
-    payload = buffer.getvalue()
+    with capacity.parsing.hold():
+        parsed = parse_upload(
+            display_name,
+            content,
+            sheet=sheet,
+            max_rows=settings.max_rows,
+            max_columns=settings.max_columns,
+            max_cells=settings.max_cells,
+        )
+        buffer = io.BytesIO()
+        parsed.frame.to_parquet(buffer, engine="pyarrow", compression="zstd", index=False)
+        payload = buffer.getvalue()
+        profile = profile_dataframe(parsed.frame, parsed.notes)
 
+    # Again with the account locked: another upload may have finished in the meantime.
+    lock_row(db, User, user_id)
+    _enforce_dataset_limit(db, user_id)
     if storage_used_bytes(db, user_id) + len(payload) > settings.user_storage_quota_bytes:
         raise QuotaExceededError(
             f"This upload would exceed your {settings.user_storage_quota_mb} MB storage quota. "
@@ -166,7 +178,7 @@ def create_dataset(
         stored_size_bytes=len(payload),
         row_count=len(parsed.frame),
         column_count=int(parsed.frame.shape[1]),
-        profile=profile_dataframe(parsed.frame, parsed.notes),
+        profile=profile,
     )
     db.add(dataset)
     try:
@@ -183,20 +195,25 @@ def create_dataset(
     return dataset
 
 
-def load_frame(dataset: Dataset) -> pd.DataFrame:
+def load_frame(dataset: Dataset, *, wait_seconds: float | None = None) -> pd.DataFrame:
     """Load a dataset's rows. The returned frame is shared: do not modify it in place."""
     cached = frame_cache.get(dataset.storage_key)
     if cached is not None:
         return cached
-    try:
-        payload = get_storage().get(dataset.storage_key)
-    except ObjectNotFoundError as exc:
-        raise NotFoundError("The file for this dataset is no longer available.") from exc
-    except StorageError as exc:
-        raise ServiceUnavailableError("File storage is temporarily unavailable. Please try again.") from exc
-    frame = pd.read_parquet(io.BytesIO(payload), engine="pyarrow")
-    frame_cache.put(dataset.storage_key, frame)
-    return frame
+    with capacity.parsing.hold(wait_seconds=wait_seconds):
+        # Another request may have loaded it while this one waited.
+        cached = frame_cache.get(dataset.storage_key)
+        if cached is not None:
+            return cached
+        try:
+            payload = get_storage().get(dataset.storage_key)
+        except ObjectNotFoundError as exc:
+            raise NotFoundError("The file for this dataset is no longer available.") from exc
+        except StorageError as exc:
+            raise ServiceUnavailableError("File storage is temporarily unavailable. Please try again.") from exc
+        frame = pd.read_parquet(io.BytesIO(payload), engine="pyarrow")
+        frame_cache.put(dataset.storage_key, frame)
+        return frame
 
 
 def preview(dataset: Dataset, limit: int, offset: int) -> dict[str, Any]:

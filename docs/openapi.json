@@ -3047,6 +3047,22 @@
       },
       "UsageOut": {
         "properties": {
+          "analyses_available": {
+            "type": "boolean",
+            "title": "Analyses Available"
+          },
+          "analyses_available_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Analyses Available At"
+          },
           "analyses_today": {
             "type": "integer",
             "title": "Analyses Today"
@@ -3094,6 +3110,8 @@
         },
         "type": "object",
         "required": [
+          "analyses_available",
+          "analyses_available_at",
           "analyses_today",
           "daily_analysis_limit",
           "analyses_total",

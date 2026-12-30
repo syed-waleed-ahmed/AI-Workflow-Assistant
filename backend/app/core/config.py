@@ -65,6 +65,10 @@ class Settings(BaseSettings):
     frame_cache_mb: int = 160
 
     # --- analysis limits ---
+    # Requests to the AI model that all accounts together may cause in 24 hours; 0 for no limit.
+    # Groq's free tier allows a fixed number a day, and without this a few accounts could use it up
+    # and leave everyone else with analyses that stop half-way.
+    daily_model_call_limit: int = 100
     daily_analysis_limit: int = 10
     max_concurrent_analyses_per_user: int = 1
     worker_concurrency: int = 1
@@ -119,6 +123,11 @@ class Settings(BaseSettings):
     @property
     def max_upload_bytes(self) -> int:
         return self.max_upload_mb * 1024 * 1024
+
+    @property
+    def model_calls_per_analysis(self) -> int:
+        """The most requests a normal turn makes: the plan, the tool rounds, the report and its correction."""
+        return self.max_agent_rounds + 3
 
     @property
     def user_storage_quota_bytes(self) -> int:

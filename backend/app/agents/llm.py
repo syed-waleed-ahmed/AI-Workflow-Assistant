@@ -16,7 +16,7 @@ import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Protocol, TypeVar
+from typing import Any, Literal, Protocol, TypeVar
 
 from langchain_core.messages import AIMessage, BaseMessage
 from pydantic import BaseModel, ValidationError
@@ -70,6 +70,18 @@ class Usage:
         return self.prompt_tokens + self.completion_tokens
 
 
+@dataclass(frozen=True)
+class CallRecord:
+    """One request to the model and what it used."""
+
+    model: str
+    outcome: Literal["answered", "failed"]
+    duration_ms: int
+    prompt_tokens: int = 0
+    cached_tokens: int = 0
+    completion_tokens: int = 0
+
+
 @dataclass
 class RunControl:
     """Deadline, cancellation and progress hooks shared by everything in one analysis run."""
@@ -77,6 +89,7 @@ class RunControl:
     deadline: float  # time.monotonic() value
     is_cancelled: Callable[[], bool] = lambda: False
     on_wait: Callable[[float], None] = lambda _seconds: None
+    on_call: Callable[[CallRecord], None] = lambda _record: None
 
     def check(self) -> None:
         if self.is_cancelled():
@@ -150,21 +163,32 @@ class GroqGateway:
             **kwargs,
         )
 
-    def _record(self, message: AIMessage | None) -> None:
-        self.usage.llm_calls += 1
+    def _answered(self, output: Any, duration_ms: int, control: RunControl) -> None:
+        message = output.get("raw") if isinstance(output, dict) else output
         metadata = getattr(message, "usage_metadata", None) or {}
-        self.usage.prompt_tokens += int(metadata.get("input_tokens", 0))
-        self.usage.completion_tokens += int(metadata.get("output_tokens", 0))
+        prompt, completion = int(metadata.get("input_tokens", 0)), int(metadata.get("output_tokens", 0))
+        self.usage.llm_calls += 1
+        self.usage.prompt_tokens += prompt
+        self.usage.completion_tokens += completion
+        cached = int((metadata.get("input_token_details") or {}).get("cache_read", 0))
+        control.on_call(CallRecord(self.model_name, "answered", duration_ms, prompt, cached, completion))
 
     def _call(self, invoke: Callable[[Any], Any], max_tokens: int, control: RunControl) -> Any:
         import groq
+
+        def _failed() -> None:
+            # Counted as well: the provider may have counted the request before it went wrong.
+            control.on_call(CallRecord(self.model_name, "failed", round((time.monotonic() - started) * 1000)))
 
         transient_failures = 0
         while True:
             control.check()
             timeout = max(5.0, min(90.0, control.remaining()))
+            started = time.monotonic()
             try:
-                return invoke(self._client(max_tokens, timeout))
+                output = invoke(self._client(max_tokens, timeout))
+                self._answered(output, round((time.monotonic() - started) * 1000), control)
+                return output
             except groq.RateLimitError as exc:
                 wait = _retry_after_seconds(exc) + 1.0
                 if wait > self._settings.llm_max_rate_limit_wait_seconds or wait >= control.remaining():
@@ -178,6 +202,7 @@ class GroqGateway:
                 logger.error("llm configuration rejected", extra={"status": getattr(exc, "status_code", None)})
                 raise LLMConfigurationError("The AI model is not available with the current configuration.") from exc
             except groq.APIStatusError as exc:
+                _failed()
                 status = getattr(exc, "status_code", 0)
                 if status == 413:
                     raise LLMError("The analysis context grew too large for the AI model's request limit.") from exc
@@ -188,6 +213,7 @@ class GroqGateway:
                     raise LLMError("The AI model returned an error. Please try again.") from exc
                 control.sleep(2.0 * transient_failures)
             except (groq.APIConnectionError, groq.APITimeoutError) as exc:
+                _failed()
                 transient_failures += 1
                 if transient_failures > 2:
                     raise LLMError("The AI model could not be reached. Please try again.") from exc
@@ -200,7 +226,6 @@ class GroqGateway:
             return (client.bind_tools(tools) if tools else client).invoke(messages)
 
         response = self._call(_invoke, max_tokens, control)
-        self._record(response)
         if not isinstance(response, AIMessage):
             raise LLMError("The AI model returned an unexpected response.")
         return response
@@ -216,7 +241,6 @@ class GroqGateway:
         last_error: Exception | None = None
         for _attempt in range(2):
             output = self._call(_invoke, max_tokens, control)
-            self._record(output.get("raw"))
             parsed = output.get("parsed")
             if isinstance(parsed, schema):
                 return parsed

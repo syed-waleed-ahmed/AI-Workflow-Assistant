@@ -6,6 +6,8 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.utils.plain_text import without_control_characters
+
 _EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,255}\.[^@\s.]{2,}$")
 MIN_PASSWORD_LENGTH = 10
 MAX_PASSWORD_LENGTH = 128
@@ -23,13 +25,13 @@ def _validate_password(value: str) -> str:
 
 def _normalise_email(value: str) -> str:
     email = value.strip().lower()
-    if len(email) > 320 or not _EMAIL.fullmatch(email):
+    if len(email) > 320 or not email.isprintable() or not _EMAIL.fullmatch(email):
         raise ValueError("Enter a valid email address.")
     return email
 
 
 def _clean_name(value: str) -> str:
-    cleaned = " ".join(value.split())
+    cleaned = " ".join(without_control_characters(value).split())
     if not cleaned:
         raise ValueError("Enter your name.")
     return cleaned
@@ -79,6 +81,9 @@ class DeleteAccountRequest(BaseModel):
 
 
 class UsageOut(BaseModel):
+    # False while the AI model's daily allowance, which all accounts share, is used up.
+    analyses_available: bool
+    analyses_available_at: datetime | None
     analyses_today: int
     daily_analysis_limit: int
     analyses_total: int

@@ -11,7 +11,8 @@ from sqlalchemy import select
 from app.agents.llm import LLMError
 from app.core.db import session_scope, utcnow
 from app.models import Analysis, AnalysisEvent, Report, UsageRecord
-from app.workers.analysis_worker import STALE_AFTER_SECONDS, worker
+from app.workers.analysis_worker import worker
+from app.workers.lease import STALE_AFTER_SECONDS
 from tests.conftest import AGGREGATE_BY_REGION, DONE, batch, simple_draft
 
 QUESTION = "Which region has the most revenue?"
@@ -255,7 +256,7 @@ def test_two_workers_cannot_claim_the_same_job(alice, dataset_id, scripted):
     first = worker._claim()
     assert first is not None and worker._claim() is None
     with session_scope() as db:
-        analysis = db.get(Analysis, first)
+        analysis = db.get(Analysis, first.row_id)
         assert analysis.status == "running" and analysis.attempts == 1
 
 
@@ -264,7 +265,7 @@ def test_interrupted_job_is_requeued_once_then_failed(alice, dataset_id, scripte
     analysis_id = uuid.UUID(start(alice, dataset_id).json()["id"])
 
     def simulate_crash() -> None:
-        assert worker._claim() == analysis_id  # a worker took the job and then died
+        assert worker._claim().row_id == analysis_id  # a worker took the job and then died
         with session_scope() as db:
             db.get(Analysis, analysis_id).heartbeat_at = utcnow() - timedelta(seconds=STALE_AFTER_SECONDS + 5)
         worker.recover_stale()
@@ -283,7 +284,7 @@ def test_a_live_job_is_not_treated_as_stale(alice, dataset_id, scripted):
     claimed = worker._claim()
     worker.recover_stale()
     with session_scope() as db:
-        assert db.get(Analysis, claimed).status == "running"
+        assert db.get(Analysis, claimed.row_id).status == "running"
 
 
 def test_jobs_run_oldest_first(alice, bob, dataset_id, sales_csv, scripted):
@@ -292,4 +293,4 @@ def test_jobs_run_oldest_first(alice, bob, dataset_id, sales_csv, scripted):
     second = start(bob, bob.upload(sales_csv).json()["id"]).json()["id"]
     with session_scope() as db:
         db.get(Analysis, uuid.UUID(first)).queued_at = utcnow() - timedelta(minutes=5)
-    assert str(worker._claim()) == first and str(worker._claim()) == second
+    assert [str(worker._claim().row_id) for _ in range(2)] == [first, second]

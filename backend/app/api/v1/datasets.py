@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from typing import Annotated, Any
 
-from fastapi import APIRouter, File, Form, Query, Request, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile, status
 from fastapi.concurrency import run_in_threadpool
 
 from app.api.deps import CurrentUser, DbSession, Pagination, get_current_user
@@ -30,7 +30,11 @@ _CHUNK = 1024 * 1024
 
 
 def _upload_user_id(request: Request, db: DbSession) -> uuid.UUID:
-    """Authenticate an upload by upload ticket (direct browser-to-API) or by session cookie."""
+    """Authenticate an upload by upload ticket (direct browser-to-API) or by session cookie.
+
+    A dependency, because FastAPI then runs its database queries in a thread. The upload route is
+    `async` and would hold up every other request for as long as they take.
+    """
     scheme, _, credential = request.headers.get("authorization", "").partition(" ")
     if scheme.lower() == "bearer" and credential:
         user_id = verify_upload_ticket(credential)
@@ -38,6 +42,9 @@ def _upload_user_id(request: Request, db: DbSession) -> uuid.UUID:
             raise AuthenticationError("The upload link has expired. Please try again.", code="invalid_upload_ticket")
         return user_id
     return get_current_user(request, db).id
+
+
+UploadUserId = Annotated[uuid.UUID, Depends(_upload_user_id)]
 
 
 async def _read_limited(upload: UploadFile, limit: int) -> bytes:
@@ -65,14 +72,13 @@ def create_upload_ticket(user: CurrentUser) -> UploadTicket:
     responses={409: {"description": "The workbook has several sheets; resend with `sheet`."}},
 )
 async def upload_dataset(
-    request: Request,
+    user_id: UploadUserId,
     db: DbSession,
     file: Annotated[UploadFile, File(description="A .csv, .tsv, .xlsx or .xls file.")],
     sheet: Annotated[str | None, Form(max_length=255)] = None,
     name: Annotated[str | None, Form(max_length=200)] = None,
 ) -> Any:
     """Upload a dataset. It is validated, parsed, profiled and stored as Parquet."""
-    user_id = _upload_user_id(request, db)
     settings = get_settings()
     rate_limiter.check(f"upload:{user_id}", settings.rate_limit_upload_per_minute)
     content = await _read_limited(file, settings.max_upload_bytes)

@@ -281,6 +281,16 @@ def test_log_records_are_json_and_redact_sensitive_fields():
     assert payload["password"] == payload["session_token"] == payload["api_key"] == "[redacted]"
 
 
+def test_token_counts_are_logged_and_tokens_are_not():
+    record = logging.LogRecord("app.test", logging.INFO, __file__, 1, "analysis finished", (), None)
+    record.total_tokens = 5120
+    record.access_tokens = ["abc123"]
+    record.upload_ticket = "xyz"
+    payload = json.loads(JsonFormatter().format(record))
+    assert payload["total_tokens"] == 5120
+    assert payload["access_tokens"] == payload["upload_ticket"] == "[redacted]"
+
+
 def test_request_log_omits_bodies_cookies_and_query_strings(alice, sales_csv, caplog):
     with caplog.at_level(logging.INFO, logger="app.request"):
         alice.post("/auth/login", json={"email": "alice@example.com", "password": "super-secret-pass-1"})

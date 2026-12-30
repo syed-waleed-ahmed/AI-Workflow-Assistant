@@ -37,12 +37,38 @@ def get_report(db: Session, user_id: uuid.UUID, report_id: uuid.UUID) -> Report:
     return report
 
 
-def list_reports(db: Session, user_id: uuid.UUID, *, limit: int, offset: int) -> tuple[list[Report], int]:
+def list_reports(db: Session, user_id: uuid.UUID, *, limit: int, offset: int) -> tuple[list[ReportSummary], int]:
+    """A page of reports, newest first. Of the content, which can be large, only the summary is read."""
     total = count_rows(db, Report, Report.user_id == user_id)
-    rows = db.scalars(
-        select(Report).where(Report.user_id == user_id).order_by(Report.created_at.desc()).limit(limit).offset(offset)
+    rows = db.execute(
+        select(
+            Report.id,
+            Report.analysis_id,
+            Report.turn,
+            Report.title,
+            Report.dataset_name,
+            Report.question,
+            Report.created_at,
+            Report.content["executive_summary"].as_string().label("executive_summary"),
+        )
+        .where(Report.user_id == user_id)
+        .order_by(Report.created_at.desc())
+        .limit(limit)
+        .offset(offset)
     ).all()
-    return list(rows), total
+    return [
+        ReportSummary(
+            id=str(row.id),
+            analysis_id=str(row.analysis_id),
+            turn=row.turn,
+            title=row.title,
+            dataset_name=row.dataset_name,
+            question=row.question,
+            executive_summary=row.executive_summary or "",
+            created_at=row.created_at,
+        )
+        for row in rows
+    ], total
 
 
 def delete_report(db: Session, report: Report) -> None:

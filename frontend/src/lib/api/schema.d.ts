@@ -1145,6 +1145,10 @@ export interface components {
         };
         /** UsageOut */
         UsageOut: {
+            /** Analyses Available */
+            analyses_available: boolean;
+            /** Analyses Available At */
+            analyses_available_at: string | null;
             /** Analyses Today */
             analyses_today: number;
             /** Daily Analysis Limit */

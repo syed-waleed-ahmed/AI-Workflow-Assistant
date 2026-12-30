@@ -39,7 +39,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from langchain_core.messages import AIMessage, BaseMessage  # noqa: E402
 from pydantic import BaseModel  # noqa: E402
 
-from app.agents.llm import RunControl, Usage  # noqa: E402
+from app.agents.llm import CallRecord, RunControl, Usage  # noqa: E402
 from app.agents.state import Plan  # noqa: E402
 from app.core.config import get_settings  # noqa: E402
 from app.core.db import Base, get_engine  # noqa: E402
@@ -243,16 +243,17 @@ class ScriptedGateway:
         self.chat_tools: list[list[dict[str, Any]] | None] = []
         self.structured_requests: list[tuple[type, list[BaseMessage]]] = []
 
-    def _tick(self) -> None:
+    def _tick(self, control: RunControl) -> None:
         self.usage.llm_calls += 1
         self.usage.prompt_tokens += 100
         self.usage.completion_tokens += 20
+        control.on_call(CallRecord(self.model_name, "answered", 5, prompt_tokens=100, completion_tokens=20))
 
     def chat(self, messages: list[BaseMessage], *, tools: Any, max_tokens: int, control: RunControl) -> AIMessage:
         control.check()
         if self._on_chat:
             self._on_chat(control)
-        self._tick()
+        self._tick(control)
         self.chat_requests.append(list(messages))
         self.chat_tools.append(tools)
         response = self._chat.pop(0) if len(self._chat) > 1 else self._chat[0]
@@ -262,7 +263,7 @@ class ScriptedGateway:
         self, messages: list[BaseMessage], schema: type[BaseModel], *, max_tokens: int, control: RunControl
     ) -> Any:
         control.check()
-        self._tick()
+        self._tick(control)
         self.structured_requests.append((schema, list(messages)))
         if schema is Plan:
             if isinstance(self._plan, Exception):

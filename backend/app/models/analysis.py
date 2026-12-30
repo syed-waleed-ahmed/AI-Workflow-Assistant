@@ -54,6 +54,8 @@ class Analysis(Base):
     finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime, default=None)
     # Refreshed by the worker while a turn runs; stale values mark jobs orphaned by a restart.
     heartbeat_at: Mapped[datetime | None] = mapped_column(UTCDateTime, default=None)
+    # Names the claim of the worker that runs the turn. A worker that lost it can no longer write.
+    claim_token: Mapped[uuid.UUID | None] = mapped_column(default=None)
 
     messages: Mapped[list[AnalysisMessage]] = relationship(
         back_populates="analysis",
@@ -72,7 +74,9 @@ class AnalysisMessage(Base):
     turn: Mapped[int] = mapped_column(Integer)
     role: Mapped[str] = mapped_column(String(20))  # "user" | "assistant"
     content: Mapped[str] = mapped_column(Text)
-    report_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("reports.id", ondelete="SET NULL"), default=None)
+    report_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("reports.id", ondelete="SET NULL"), index=True, default=None
+    )
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
     analysis: Mapped[Analysis] = relationship(back_populates="messages")
