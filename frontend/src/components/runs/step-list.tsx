@@ -21,7 +21,7 @@ function StartsLater({ at, reason }: { at: string; reason: string | undefined })
   return (
     <p className="text-sm leading-6 wrap-break-word text-warning-text">
       {reason ? `${reason} ` : null}
-      Tried again in <span className="tabular">{formatDuration(seconds)}</span> (
+      Next try in <span className="tabular">{formatDuration(seconds)}</span> (
       <DateTime iso={at} />
       ).
     </p>

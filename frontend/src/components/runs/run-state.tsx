@@ -74,25 +74,24 @@ export function RunState({ run, outdated, onReconnect }: RunStateProps) {
       className="space-y-4 rounded-lg border border-border bg-surface p-4 sm:p-5"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <p role="status" className="min-w-0 text-sm leading-6 font-medium wrap-break-word">
-          {runSentence(run, outdated)}
-          {onReconnect ? " Its progress cannot be loaded right now." : null}
-        </p>
+        <div role="status" className="min-w-0 space-y-1 text-sm leading-6 wrap-break-word">
+          <p className="font-medium">{runSentence(run, outdated)}</p>
+          {onReconnect ? (
+            <p className="max-w-2xl text-warning-text">
+              Its progress cannot be loaded right now, so this page may be out of date. The page
+              keeps trying. The run itself is not affected.
+            </p>
+          ) : null}
+        </div>
         <p className="tabular text-xs text-muted-foreground">
           {endedSteps(run)} of {run.steps.length} steps ended
         </p>
       </div>
 
       {onReconnect ? (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm leading-6 text-warning-text">
-          <p>
-            The progress cannot be loaded right now, so this page may be out of date. It keeps
-            trying, and the run does not depend on it.
-          </p>
-          <Button variant="outline" size="sm" onClick={onReconnect}>
-            Try now
-          </Button>
-        </div>
+        <Button variant="outline" size="sm" onClick={onReconnect}>
+          Try now
+        </Button>
       ) : null}
 
       {refusal ? <p className="text-sm leading-6 wrap-break-word">{refusal}</p> : null}

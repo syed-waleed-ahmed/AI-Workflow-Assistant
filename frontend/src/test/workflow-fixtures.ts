@@ -188,12 +188,22 @@ export function runEvent(message: string, overrides: Partial<RunEvent> = {}): Ru
   };
 }
 
-/** What a poll answers while a run is as it is given here. */
+/** What a poll answers while a run is as it is given here: how far the steps are, not their results. */
 export function eventsOf(shown: Run, events: RunEvent[] = []): RunEvents {
   return {
     status: shown.status,
     cancel_requested: shown.cancel_requested,
-    steps: shown.steps,
+    steps: shown.steps.map(
+      ({ id, step_id, status, attempts, available_at, started_at, finished_at }) => ({
+        id,
+        step_id,
+        status,
+        attempts,
+        available_at,
+        started_at,
+        finished_at,
+      }),
+    ),
     events,
   };
 }
