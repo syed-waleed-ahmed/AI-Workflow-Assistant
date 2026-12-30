@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints
 
 from app.utils.plain_text import without_control_characters
-from app.workflows.definition import StepType, WorkflowDefinition
+from app.workflows.definition import StepId, StepType, WorkflowDefinition
 from app.workflows.planning import RunState, SkipReason
 from app.workflows.tool_forms import ToolForm
 from app.workflows.validation import ValidationResult
@@ -50,6 +50,12 @@ class SaveWorkflowRequest(BaseModel):
 
 class RevisionRequest(BaseModel):
     revision: int = Field(description="The revision that you have seen.")
+
+
+class TestRequest(RevisionRequest):
+    until: StepId | None = Field(
+        default=None, description="Run only this step and those before it. The steps after it may be unfinished."
+    )
 
 
 class LastRun(BaseModel):

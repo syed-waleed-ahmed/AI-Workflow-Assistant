@@ -649,7 +649,7 @@ export interface paths {
         put?: never;
         /**
          * Test Draft
-         * @description Run the draft with real data, but without sending any message.
+         * @description Run the draft, or its first steps, with real data, but without sending any message.
          */
         post: operations["test_draft_api_v1_workflows__workflow_id__test_post"];
         delete?: never;
@@ -2186,6 +2186,19 @@ export interface components {
              * @default false
              */
             truncated: boolean;
+        };
+        /** TestRequest */
+        TestRequest: {
+            /**
+             * Revision
+             * @description The revision that you have seen.
+             */
+            revision: number;
+            /**
+             * Until
+             * @description Run only this step and those before it. The steps after it may be unfinished.
+             */
+            until?: string | null;
         };
         /** ToolField */
         ToolField: {
@@ -3740,7 +3753,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RevisionRequest"];
+                "application/json": components["schemas"]["TestRequest"];
             };
         };
         responses: {

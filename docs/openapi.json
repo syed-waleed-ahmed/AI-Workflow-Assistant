@@ -1711,7 +1711,7 @@
           "workflows"
         ],
         "summary": "Test Draft",
-        "description": "Run the draft with real data, but without sending any message.",
+        "description": "Run the draft, or its first steps, with real data, but without sending any message.",
         "operationId": "test_draft_api_v1_workflows__workflow_id__test_post",
         "parameters": [
           {
@@ -1730,7 +1730,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RevisionRequest"
+                "$ref": "#/components/schemas/TestRequest"
               }
             }
           }
@@ -6718,6 +6718,33 @@
           "total_rows"
         ],
         "title": "Table"
+      },
+      "TestRequest": {
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "title": "Revision",
+            "description": "The revision that you have seen."
+          },
+          "until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,39}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Until",
+            "description": "Run only this step and those before it. The steps after it may be unfinished."
+          }
+        },
+        "type": "object",
+        "required": [
+          "revision"
+        ],
+        "title": "TestRequest"
       },
       "ToolField": {
         "properties": {

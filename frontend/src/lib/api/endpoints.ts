@@ -118,8 +118,9 @@ export const workflowsApi = {
   tools: () => apiFetch<ToolList>("/workflows/tools"),
   run: (workflowId: string) =>
     apiFetch<Run>(`/workflows/${id(workflowId)}/runs`, { method: "POST" }),
-  test: (workflowId: string, revision: number) =>
-    apiFetch<Run>(`/workflows/${id(workflowId)}/test`, { method: "POST", body: { revision } }),
+  /** With `until`, only that step and the steps before it run. */
+  test: (workflowId: string, body: { revision: number; until?: string }) =>
+    apiFetch<Run>(`/workflows/${id(workflowId)}/test`, { method: "POST", body }),
 };
 
 export interface RunParams extends PageParams {

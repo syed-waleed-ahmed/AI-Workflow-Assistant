@@ -10,6 +10,7 @@ from app.schemas.workflow import (
     RevisionRequest,
     RunOut,
     SaveWorkflowRequest,
+    TestRequest,
     ToolList,
     VersionDetail,
     VersionList,
@@ -100,9 +101,9 @@ def start_run(workflow_id: uuid.UUID, user: CurrentUser, db: DbSession) -> RunOu
 
 
 @router.post("/{workflow_id}/test", response_model=RunOut, status_code=status.HTTP_202_ACCEPTED)
-def test_draft(workflow_id: uuid.UUID, payload: RevisionRequest, user: CurrentUser, db: DbSession) -> RunOut:
-    """Run the draft with real data, but without sending any message."""
+def test_draft(workflow_id: uuid.UUID, payload: TestRequest, user: CurrentUser, db: DbSession) -> RunOut:
+    """Run the draft, or its first steps, with real data, but without sending any message."""
     workflow = workflow_service.get_workflow(db, user.id, workflow_id)
-    run = workflow_service.start_test(db, workflow, revision=payload.revision)
+    run = workflow_service.start_test(db, workflow, revision=payload.revision, until=payload.until)
     workflow_worker.notify()
     return workflow_service.run_out(db, run)

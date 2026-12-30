@@ -249,11 +249,11 @@ export function useStartRun(workflowId: string) {
   });
 }
 
-/** Runs the draft with real data but without sending anything. */
+/** Runs the draft, or its steps up to `until`, with real data but without sending anything. */
 export function useTestWorkflow(workflowId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (revision: number) => workflowsApi.test(workflowId, revision),
+    mutationFn: (body: { revision: number; until?: string }) => workflowsApi.test(workflowId, body),
     onSuccess: (run) => storeRun(queryClient, run),
   });
 }

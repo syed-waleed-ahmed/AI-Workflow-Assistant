@@ -40,6 +40,7 @@ from app.schemas.workflow import (
 from app.services import dataset_service
 from app.workflows import engine
 from app.workflows.definition import WorkflowDefinition
+from app.workflows.graph import ancestors, parents
 from app.workflows.validation import ValidationResult, validate
 from app.workflows.values import StepOutput
 
@@ -270,10 +271,20 @@ def start_run(db: Session, workflow: Workflow) -> WorkflowRun:
     return _start(db, workflow, WorkflowDefinition.model_validate(version.definition), version.number)
 
 
-def start_test(db: Session, workflow: Workflow, *, revision: int) -> WorkflowRun:
-    """Run the draft with real data and without sending anything."""
+def _up_to(definition: WorkflowDefinition, step_id: str) -> WorkflowDefinition:
+    """The workflow that ends with this step: the step and everything it waits for."""
+    if all(step.id != step_id for step in definition.steps):
+        raise NotFoundError("Step not found.")
+    wanted = {step_id, *ancestors(parents(definition.steps))[step_id]}
+    return definition.model_copy(update={"steps": [step for step in definition.steps if step.id in wanted]})
+
+
+def start_test(db: Session, workflow: Workflow, *, revision: int, until: str | None = None) -> WorkflowRun:
+    """Run the draft, or its part up to one step, with real data and without sending anything."""
     _locked(db, workflow, revision)
     definition = WorkflowDefinition.model_validate(workflow.draft)
+    if until is not None:
+        definition = _up_to(definition, until)
     problems = find_problems(db, workflow.user_id, definition)
     if not problems.ok:
         raise InvalidWorkflow(problems)

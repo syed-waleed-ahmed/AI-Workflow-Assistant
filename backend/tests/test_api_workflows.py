@@ -281,3 +281,20 @@ def test_deleting_the_account_removes_its_workflows(alice, created):
     with session_scope() as db:
         for table in (Workflow, WorkflowVersion, WorkflowRun, StepRun, RunEvent):
             assert db.scalars(select(table)).all() == []
+
+
+def test_a_test_can_stop_at_a_step_while_the_rest_is_unfinished(alice, definition):
+    """The values of a calculation are known only after it has run, and later steps need them."""
+    definition["steps"].append(condition("unfinished", "approve", path=""))
+    workflow = alice.post("/workflows", json={"name": "Half", "definition": definition}).json()
+    route = f"/workflows/{workflow['id']}/test"
+    assert alice.post(route, json={"revision": 1}).json()["error"]["code"] == "workflow_invalid"
+
+    started = alice.post(route, json={"revision": 1, "until": "enough"})
+    assert started.status_code == 202, started.text
+    work()
+    result = alice.get(f"/runs/{started.json()['id']}").json()
+    assert result["is_test"] and result["status"] == "succeeded"
+    assert steps(result) == {"sales": "succeeded", "enough": "succeeded"}
+    assert alice.post(route, json={"revision": 1, "until": "nowhere"}).status_code == 404
+    assert alice.post(route, json={"revision": 1, "until": "unfinished"}).json()["error"]["code"] == "workflow_invalid"
