@@ -17,6 +17,7 @@ import { Onboarding } from "./onboarding";
 import { QuickStart } from "./quick-start";
 import { RecentWork } from "./recent-work";
 import { StatTiles } from "./stat-tiles";
+import { WorkflowNotices } from "./workflow-notices";
 
 function ActiveBanner({ analysis }: { analysis: AnalysisSummary }) {
   return (
@@ -145,6 +146,7 @@ export function DashboardView() {
         </Button>
       </header>
 
+      <WorkflowNotices />
       {body}
     </PageContainer>
   );
