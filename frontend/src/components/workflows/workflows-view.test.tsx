@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { WorkflowSummary } from "@/lib/api/types";
@@ -83,6 +83,27 @@ describe("WorkflowsView", () => {
     await user.click(await screen.findByRole("button", { name: "Run: Weekly sales check" }));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith(`/app/runs/${RUN_ID}`));
     expect(sent("POST")).toHaveLength(1);
+  });
+
+  it("starts one run, also when somebody clicks again before the page has changed", async () => {
+    const user = userEvent.setup();
+    const { sent } = serve([published], {
+      [`POST /api/v1/workflows/${WORKFLOW_ID}/runs`]: () => jsonResponse(waitingRun(), 202),
+    });
+    let arrive = () => {};
+    router.push.mockReturnValueOnce(new Promise<void>((resolve) => (arrive = resolve)));
+    show();
+    const button = await screen.findByRole("button", { name: "Run: Weekly sales check" });
+    await user.click(button);
+    await waitFor(() => expect(router.push).toHaveBeenCalledOnce());
+    // The run has started. Its page is still on its way, and the list is still here.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(button).toBeDisabled();
+    await user.click(button);
+    expect(sent("POST")).toHaveLength(1);
+
+    await act(async () => arrive());
+    await waitFor(() => expect(button).toBeEnabled());
   });
 
   it("deletes after a confirmation that says what stays, and puts the focus on the page", async () => {

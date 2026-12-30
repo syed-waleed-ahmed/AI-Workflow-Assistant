@@ -3,6 +3,7 @@
 import { Play, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useTransition } from "react";
 import { toast } from "sonner";
 import { RunStatusBadge } from "@/components/runs/run-status-badge";
 import { Badge } from "@/components/ui/badge";
@@ -24,13 +25,16 @@ export function WorkflowRow({ workflow, now, onDelete }: WorkflowRowProps) {
   const router = useRouter();
   const shown = useShown();
   const start = useStartRun(workflow.id);
+  // Busy until the page of the run is there, so that a double click does not start a second run.
+  const [leaving, startLeaving] = useTransition();
+  const starting = start.isPending || leaving;
   const { published_version: version, last_run: last } = workflow;
 
   const run = async () => {
     try {
       const started = await start.mutateAsync();
       const open = () => router.push(`/app/runs/${started.id}`);
-      if (shown.current) open();
+      if (shown.current) startLeaving(open);
       else toast.success("Your run has started", { action: { label: "Open", onClick: open } });
     } catch (error) {
       toast.error(errorMessage(error, "The run could not be started. Please try again."));
@@ -82,10 +86,10 @@ export function WorkflowRow({ workflow, now, onDelete }: WorkflowRowProps) {
             variant="outline"
             size="sm"
             aria-label={`Run: ${workflow.name}`}
-            loading={start.isPending}
+            loading={starting}
             onClick={() => void run()}
           >
-            {start.isPending ? null : <Play aria-hidden="true" />}
+            {starting ? null : <Play aria-hidden="true" />}
             Run
           </Button>
         )}
