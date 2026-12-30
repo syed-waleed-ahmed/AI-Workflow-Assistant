@@ -387,6 +387,14 @@ def test_production_refuses_unsafe_configuration(override, message):
         Settings(_env_file=None, **{**PRODUCTION, **override})
 
 
+def test_a_refused_configuration_quotes_no_value():
+    """The text goes to the log of the host. It would end with the last setting, which is a key."""
+    for override in ({"secret_key": "too-short-s3cret"}, {"max_upload_mb": "s3cret"}):
+        with pytest.raises(ValueError, match=r"SECRET_KEY|max_upload_mb") as caught:
+            Settings(_env_file=None, **{**PRODUCTION, "credentials_keys": "s3cret", **override})
+        assert "s3cret" not in str(caught.value)
+
+
 def test_provider_database_urls_are_normalised():
     assert Settings(_env_file=None, database_url="postgres://u:p@h/db").database_url == "postgresql+psycopg://u:p@h/db"
     assert Settings(_env_file=None, frontend_origins="https://a.example/, https://b.example").cors_origins == [

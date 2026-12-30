@@ -12,7 +12,11 @@ _DEV_SECRET = "dev-only-secret-change-me"  # noqa: S105 - rejected outside devel
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    # Without `hide_input_in_errors` a server that does not start prints the end of the last setting,
+    # which may be a key.
+    model_config = SettingsConfigDict(
+        env_file=".env", env_file_encoding="utf-8", extra="ignore", hide_input_in_errors=True
+    )
 
     # --- runtime ---
     environment: Literal["development", "test", "production"] = "development"
