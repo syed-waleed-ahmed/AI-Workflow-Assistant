@@ -7,6 +7,7 @@ import io
 import json
 import threading
 import time
+import tracemalloc
 import uuid
 import zipfile
 from typing import Any
@@ -25,6 +26,7 @@ from app.models import Analysis, Dataset, User
 from app.services import analysis_service, dataset_service
 from app.utils import file_validation
 from app.utils.file_validation import parse_upload
+from scripts.check_memory import large_csv
 from tests.conftest import make_xlsx
 
 LIMITS: dict[str, Any] = {"sheet": None, "max_rows": 1000, "max_columns": 20, "max_cells": 10_000}
@@ -274,6 +276,44 @@ def test_passwords_are_hashed_and_files_parsed_one_at_a_time(alice, sales_csv, m
     assert capacity.hashing.slots == capacity.parsing.slots == 1
 
 
+def test_an_upload_that_waits_for_its_turn_is_not_in_memory(two_sessions, sales_csv):
+    """Several files of 10 MB may wait at once. Each stays in its temporary file until it is parsed."""
+    from app.core import capacity
+
+    factory, user_id, _ = two_sessions
+    reads: list[int] = []
+
+    class Upload(io.BytesIO):
+        def read(self, *args: Any) -> bytes:
+            content = super().read(*args)
+            reads.append(len(content))
+            return content
+
+    def upload() -> None:
+        with factory() as db:
+            dataset_service.create_dataset(db, user_id, filename="a.csv", source=Upload(sales_csv))
+
+    waiting = threading.Thread(target=upload)
+    with capacity.parsing.hold():
+        waiting.start()
+        waiting.join(0.5)
+        assert waiting.is_alive() and not reads
+    waiting.join(30)
+    assert reads == [len(sales_csv)]
+
+
+def test_parsing_a_csv_needs_a_small_multiple_of_its_size():
+    """A text buffer takes four bytes for every character, which would be 40 MB for a file of 10 MB."""
+    content = large_csv(1)
+    tracemalloc.start()
+    try:
+        parse_upload("large.csv", content, **{**LIMITS, "max_rows": 50_000, "max_cells": 1_000_000})
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert peak < 4 * len(content)
+
+
 # ---------------------------------------------------------------- parallel requests
 
 
@@ -354,7 +394,10 @@ def test_two_uploads_at_once_cannot_pass_the_dataset_limit(two_sessions, monkeyp
         return found
 
     monkeypatch.setattr(dataset_service, "dataset_count", counted)
-    results = race(factory, lambda db: dataset_service.create_dataset(db, user_id, filename="a.csv", content=sales_csv))
+    results = race(
+        factory,
+        lambda db: dataset_service.create_dataset(db, user_id, filename="a.csv", source=io.BytesIO(sales_csv)),
+    )
     assert sorted(type(result).__name__ for result in results) == ["NoneType", "QuotaExceededError"], results
     with factory() as db:
         assert db.scalar(select(func.count()).select_from(Dataset)) == 2

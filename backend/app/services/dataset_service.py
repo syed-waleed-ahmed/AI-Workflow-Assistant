@@ -7,7 +7,7 @@ import logging
 import threading
 import uuid
 from collections import OrderedDict
-from typing import Any
+from typing import Any, BinaryIO
 
 import pandas as pd
 from sqlalchemy import func, select
@@ -116,22 +116,25 @@ def create_dataset(
     user_id: uuid.UUID,
     *,
     filename: str | None,
-    content: bytes,
+    source: BinaryIO,
     sheet: str | None = None,
     name: str | None = None,
 ) -> Dataset:
     """Validate, parse, profile and store an uploaded file as a new dataset."""
     settings = get_settings()
-    if len(content) > settings.max_upload_bytes:
+    size = source.seek(0, io.SEEK_END)
+    if size > settings.max_upload_bytes:
         raise PayloadTooLargeError(f"Files are limited to {settings.max_upload_mb} MB.", code="file_too_large")
     _enforce_dataset_limit(db, user_id)  # before the file is parsed, to save the work
     db.commit()  # parsing can take a while; do not keep a database connection for it
 
     display_name = safe_display_name(filename)
     with capacity.parsing.hold():
+        # Read here and not before: a file that waits for its turn stays on disk.
+        source.seek(0)
         parsed = parse_upload(
             display_name,
-            content,
+            source.read(),
             sheet=sheet,
             max_rows=settings.max_rows,
             max_columns=settings.max_columns,
@@ -174,7 +177,7 @@ def create_dataset(
         file_format=parsed.file_format,
         sheet_name=parsed.sheet_name,
         storage_key=storage_key,
-        original_size_bytes=len(content),
+        original_size_bytes=size,
         stored_size_bytes=len(payload),
         row_count=len(parsed.frame),
         column_count=int(parsed.frame.shape[1]),

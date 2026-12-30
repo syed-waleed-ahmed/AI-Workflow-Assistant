@@ -222,8 +222,9 @@ def _read_csv(content: bytes, limits: _Limits, notes: list[str]) -> tuple[pd.Dat
         notes.append(f"Detected {names.get(delimiter, delimiter)}-separated values.")
 
     def read(rows: int, **options: Any) -> pd.DataFrame:
+        # Bytes, because StringIO needs four of them for every character.
         table: pd.DataFrame = pd.read_csv(
-            io.StringIO(text),
+            io.BytesIO(text.encode()),
             sep=delimiter,
             index_col=False,
             nrows=rows + 1,

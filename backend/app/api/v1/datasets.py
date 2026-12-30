@@ -8,7 +8,7 @@ from fastapi.concurrency import run_in_threadpool
 
 from app.api.deps import CurrentUser, DbSession, Pagination, get_current_user
 from app.core.config import get_settings
-from app.core.exceptions import AuthenticationError, PayloadTooLargeError, error_response
+from app.core.exceptions import AuthenticationError, error_response
 from app.core.rate_limit import rate_limiter
 from app.core.security import UPLOAD_TICKET_TTL_SECONDS, issue_upload_ticket, verify_upload_ticket
 from app.models import User
@@ -26,7 +26,6 @@ from app.utils.file_validation import SheetSelectionRequired
 from app.utils.suggestions import suggest_questions
 
 router = APIRouter(prefix="/datasets", tags=["datasets"])
-_CHUNK = 1024 * 1024
 
 
 def _upload_user_id(request: Request, db: DbSession) -> uuid.UUID:
@@ -45,18 +44,6 @@ def _upload_user_id(request: Request, db: DbSession) -> uuid.UUID:
 
 
 UploadUserId = Annotated[uuid.UUID, Depends(_upload_user_id)]
-
-
-async def _read_limited(upload: UploadFile, limit: int) -> bytes:
-    """Read the upload in chunks, stopping as soon as it exceeds the size limit."""
-    chunks: list[bytes] = []
-    size = 0
-    while chunk := await upload.read(_CHUNK):
-        size += len(chunk)
-        if size > limit:
-            raise PayloadTooLargeError(f"Files are limited to {limit // (1024 * 1024)} MB.", code="file_too_large")
-        chunks.append(chunk)
-    return b"".join(chunks)
 
 
 @router.post("/upload-ticket", response_model=UploadTicket)
@@ -79,17 +66,15 @@ async def upload_dataset(
     name: Annotated[str | None, Form(max_length=200)] = None,
 ) -> Any:
     """Upload a dataset. It is validated, parsed, profiled and stored as Parquet."""
-    settings = get_settings()
-    rate_limiter.check(f"upload:{user_id}", settings.rate_limit_upload_per_minute)
-    content = await _read_limited(file, settings.max_upload_bytes)
+    rate_limiter.check(f"upload:{user_id}", get_settings().rate_limit_upload_per_minute)
     try:
-        # Parsing is CPU-bound; run it off the event loop.
+        # Reading and parsing take long; run them off the event loop.
         dataset = await run_in_threadpool(
             dataset_service.create_dataset,
             db,
             user_id,
             filename=file.filename,
-            content=content,
+            source=file.file,
             sheet=sheet or None,
             name=name,
         )
