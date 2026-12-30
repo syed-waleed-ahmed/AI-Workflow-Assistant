@@ -5,6 +5,7 @@ import { axe } from "@/test/axe";
 import { analysis, analysisSummary, datasetSummary, usage, user as account } from "@/test/fixtures";
 import { router } from "@/test/next-navigation";
 import { errorResponse, jsonResponse, mockApi, renderWithClient, type Route } from "@/test/utils";
+import { approval } from "@/test/workflow-fixtures";
 import { DashboardView } from "./dashboard-view";
 
 const SUGGESTIONS = {
@@ -36,6 +37,8 @@ function mockDashboard(overrides: Record<string, Route> = {}) {
     },
     "GET /api/v1/reports": { items: [], total: 4 },
     [`GET /api/v1/datasets/${datasetSummary.id}/suggestions`]: SUGGESTIONS,
+    "GET /api/v1/approvals": { items: [], total: 0 },
+    "GET /api/v1/runs": { items: [], total: 0 },
     ...overrides,
   });
 }
@@ -114,6 +117,16 @@ describe("DashboardView with data", () => {
       name: /Revenue growth by region.*View progress/,
     });
     expect(banner).toHaveAttribute("href", "/app/analyses/a-running");
+  });
+
+  it("names an approval that waits above everything else", async () => {
+    mockDashboard({ "GET /api/v1/approvals": { items: [approval()], total: 1 } });
+    renderWithClient(<DashboardView />);
+
+    const notice = await screen.findByRole("link", { name: /1 approval waits for your answer/ });
+    expect(notice).toHaveAttribute("href", "/app/approvals");
+    const start = await screen.findByText("Start an analysis");
+    expect(notice.compareDocumentPosition(start)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
   it("starts an analysis from a suggested question and opens its workspace", async () => {
