@@ -1,0 +1,317 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ConfirmDialog } from "@/components/common/confirm-dialog";
+import { PageContainer } from "@/components/common/page-header";
+import type { StepOutput, Workflow, WorkflowStep } from "@/lib/api/types";
+import { useLastOutputs, useSourceColumns } from "@/lib/query/builder-hooks";
+import { useMediaQuery } from "@/lib/use-media-query";
+import { useVisitState } from "@/lib/use-visit-state";
+import type { SourceColumns } from "@/lib/workflows/columns";
+import { stepsIn, withStep, withSteps } from "@/lib/workflows/editing";
+import { inOrder, insertAfter, removeStep } from "@/lib/workflows/graph";
+import { countProblems, listProblems, type Listed } from "@/lib/workflows/problems";
+import { newStep, stepsOf } from "@/lib/workflows/steps";
+import { usersOf } from "@/lib/workflows/values";
+import { BuilderHeader, type Busy } from "./builder-header";
+import { ConflictDialog } from "./conflict-dialog";
+import { focusOn, type FocusTarget } from "./focus";
+import { FirstStep, Outline, type AddStep } from "./outline";
+import { ProblemList } from "./problem-list";
+import type { StepScope } from "./scope";
+import { StepSettings } from "./step-settings";
+import { useBuilderActions, type Action } from "./use-builder-actions";
+import { useDraft, type DraftEditor } from "./use-draft";
+import { useLeaveGuard } from "./use-leave-guard";
+import { useUndoKeys } from "./use-undo-keys";
+
+/** From this width on, the settings of a step stand beside the list of steps. */
+const BESIDE = "(min-width: 768px)";
+/** How long a place that is not there yet may take to appear and still get the focus. */
+const FOCUS_WAIT_MS = 5000;
+const NO_CONFLICT = { seen: false, open: false };
+
+/**
+ * The workflow as the API returned it last. A read that was on its way during a save can end
+ * after it and bring the state before: that one is passed over.
+ */
+function useNewest(read: Workflow): Workflow {
+  const [newest, setNewest] = useState(read);
+  if (read !== newest && read.revision >= newest.revision) setNewest(read);
+  return read.revision >= newest.revision ? read : newest;
+}
+
+const quoted = (steps: readonly WorkflowStep[]) =>
+  new Intl.ListFormat("en", { type: "conjunction" }).format(steps.map((step) => `“${step.name}”`));
+
+function busyOf(action: Action | null): Busy {
+  if (!action) return null;
+  return action.kind === "test" && action.until !== null ? "step" : action.kind;
+}
+
+interface ShownStepProps {
+  step: WorkflowStep;
+  steps: readonly WorkflowStep[];
+  problems: readonly Listed[];
+  outputs: ReadonlyMap<string, StepOutput>;
+  sources: SourceColumns;
+  beside: boolean;
+  edit: DraftEditor["edit"];
+  testing: boolean;
+  onTest: (id: string) => void;
+  onRemove: (id: string) => void;
+}
+
+/** The settings of the step that is shown. What is typed in one field of it is one change. */
+function ShownStep({ step, edit, onTest, onRemove, ...rest }: ShownStepProps) {
+  const id = step.id;
+  const change = useCallback<StepScope["change"]>(
+    (update, field) =>
+      edit((draft) => withStep(draft, id, update), field === undefined ? null : `${id}.${field}`),
+    [edit, id],
+  );
+  return (
+    <StepSettings
+      {...rest}
+      step={step}
+      onChange={change}
+      onTest={() => onTest(id)}
+      onRemove={() => onRemove(id)}
+    />
+  );
+}
+
+/** The page on which a workflow is built: its steps in order, and the settings of one of them. */
+export function Builder({ workflow: read }: { workflow: Workflow }) {
+  const workflow = useNewest(read);
+  const editor = useDraft(workflow);
+  const { draft, saver, saveState, edit, select } = editor;
+  const beside = useMediaQuery(BESIDE);
+  const root = useRef<HTMLDivElement>(null);
+
+  const { definition } = draft;
+  const steps = useMemo(() => stepsOf(definition), [definition]);
+  const ordered = useMemo(() => inOrder(steps), [steps]);
+  const problems = useMemo(() => listProblems(workflow.problems), [workflow.problems]);
+  const counts = useMemo(() => countProblems(problems), [problems]);
+  const outputs = useLastOutputs(workflow.id, steps);
+  const sources = useSourceColumns(steps, outputs);
+
+  const chosen = steps.find((step) => step.id === editor.selected) ?? null;
+  // Beside the list there is room for the settings of a step at all times, so the first is shown.
+  const shown = chosen ?? (beside ? (ordered[0] ?? null) : null);
+
+  /* ------------------------------------------------------------------------------ focus */
+
+  const wanted = useRef<{ target: FocusTarget; until: number } | null>(null);
+  const want = useCallback((target: FocusTarget) => {
+    wanted.current = { target, until: Date.now() + FOCUS_WAIT_MS };
+  }, []);
+  // After every change of the page: what was asked for gets the focus as soon as it is there.
+  useEffect(() => {
+    const request = wanted.current;
+    if (!request) return;
+    if (focusOn(root.current, request.target) || Date.now() > request.until) wanted.current = null;
+  });
+
+  /** Where the settings of a step are: beside the list under their heading, or in its row. */
+  const placeOf = (id: string): FocusTarget => (beside ? { at: "settings" } : { at: "step", id });
+
+  const show = (id: string) => {
+    select(id);
+    want(placeOf(id));
+  };
+
+  /* ------------------------------------------------------------------------------ steps */
+
+  const added = useRef<string | null>(null);
+  const add: AddStep = (type, after, branch) => {
+    const step = newStep(type, steps, after, branch);
+    added.current = step.id;
+    edit(
+      (current) => withSteps(current, insertAfter(stepsIn(current), step, after)),
+      null,
+      step.id,
+    );
+  };
+
+  const [removing, setRemoving] = useVisitState<string | null>(null);
+  const afterRemoval = useRef<FocusTarget | null>(null);
+  const toRemove = steps.find((step) => step.id === removing);
+  const users = toRemove ? usersOf(steps, toRemove.id) : [];
+
+  /** Removes a step and says where the focus belongs then: on the step that took its place. */
+  const remove = (id: string): FocusTarget => {
+    const place = ordered.findIndex((step) => step.id === id);
+    const next = ordered[place + 1] ?? ordered[place - 1];
+    edit(
+      (current) => withSteps(current, removeStep(stepsIn(current), id)),
+      null,
+      beside ? (next?.id ?? null) : null,
+    );
+    return next ? placeOf(next.id) : { at: "begin" };
+  };
+
+  /* ---------------------------------------------------------------------------- actions */
+
+  const [problemsOpen, setProblemsOpen] = useState(false);
+  const [conflict, setConflict] = useVisitState(NO_CONFLICT);
+  const inConflict = saveState.kind === "conflict";
+  // Said once when it happens, and again when the person comes back to the page.
+  if (inConflict !== conflict.seen) setConflict({ seen: inConflict, open: inConflict });
+
+  const actions = useBuilderActions({
+    workflowId: workflow.id,
+    saver,
+    onProblems: () => {
+      setProblemsOpen(true);
+      want({ at: "problems" });
+    },
+    onConflict: () => setConflict({ seen: true, open: true }),
+  });
+  const { action } = actions;
+  const guard = useLeaveGuard(saver, draft.name, `/app/workflows/${workflow.id}`);
+  useUndoKeys(editor.undo, editor.redo);
+
+  const unpublished = workflow.has_unpublished_changes || editor.unsavedSteps;
+
+  const settings = (step: WorkflowStep) => (
+    <ShownStep
+      key={step.id}
+      step={step}
+      steps={steps}
+      problems={problems}
+      outputs={outputs}
+      sources={sources}
+      beside={beside}
+      edit={edit}
+      testing={action?.kind === "test" && action.until === step.id}
+      onTest={(id) => void actions.test(id)}
+      onRemove={(id) => {
+        if (usersOf(steps, id).length > 0) setRemoving(id);
+        else want(remove(id));
+      }}
+    />
+  );
+
+  return (
+    <PageContainer>
+      <div ref={root} className="flex min-w-0 flex-col gap-6">
+        <BuilderHeader
+          draft={draft}
+          version={workflow.published_version}
+          unpublished={unpublished}
+          empty={steps.length === 0}
+          saveState={saveState}
+          canUndo={editor.canUndo}
+          canRedo={editor.canRedo}
+          busy={busyOf(action)}
+          onName={(name) => edit((current) => ({ ...current, name }), "name")}
+          onDescription={(description) =>
+            edit((current) => ({ ...current, description }), "description")
+          }
+          onUndo={editor.undo}
+          onRedo={editor.redo}
+          onTest={() => void actions.test(null)}
+          onPublish={() => void actions.publish()}
+          onRun={() => void actions.run(unpublished)}
+          onRetrySave={() => void saver.flush().catch(() => undefined)}
+          onResolve={() => setConflict({ seen: true, open: true })}
+        />
+
+        {steps.length === 0 ? (
+          <FirstStep
+            onAdd={(type) => {
+              add(type, undefined);
+              if (added.current) want(placeOf(added.current));
+            }}
+          />
+        ) : (
+          <>
+            <ProblemList
+              problems={problems}
+              steps={ordered}
+              open={problemsOpen}
+              onOpenChange={setProblemsOpen}
+              onShow={show}
+            />
+            <div className="grid gap-6 md:grid-cols-[minmax(0,19rem)_minmax(0,1fr)] md:items-start">
+              <div className="min-w-0 md:sticky md:top-18 md:max-h-[calc(100dvh-5.5rem)] md:overflow-y-auto">
+                <Outline
+                  steps={steps}
+                  ordered={ordered}
+                  selected={shown?.id ?? null}
+                  beside={beside}
+                  counts={counts}
+                  onSelect={(id) => {
+                    if (beside) show(id);
+                    // In the list itself, a second press closes the settings again.
+                    else select(editor.selected === id ? null : id);
+                  }}
+                  onAdd={add}
+                  onAdded={() => {
+                    if (added.current) focusOn(root.current, placeOf(added.current));
+                  }}
+                  settings={settings}
+                />
+              </div>
+              {beside && shown ? (
+                <section
+                  aria-label="Settings of the step"
+                  className="min-w-0 rounded-lg border border-border bg-card p-5"
+                >
+                  {settings(shown)}
+                </section>
+              ) : null}
+            </div>
+          </>
+        )}
+      </div>
+
+      <ConfirmDialog
+        open={toRemove !== undefined}
+        onOpenChange={(open) => (open ? undefined : setRemoving(null))}
+        title={toRemove ? `Remove “${toRemove.name}”?` : ""}
+        description={
+          <p>
+            {quoted(users)} {users.length === 1 ? "uses" : "use"} the data or the values of this
+            step. Without it, {users.length === 1 ? "that step says" : "those steps say"} what is
+            missing. Undo brings the step back.
+          </p>
+        }
+        confirmLabel="Remove the step"
+        onConfirm={() => {
+          if (toRemove) afterRemoval.current = remove(toRemove.id);
+          setRemoving(null);
+        }}
+        onCloseAutoFocus={(event) => {
+          const target = afterRemoval.current;
+          afterRemoval.current = null;
+          if (!target) return;
+          // What opened the dialog is gone with the step.
+          event.preventDefault();
+          focusOn(root.current, target);
+        }}
+      />
+      <ConfirmDialog
+        open={guard.blocked !== null}
+        onOpenChange={(open) => (open ? undefined : guard.stay())}
+        title="Leave without saving?"
+        description={
+          <div className="space-y-2">
+            <p>The last changes to this workflow are not saved.</p>
+            <p>{guard.blocked?.reason}</p>
+            <p>If you leave now, they can be lost.</p>
+          </div>
+        }
+        confirmLabel="Leave without saving"
+        onConfirm={guard.leave}
+      />
+      <ConflictDialog
+        open={conflict.open}
+        onOpenChange={(open) => setConflict({ seen: inConflict, open })}
+        onContinue={editor.continueFrom}
+      />
+    </PageContainer>
+  );
+}
