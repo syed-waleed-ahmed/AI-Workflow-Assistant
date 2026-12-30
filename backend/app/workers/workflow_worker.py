@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session
 from app.core.db import session_scope, utcnow
 from app.core.exceptions import AppError, ConflictError
 from app.models import Dataset, DeliveryStatus, StepRun, StepStatus, WorkflowRun
-from app.services import analysis_service, dataset_service, workflow_service
+from app.services import analysis_service, dataset_service, trigger_service, workflow_service
 from app.workers.lease import STALE_AFTER_SECONDS, Lease, LeaseLost
 from app.workflows import engine, runners
 from app.workflows.errors import OutcomeUnknown, StepError, TransientError
@@ -104,6 +104,7 @@ class WorkflowWorker:
             try:
                 self.recover_stale()
                 self.clean_up()
+                self.fire_due()
                 if self.collect_analyses() or self.process_next(LIGHT_STEPS):
                     continue
             except Exception:
@@ -155,6 +156,7 @@ class WorkflowWorker:
     def clean_up(self) -> None:
         """Delete the runs that are older than those an account keeps, a few times a day.
 
+        Also what webhook triggers remember of the requests they accepted more than a day ago.
         The tables of runs that have expired are deleted by the analysis worker, which also runs
         while workflows are switched off.
         """
@@ -164,6 +166,22 @@ class WorkflowWorker:
         with session_scope() as db:
             if deleted := workflow_service.delete_old_runs(db):
                 logger.info("old runs deleted", extra={"count": deleted})
+            trigger_service.delete_old_events(db, utcnow())
+
+    def fire_due(self) -> None:
+        """Start the runs of the schedules whose time has come.
+
+        Whatever goes wrong here is logged and tried again in the next round. The steps of this
+        lane are worked on all the same.
+        """
+        try:
+            with session_scope() as db:
+                started = trigger_service.fire_due(db, utcnow())
+        except Exception:
+            logger.exception("could not start the runs that are due")
+            return
+        if started:
+            self.wake_heavy_lane()  # the light steps of the new runs are taken in this round
 
     def collect_analyses(self) -> bool:
         """Go on with the runs whose analysis has ended."""

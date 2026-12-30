@@ -8,6 +8,7 @@ from fastapi.concurrency import run_in_threadpool
 
 from app.api.deps import CurrentUser, DbSession, Pagination, get_current_user
 from app.core.config import get_settings
+from app.core.db import utcnow
 from app.core.exceptions import AuthenticationError, error_response
 from app.core.rate_limit import rate_limiter
 from app.core.security import UPLOAD_TICKET_TTL_SECONDS, issue_upload_ticket, verify_upload_ticket
@@ -21,9 +22,10 @@ from app.schemas.dataset import (
     SuggestedQuestions,
     UploadTicket,
 )
-from app.services import dataset_service
+from app.services import dataset_service, trigger_service
 from app.utils.file_validation import SheetSelectionRequired
 from app.utils.suggestions import suggest_questions
+from app.workers.workflow_worker import workflow_worker
 
 router = APIRouter(prefix="/datasets", tags=["datasets"])
 
@@ -85,7 +87,13 @@ async def upload_dataset(
             "This workbook has several sheets. Choose the one to import.",
             details={"sheets": exc.sheets[:100]},
         )
-    return DatasetOut.model_validate(dataset)
+    answer = DatasetOut.model_validate(dataset)
+    if get_settings().workflows_enabled:
+        # Triggers that wait for a dataset with this name. The upload has succeeded, whatever happens to them.
+        started = await run_in_threadpool(trigger_service.dataset_uploaded, db, dataset, utcnow())
+        if started:
+            workflow_worker.notify()
+    return answer
 
 
 @router.get("", response_model=DatasetList)

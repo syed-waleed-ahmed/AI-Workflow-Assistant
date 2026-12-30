@@ -96,6 +96,13 @@ class Settings(BaseSettings):
     max_runs_kept_per_user: int = 500
     # Tables that the steps of a run hand on to each other are deleted after this time.
     run_data_days: int = 14
+    max_triggers_per_workflow: int = 5
+    max_triggers_per_user: int = 20
+    # Whether this server is awake at every minute. Shown with every trigger and used for nothing
+    # else: on a host that sleeps, a schedule runs when the server next wakes up.
+    schedules_exact: bool = False
+    # For each webhook address.
+    webhook_requests_per_minute: int = 30
 
     # --- rate limits (requests per minute) ---
     rate_limit_auth_per_minute: int = 10
