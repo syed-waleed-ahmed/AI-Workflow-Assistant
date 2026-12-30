@@ -137,6 +137,7 @@ def _with_table(task: Task, frame: pd.DataFrame, output: StepOutput) -> Finished
     """Store the whole table for the steps after this one. The output holds only its first rows."""
     table = dataset_service.prepare_run_table(
         task.user_id,
+        task.run_id,
         name=f"{task.workflow_name}: {task.step.name}",
         frame=frame,
         expires_at=utcnow() + timedelta(days=get_settings().run_data_days),

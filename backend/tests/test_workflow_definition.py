@@ -110,9 +110,11 @@ def test_text_and_numbers_that_cannot_be_stored_are_removed_or_refused():
     deep: list[Any] = []
     for _ in range(500):
         deep = [deep]
-    for value in (float("nan"), float("inf"), 10**400, deep):
+    # PostgreSQL gives 1e16 back as a whole number, which was then too large to be read again.
+    for value in (float("nan"), float("inf"), 10**400, 1e16, -1e16, deep):
         with pytest.raises(ValidationError):
             parse(args(value))
+    assert parse(args(9e15)).model_dump()["steps"][1]["config"]["args"] == {"a": 9e15}
 
 
 # ---------------------------------------------------------------- validation, one bad definition per code

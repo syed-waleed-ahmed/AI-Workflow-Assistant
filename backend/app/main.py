@@ -14,6 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app import __version__
 from app.api.v1 import router as api_router
 from app.api.v1.health import root_router as health_router
+from app.connections.encryption import report_unusable_keys
 from app.core.body_limit import BodyLimitMiddleware
 from app.core.config import get_settings
 from app.core.error_tracking import configure_error_tracking
@@ -30,6 +31,8 @@ _DOCS_PATHS = ("/docs", "/redoc", "/openapi.json")
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
+    if settings.workflows_enabled:
+        report_unusable_keys()
     if settings.worker_enabled:
         if settings.workflows_enabled:
             worker.other_job = workflow_worker.process_heavy

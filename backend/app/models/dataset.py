@@ -14,7 +14,8 @@ class Dataset(Base):
     """A table, stored as Parquet in object storage and profiled at ingest.
 
     It was uploaded, or a step of a workflow run made it. Tables of runs are not in the user's list
-    of datasets, count towards the storage quota and are deleted when they expire.
+    of datasets and count towards the storage quota. They are deleted with their run, or when
+    they expire after it has ended.
     """
 
     __tablename__ = "datasets"
@@ -35,6 +36,8 @@ class Dataset(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     # Only set for the tables of runs.
     expires_at: Mapped[datetime | None] = mapped_column(UTCDateTime, index=True, default=None)
+    # Not a foreign key: a table has a file, which only the service can delete with it.
+    run_id: Mapped[uuid.UUID | None] = mapped_column(index=True, default=None)
 
     @property
     def quality_score(self) -> int:

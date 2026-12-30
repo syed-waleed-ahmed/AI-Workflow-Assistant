@@ -271,8 +271,9 @@ def _storable(value: Any, depth: int = 0) -> Any:
         return [_storable(item, depth + 1) for item in value]
     if isinstance(value, float) and not math.isfinite(value):
         raise ValueError("Numbers must be finite.")
-    if isinstance(value, int) and abs(value) > MAX_INTEGER:
-        raise ValueError(f"Whole numbers must not be larger than {MAX_INTEGER}.")
+    # Also for a float: PostgreSQL gives 1e16 back as the whole number 10000000000000000.
+    if isinstance(value, int | float) and abs(value) > MAX_INTEGER:
+        raise ValueError(f"Numbers must not be larger than {MAX_INTEGER}.")
     return value
 
 

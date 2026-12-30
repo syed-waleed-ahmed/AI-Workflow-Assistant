@@ -13,12 +13,13 @@ from __future__ import annotations
 import logging
 import uuid
 from collections.abc import Collection, Mapping
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any, Literal
 
 from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session, undefer
 
+from app.core.config import get_settings
 from app.core.db import lock_row, utcnow
 from app.core.exceptions import ConflictError, NotFoundError
 from app.models import (
@@ -41,7 +42,7 @@ from app.services import analysis_service
 from app.utils.plain_text import without_control_characters
 from app.workers.lease import Lease
 from app.workflows import planning
-from app.workflows.definition import WorkflowDefinition
+from app.workflows.definition import WorkflowDefinition, input_of
 from app.workflows.graph import ancestors, parents
 from app.workflows.values import References, StepOutput, report_values
 
@@ -125,8 +126,31 @@ def advance(db: Session, run: WorkflowRun) -> None:
     run.status = following.run
     if following.run in _RUN_SENTENCES:
         run.finished_at = now
+        _keep_tables_from(db, run.id, now)
         level, sentence = _RUN_SENTENCES[following.run]
         add_event(db, run.id, sentence, level=level)
+
+
+def _keep_tables_from(db: Session, run_id: uuid.UUID, ended: datetime) -> None:
+    """The tables of a run stay for some days after its end, to look at and for another try.
+
+    Until then nothing deletes them, however long the run waits for an approval.
+    """
+    until = ended + timedelta(days=get_settings().run_data_days)
+    db.flush()
+    db.execute(
+        update(Dataset)
+        .where(Dataset.run_id == run_id)
+        .values(expires_at=until)
+        .execution_options(synchronize_session=False)
+    )
+
+
+def _cancel_analysis(db: Session, analysis_id: uuid.UUID | None) -> None:
+    """Stop the analysis of a step, unless its owner has gone on with a question of their own."""
+    analysis = db.get(Analysis, analysis_id) if analysis_id else None
+    if analysis is not None and analysis.turn == 1:
+        analysis_service.request_cancel(db, analysis)
 
 
 # ---------------------------------------------------------------- changes by the worker
@@ -187,10 +211,15 @@ def put_back(
 def wait_for_answer(
     db: Session, run_id: uuid.UUID, step_name: str, lease: Lease, *, message: str, **values: Any
 ) -> None:
-    """Leave a held step waiting for a person or an analysis, which frees the worker."""
+    """Leave a held step waiting for a person or an analysis, which frees the worker.
+
+    When the run is being cancelled, the step ends instead, and so does the analysis it has just
+    asked for: nobody waits for that one any more.
+    """
     run = lock_run(db, run_id)
     if run is not None and run.cancel_requested:
         lease.write(db, status=StepStatus.CANCELLED.value, error="Cancelled.", finished_at=utcnow(), claim_token=None)
+        _cancel_analysis(db, values.get("analysis_id"))
     else:
         lease.write(db, status=StepStatus.WAITING.value, claim_token=None, heartbeat_at=None, **values)
         add_event(db, run_id, message, step_name)
@@ -318,10 +347,8 @@ def cancel_run(db: Session, run_id: uuid.UUID) -> WorkflowRun:
         .execution_options(synchronize_session=False)
     )
     for step in steps_of(db, run.id):
-        if step.analysis_id is not None and step.status == StepStatus.CANCELLED.value:
-            analysis = db.get(Analysis, step.analysis_id)
-            if analysis is not None and analysis.turn == 1:
-                analysis_service.request_cancel(db, analysis)
+        if step.status == StepStatus.CANCELLED.value:
+            _cancel_analysis(db, step.analysis_id)
     advance(db, run)
     return run
 
@@ -374,7 +401,15 @@ def retry_run(db: Session, run_id: uuid.UUID, *, send_again: bool = False) -> Wo
     if run.status != RunStatus.FAILED.value:
         raise ConflictError("Only a run that has failed can be tried again.", code="run_not_failed")
     steps = steps_of(db, run.id)
-    again = set(planning.steps_to_retry(definition_of(run), _planning_states(steps)))
+    definition = definition_of(run)
+    again = set(planning.steps_to_retry(definition, _planning_states(steps)))
+    if _has_lost_its_data(db, definition, steps, again):
+        days = get_settings().run_data_days
+        raise ConflictError(
+            "The data that this run worked on is no longer there: it was deleted, or the "
+            f"{days} days for which it is kept after a run have passed. Start a new run.",
+            code="run_data_gone",
+        )
     unknown = unknown_deliveries(db, run.id)
     if not send_again and any(step.id in unknown for step in steps if step.step_id in again):
         raise ConflictError(
@@ -388,6 +423,21 @@ def retry_run(db: Session, run_id: uuid.UUID, *, send_again: bool = False) -> Wo
     add_event(db, run.id, "Trying again from the failed step.")
     advance(db, run)
     return run
+
+
+def _has_lost_its_data(
+    db: Session, definition: WorkflowDefinition, steps: Collection[StepRun], again: Collection[str]
+) -> bool:
+    """Whether a step that is to run again works on the table of a step that is kept, and that table is gone.
+
+    Such a step would fail in the same way at every try.
+    """
+    kept = {step.step_id: step for step in steps if step.step_id not in again}
+    sources = {input_of(step) for step in definition.steps if step.id in again}
+    needed = {_dataset_of(kept[source]) for source in sources if source in kept} - {None}
+    if not needed:
+        return False
+    return len(db.scalars(select(Dataset.id).where(Dataset.id.in_(needed))).all()) < len(needed)
 
 
 def confirm_delivery(db: Session, run_id: uuid.UUID, step_run_id: uuid.UUID, *, by: str) -> WorkflowRun:

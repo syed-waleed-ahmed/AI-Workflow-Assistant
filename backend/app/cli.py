@@ -8,7 +8,7 @@ database or account is involved.
     python -m app.cli --reencrypt-connections
 
 This one works on the database: it encrypts the stored sign-in details with the first key of
-CREDENTIALS_KEYS. After it the older keys can be removed.
+CREDENTIALS_KEYS. The older keys can be removed when it ends without a warning.
 """
 
 from __future__ import annotations
@@ -41,7 +41,13 @@ def _reencrypt_connections() -> int:
         print(f"CREDENTIALS_KEYS cannot be used: {exc}.", file=sys.stderr)
         return 2
     print(f"{result.done} connections use the first key. {result.unreadable} cannot be read with any key.")
-    return 1 if result.unreadable else 0
+    if result.behind:
+        print(
+            f"{result.behind} still need an older key: a server that does not have this list of keys yet "
+            "stored them in the meantime. Restart it and run this command again before removing a key.",
+            file=sys.stderr,
+        )
+    return 1 if result.unreadable or result.behind else 0
 
 
 def main(argv: list[str] | None = None) -> int:

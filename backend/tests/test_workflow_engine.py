@@ -16,19 +16,21 @@ from sqlalchemy.orm import Session
 from app.connections.base import Message
 from app.connections.details import Details
 from app.core.db import get_session_factory, session_scope, utcnow
-from app.core.exceptions import ConflictError
+from app.core.exceptions import ConflictError, NotFoundError
 from app.models import (
     Analysis,
     Dataset,
     Delivery,
     RunEvent,
+    RunStart,
     StepRun,
     User,
     Workflow,
     WorkflowRun,
 )
-from app.services import dataset_service
+from app.services import dataset_service, workflow_service
 from app.workers.analysis_worker import worker as analysis_worker
+from app.workers.lease import LeaseLost
 from app.workers.workflow_worker import HEAVY_STEPS, LIGHT_STEPS, WorkflowWorker
 from app.workflows import engine, runners
 from app.workflows.definition import WorkflowDefinition
@@ -667,15 +669,36 @@ def test_nobody_else_s_dataset_can_be_used(owner, bob, sales_csv):
     assert state(run_id)[0] == "failed"
 
 
-def test_tables_of_runs_are_not_in_the_list_count_as_storage_and_expire(owner, alice):
-    keep = step("transform", "small", "sales", input="sales", operations=[{"op": "select", "columns": ["region"]}])
+def small() -> dict[str, Any]:
+    """A step that stores a table of its own."""
+    return step("transform", "small", "sales", input="sales", operations=[{"op": "select", "columns": ["region"]}])
+
+
+def table_of(run_id: uuid.UUID, step_id: str = "small") -> uuid.UUID:
+    table_id = StepOutput.model_validate(step_row(run_id, step_id).output).references.dataset_id
+    assert table_id is not None
+    return table_id
+
+
+def expire_tables(run_id: uuid.UUID) -> int:
+    """Let the time for which the tables of a run are kept pass, and clean up. Returns how many went."""
+    with session_scope() as db:
+        db.execute(update(Dataset).where(Dataset.run_id == run_id).values(expires_at=utcnow() - timedelta(days=1)))
+    with session_scope() as db:
+        return dataset_service.delete_expired(db)
+
+
+def test_tables_of_runs_are_not_in_the_list_count_as_storage_and_expire(owner, alice, monkeypatch):
+    keep = small()
     before = alice.get("/users/me/usage").json()
     run_id = start(owner, workflow(sales(owner), keep))
     work()
-    table_id = StepOutput.model_validate(step_row(run_id, "small").output).references.dataset_id
+    table_id = table_of(run_id)
     after = alice.get("/users/me/usage").json()
     assert alice.get("/datasets").json()["total"] == 1
     assert after["datasets"] == before["datasets"] and after["storage_used_bytes"] > before["storage_used_bytes"]
+    assert after["storage_used_by_runs_bytes"] == after["storage_used_bytes"] - before["storage_used_bytes"]
+    assert before["storage_used_by_runs_bytes"] == 0
     opened = alice.get(f"/datasets/{table_id}").json()
     assert opened["profile"]["column_count"] == 1 and opened["row_count"] == 12
 
@@ -683,8 +706,197 @@ def test_tables_of_runs_are_not_in_the_list_count_as_storage_and_expire(owner, a
         key = db.get(Dataset, table_id).storage_key
         assert dataset_service.delete_expired(db) == 0
         db.execute(update(Dataset).where(Dataset.id == table_id).values(expires_at=utcnow() - timedelta(days=1)))
-    WorkflowWorker().clean_up()
+    # The worker for analyses does this, because it also runs while workflows are switched off.
+    monkeypatch.setattr(analysis_worker, "_cleaned_at", float("-inf"))
+    analysis_worker.clean_up()
     assert alice.get(f"/datasets/{table_id}").status_code == 404
     assert alice.get(f"/datasets/{owner['dataset_id']}").status_code == 200
     with pytest.raises(dataset_service.ObjectNotFoundError):
         dataset_service.get_storage().get(key)
+
+
+def test_a_run_keeps_its_tables_while_it_waits_and_for_some_days_after_its_end(owner, post, settings):
+    """They expired a fixed time after their step, so an approval that came later found nothing to go on with."""
+    run_id = start(
+        owner, workflow(sales(owner), small(), approval("approve", "small"), notify("approve", message="Go."))
+    )
+    work()
+    assert state(run_id)[0] == "waiting"
+    assert expire_tables(run_id) == 0
+    answer(run_id)
+    work()
+    assert state(run_id)[0] == "succeeded" and post.sent
+    with session_scope() as db:
+        table = db.get(Dataset, table_of(run_id))
+        assert table is not None and table.expires_at is not None
+        assert table.expires_at > utcnow() + timedelta(days=settings.run_data_days - 1)
+    assert expire_tables(run_id) == 1
+
+
+def test_deleting_a_run_or_its_workflow_frees_the_storage_of_its_tables(owner, alice):
+    """The tables stayed, hidden and counted, until the quota was full and nothing could be deleted to free it."""
+    before = alice.get("/users/me/usage").json()["storage_used_bytes"]
+    first, second = (start(owner, workflow(sales(owner), small())) for _ in range(2))
+    work()
+    used = alice.get("/users/me/usage").json()
+    assert used["storage_used_by_runs_bytes"] == used["storage_used_bytes"] - before > 0
+    with session_scope() as db:
+        keys = list(db.scalars(select(Dataset.storage_key).where(Dataset.run_id.in_([first, second]))))
+        run = db.get(WorkflowRun, first)
+        assert run is not None and len(keys) == 2
+        workflow_service.delete_run(db, run)
+    assert 0 < alice.get("/users/me/usage").json()["storage_used_by_runs_bytes"] < used["storage_used_by_runs_bytes"]
+    with session_scope() as db:
+        parent = db.get(Workflow, owner["workflow_id"])
+        assert parent is not None
+        workflow_service.delete_workflow(db, parent)
+    assert alice.get("/users/me/usage").json()["storage_used_bytes"] == before
+    for key in keys:
+        with pytest.raises(dataset_service.ObjectNotFoundError):
+            dataset_service.get_storage().get(key)
+    assert alice.get(f"/datasets/{owner['dataset_id']}").status_code == 200  # an upload is nobody's table
+
+
+def test_a_full_storage_names_the_runs_as_something_to_delete(owner, alice, settings, sales_csv):
+    run_id = start(owner, workflow(sales(owner), small()))
+    work()
+    settings.user_storage_quota_mb = 0
+    again = start(owner, workflow(sales(owner), small()))
+    work()
+    assert "Delete a dataset or old runs of your workflows, or keep fewer" in (step_row(again, "small").error or "")
+    assert (
+        "Delete a dataset or old runs of your workflows to free" in alice.upload(sales_csv).json()["error"]["message"]
+    )
+    with session_scope() as db:
+        for row in db.scalars(select(WorkflowRun).where(WorkflowRun.id.in_([run_id, again]))).all():
+            workflow_service.delete_run(db, row)
+    assert "Delete a dataset to free space" in alice.upload(sales_csv).json()["error"]["message"]
+
+
+def test_a_table_that_cannot_be_saved_leaves_no_file(owner, monkeypatch):
+    """The file is written first. When the step could not be saved after it, nothing ever deleted the file."""
+    stored: list[str] = []
+    prepare = dataset_service.prepare_run_table
+
+    def remember(*args: Any, **options: Any) -> Dataset:
+        table = prepare(*args, **options)
+        stored.append(table.storage_key)
+        return table
+
+    def lose_the_lease(*_args: Any, **_options: Any) -> None:
+        raise LeaseLost("taken over")
+
+    monkeypatch.setattr(dataset_service, "prepare_run_table", remember)
+    run_id = start(owner, workflow(sales(owner), small()))
+    worker = WorkflowWorker()
+    assert worker.process_next(HEAVY_STEPS)
+    monkeypatch.setattr(engine, "finish_step", lose_the_lease)
+    assert worker.process_next(HEAVY_STEPS)
+    assert len(stored) == 1 and state(run_id)[1]["small"] == "running"
+    with pytest.raises(dataset_service.ObjectNotFoundError):
+        dataset_service.get_storage().get(stored[0])
+
+
+def test_a_failed_run_whose_data_is_gone_cannot_be_tried_again(owner, post):
+    """The step would fail in the same way at every try, with a sentence about data that no try brings back."""
+    total = step(
+        "compute",
+        "total",
+        "small",
+        input="small",
+        tool="aggregate",
+        args={"metrics": [{"column": "region", "agg": "count"}]},
+    )
+    run_id = start(
+        owner, workflow(sales(owner), small(), total, notify("total", message="{{ total.values.rows }} rows."))
+    )
+    post.answers = [StepError("Refused."), StepError("Refused again.")]
+    work()
+    assert state(run_id)[0] == "failed" and state(run_id)[1]["notify"] == "failed"
+    assert expire_tables(run_id) == 1
+    with session_scope() as db:
+        engine.retry_run(db, run_id)  # a message is made of values: it needs no table
+    work()
+    assert state(run_id)[0] == "failed"
+
+    broken = step(
+        "compute",
+        "total",
+        "small",
+        input="small",
+        tool="aggregate",
+        args={"metrics": [{"column": "revenue", "agg": "sum"}]},
+    )
+    run_id = start(owner, workflow(sales(owner), small(), broken))
+    work()
+    assert state(run_id) == ("failed", {"sales": "succeeded", "small": "succeeded", "total": "failed"})
+    with session_scope() as db:
+        engine.retry_run(db, run_id)  # the table is still there, so the step is tried
+    work()
+    assert expire_tables(run_id) == 1
+    with session_scope() as db, pytest.raises(ConflictError) as refused:
+        engine.retry_run(db, run_id)
+    assert refused.value.code == "run_data_gone" and "Start a new run." in refused.value.message
+    assert state(run_id)[0] == "failed"
+
+
+def test_cancelling_while_the_analysis_is_asked_for_leaves_none_behind(owner, scripted, monkeypatch):
+    """It stayed queued and ran in full, with model calls that nobody was waiting for."""
+    scripted()
+    run_id = start(owner, workflow(sales(owner), analyse("sales")))
+    run_step = runners.run
+
+    def cancel_meanwhile(task: runners.Task) -> runners.Result:
+        result = run_step(task)
+        if task.step.type == "analyse":
+            with session_scope() as db:
+                engine.cancel_run(db, run_id)
+        return result
+
+    monkeypatch.setattr(runners, "run", cancel_meanwhile)
+    work()
+    assert state(run_id) == ("cancelled", {"sales": "succeeded", "report": "cancelled"})
+    with session_scope() as db:
+        assert list(db.scalars(select(Analysis.status))) == ["cancelled"]
+    assert not analysis_worker.process_next()
+
+
+def test_accounts_take_turns_so_that_one_cannot_hold_up_the_others(owner, bob, post):
+    """In the order of the steps alone, every message of one account went before the first of another."""
+    with session_scope() as db:
+        other = db.scalar(select(User.id).where(User.id != owner["user_id"]))
+        parent = Workflow(user_id=other, name="Other", draft={})
+        db.add(parent)
+        db.flush()
+        theirs = {"user_id": other, "workflow_id": parent.id}
+    start(owner, workflow(*(notify(name=f"m{number}", message=f"mine {number}") for number in range(4))))
+    start(theirs, workflow(notify(name="single", message="theirs")))
+    worker = WorkflowWorker()
+    for _ in range(3):
+        assert worker.process_next(LIGHT_STEPS)
+    assert [message.text for message in post.sent] == ["mine 0", "theirs", "mine 1"]
+    work(worker)
+    assert [message.text for message in post.sent[3:]] == ["mine 2", "mine 3"]
+
+
+def test_only_the_newest_runs_of_an_account_are_kept(owner, settings):
+    settings.max_runs_kept_per_user = 2
+    runs = []
+    for _ in range(4):
+        runs.append(start(owner, workflow(sales(owner), small(), approval("approve", "small"))))
+        work()
+    for run_id in runs[:3]:
+        with session_scope() as db:
+            engine.cancel_run(db, run_id)
+    with session_scope() as db:
+        db.add(RunStart(user_id=owner["user_id"], created_at=utcnow() - timedelta(days=3)))
+        db.add(RunStart(user_id=owner["user_id"]))
+    with session_scope() as db:
+        assert workflow_service.delete_old_runs(db) == 1
+    with session_scope() as db:
+        # The oldest of those that have ended went, with its table. The one that still waits does not count.
+        assert set(db.scalars(select(WorkflowRun.id))) == set(runs[1:])
+        assert set(db.scalars(select(Dataset.run_id).where(Dataset.run_id.is_not(None)))) == set(runs[1:])
+        assert len(db.scalars(select(RunStart)).all()) == 1
+        with pytest.raises(NotFoundError):
+            engine.cancel_run(db, runs[0])

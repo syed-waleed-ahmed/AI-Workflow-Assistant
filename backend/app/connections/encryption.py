@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import logging
 import uuid
+from typing import Literal
 
 from cryptography.fernet import Fernet, InvalidToken, MultiFernet
 from pydantic import ValidationError
@@ -28,16 +29,52 @@ class Unreadable(Exception):
     """No key fits, or the text belongs to another connection."""
 
 
-def _keys() -> MultiFernet:
-    """The keys are read when they are needed: a wrong one must not keep the server from starting."""
+def _each_key() -> list[Fernet]:
+    """The keys are read when they are needed: a wrong one must not keep the server from starting.
+
+    One entry that is no key refuses them all. If the others were used without it, a slip while
+    changing keys would go unnoticed until the older key is taken away, and with it every connection.
+    """
     texts = [text.strip() for text in get_settings().credentials_keys.split(",") if text.strip()]
     if not texts:
         raise NoKeys("there is no key")
     try:
-        return MultiFernet([Fernet(text) for text in texts])
+        return [Fernet(text) for text in texts]
     except ValueError:
         logger.error("CREDENTIALS_KEYS contains something that is not a Fernet key.")
         raise NoKeys("a key cannot be used") from None
+
+
+def _keys() -> MultiFernet:
+    return MultiFernet(_each_key())
+
+
+def keys_problem() -> str | None:
+    """Why nothing can be stored or opened at the moment, or None when the keys can be used."""
+    try:
+        _each_key()
+    except NoKeys as exc:
+        return str(exc)
+    return None
+
+
+def report_unusable_keys() -> None:
+    """Say it when the server starts, and not only when the first run fails at a step with a connection."""
+    if problem := keys_problem():
+        logger.error(
+            "CREDENTIALS_KEYS cannot be used (%s). No connection can be stored or opened until it is set.", problem
+        )
+
+
+def read_by(text: str) -> Literal["first", "older", "none"]:
+    """Which key reads a stored text: the first one, only an older one, or none of them."""
+    for position, key in enumerate(_each_key()):
+        try:
+            key.decrypt(text.encode())
+        except InvalidToken:
+            continue
+        return "older" if position else "first"
+    return "none"
 
 
 def seal(details: Details, connection_id: uuid.UUID, user_id: uuid.UUID) -> str:

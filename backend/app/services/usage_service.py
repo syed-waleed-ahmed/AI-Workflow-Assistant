@@ -30,6 +30,7 @@ def account_usage(db: Session, user_id: uuid.UUID) -> UsageOut:
         datasets=dataset_service.dataset_count(db, user_id),
         max_datasets=settings.max_datasets_per_user,
         storage_used_bytes=dataset_service.storage_used_bytes(db, user_id),
+        storage_used_by_runs_bytes=dataset_service.storage_used_by_runs(db, user_id),
         storage_quota_bytes=settings.user_storage_quota_bytes,
         reports=count_rows(db, Report, Report.user_id == user_id),
         max_upload_bytes=settings.max_upload_bytes,

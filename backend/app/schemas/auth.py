@@ -90,6 +90,8 @@ class UsageOut(BaseModel):
     datasets: int
     max_datasets: int
     storage_used_bytes: int
+    # The part of it that tables of workflow runs take. Deleting runs frees it.
+    storage_used_by_runs_bytes: int = 0
     storage_quota_bytes: int
     reports: int
     max_upload_bytes: int

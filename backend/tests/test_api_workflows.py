@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import uuid
+from datetime import timedelta
 from typing import Any
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 
-from app.core.db import session_scope
-from app.models import RunEvent, StepRun, Workflow, WorkflowRun, WorkflowVersion
+from app.core.db import session_scope, utcnow
+from app.models import RunEvent, RunStart, StepRun, Workflow, WorkflowRun, WorkflowVersion
+from app.services import workflow_service
 from app.workers.workflow_worker import HEAVY_STEPS, LIGHT_STEPS, WorkflowWorker
 from tests.conftest import PASSWORD
 from tests.workflow_examples import approval, condition, step
@@ -121,19 +123,41 @@ def test_two_tabs_cannot_undo_each_other(alice, created, definition):
     assert late.status_code == 409 and late.json()["error"]["code"] == "workflow_changed"
     assert alice.post(f"{url}/publish", json={"revision": 1}).status_code == 409
     assert alice.get(url).json()["name"] == "Weekly check"
+    # A new name is a save like any other: the tab that still shows the old one cannot bring it back.
+    renamed = alice.patch(url, json={"revision": 2, "name": "Monthly check"}).json()
+    assert renamed["revision"] == 3
+    late = alice.patch(url, json={"revision": 2, "name": "Weekly check", "description": "From the older tab."})
+    assert late.status_code == 409 and alice.get(url).json()["name"] == "Monthly check"
+    assert alice.patch(url, json={"revision": 3, "name": "Monthly check"}).json()["revision"] == 3
+
+
+def test_a_workflow_that_is_deleted_while_it_is_saved_is_not_found(alice, created, monkeypatch):
+    """It was an error of the server, with a trace in the log."""
+    url = f"/workflows/{created['id']}"
+    lock = workflow_service.lock_row
+
+    def delete_in_another_tab_first(*args: Any) -> None:
+        monkeypatch.setattr(workflow_service, "lock_row", lock)
+        assert alice.delete(url).status_code == 204
+        lock(*args)
+
+    monkeypatch.setattr(workflow_service, "lock_row", delete_in_another_tab_first)
+    assert alice.patch(url, json={"revision": 1, "name": "Too late"}).status_code == 404
 
 
 def test_a_new_name_needs_no_publishing_and_versions_stay_as_they_are(alice, created, definition):
     url = f"/workflows/{created['id']}"
     publish(alice, created)
     renamed = alice.patch(url, json={"revision": 1, "name": "New name"}).json()
-    assert (renamed["revision"], renamed["has_unpublished_changes"]) == (1, False)
+    assert (renamed["revision"], renamed["has_unpublished_changes"]) == (2, False)
     publish(alice, renamed)  # nothing to publish: no second version
     assert [item["number"] for item in alice.get(f"{url}/versions").json()["items"]] == [1]
 
     definition["steps"].pop()
-    changed = alice.patch(url, json={"revision": 1, "definition": definition}).json()
+    changed = alice.patch(url, json={"revision": 2, "definition": definition}).json()
     assert changed["has_unpublished_changes"] and changed["published_version"] == 1
+    changed = alice.patch(url, json={"revision": 3, "description": "Shorter."}).json()
+    assert changed["has_unpublished_changes"]  # a new description does not publish the steps
     assert len(run(alice, changed)["steps"]) == 3
     assert publish(alice, changed)["published_version"] == 2
     assert len(run(alice, changed)["steps"]) == 2
@@ -199,6 +223,42 @@ def test_limits(alice, created, definition, settings):
     assert full.status_code == 429 and full.json()["error"]["code"] == "daily_run_limit_reached"
     settings.max_workflows_per_user = 1
     assert alice.post("/workflows", json={"name": "Second"}).status_code == 429
+
+
+def test_the_daily_limit_counts_every_start_and_new_try_whatever_is_deleted(alice, definition, settings):
+    """It counted the runs, so deleting one made room for the next, and a new try was never counted."""
+    definition["steps"] = [step("get_data", "latest", source="newest_dataset", name="weekly")]
+    created = alice.post("/workflows", json={"name": "Latest", "definition": definition}).json()
+    published = publish(alice, created)
+    settings.daily_run_limit = 3
+    first, second = run(alice, published), run(alice, published)
+    assert (first["status"], second["status"]) == ("failed", "failed")
+    assert alice.delete(f"/runs/{first['id']}").status_code == 204
+    assert alice.post(f"/runs/{second['id']}/retry", json={}).status_code == 202
+    work()
+    for refused in (
+        alice.post(f"/workflows/{created['id']}/runs"),
+        alice.post(f"/runs/{second['id']}/retry", json={}),
+    ):
+        assert refused.status_code == 429 and refused.json()["error"]["code"] == "daily_run_limit_reached"
+    assert alice.get(f"/runs/{second['id']}").json()["status"] == "failed"
+    with session_scope() as db:
+        db.execute(update(RunStart).values(created_at=utcnow() - timedelta(hours=25)))
+    assert alice.post(f"/workflows/{created['id']}/runs").status_code == 202
+
+
+def test_only_the_newest_versions_are_kept(alice, created, definition, monkeypatch):
+    """Every publishing added a copy of the definition, without an end."""
+    monkeypatch.setattr(workflow_service, "MAX_VERSIONS_KEPT", 2)
+    url = f"/workflows/{created['id']}"
+    workflow = publish(alice, created)
+    for number in (2, 3):
+        definition["steps"][2]["config"]["message"] = f"Version {number}. Go on?"
+        saved = alice.patch(url, json={"revision": workflow["revision"], "definition": definition})
+        workflow = publish(alice, saved.json())
+    assert [item["number"] for item in alice.get(f"{url}/versions").json()["items"]] == [3, 2]
+    assert alice.get(f"{url}/versions/1").status_code == 404
+    assert run(alice, workflow)["version"] == 3
 
 
 def test_a_definition_that_makes_no_sense_is_refused(alice):

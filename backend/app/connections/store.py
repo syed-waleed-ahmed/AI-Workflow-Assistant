@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.connections import checks
 from app.connections.details import Details
-from app.connections.encryption import NoKeys, Unreadable, seal, seal_again, unseal
+from app.connections.encryption import NoKeys, Unreadable, keys_problem, read_by, seal, seal_again, unseal
 from app.connections.network import INTERNET, Network
 from app.core.capacity import Gate
 from app.core.config import get_settings
@@ -143,6 +143,12 @@ def try_connection(db: Session, connection: Connection, *, network: Network = IN
 
     Raises `ServiceUnavailableError` when too many are being tried out already.
     """
+    if keys_problem():
+        # A fault of this server, which must not be kept as the result of trying the connection.
+        raise ServiceUnavailableError(
+            "Connections are not set up on this server, so none can be tried out.",
+            code="connections_not_configured",
+        )
     connection_id, tested = connection.id, connection.encrypted
     db.commit()  # the network may take its time; the database connection goes back until then
     with _trials.hold():
@@ -161,25 +167,25 @@ def try_connection(db: Session, connection: Connection, *, network: Network = IN
 
 
 class Reencrypted(NamedTuple):
-    done: int
+    done: int  # the first key reads them
     unreadable: int
+    behind: int  # stored meanwhile by a server that still has the older list of keys
 
 
 def reencrypt_all(db: Session) -> Reencrypted:
     """Encrypt every connection with the first key, so that the older ones can be taken away.
 
-    A connection that a user changes meanwhile is left alone: it has the first key already.
+    A connection that a user changes meanwhile is left alone. Whether it has the first key depends
+    on the server that stored it, so the result is counted from what is in the database afterwards.
     """
-    done = unreadable = 0
     for connection_id, encrypted in db.execute(select(Connection.id, Connection.encrypted)).all():
         try:
             renewed = seal_again(encrypted)
         except Unreadable:
             logger.warning("Connection %s cannot be read with any of the keys.", connection_id)
-            unreadable += 1
             continue
         statement = update(Connection).where(Connection.id == connection_id, Connection.encrypted == encrypted)
         db.execute(statement.values(encrypted=renewed))
-        done += 1
     db.commit()
-    return Reencrypted(done, unreadable)
+    readers = [read_by(encrypted) for encrypted in db.scalars(select(Connection.encrypted)).all()]
+    return Reencrypted(readers.count("first"), readers.count("none"), readers.count("older"))

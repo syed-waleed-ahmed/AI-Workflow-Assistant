@@ -92,6 +92,8 @@ class Settings(BaseSettings):
     max_connections_per_user: int = 20
     max_active_runs_per_user: int = 3
     daily_run_limit: int = 100
+    # Older runs that have ended are deleted with their tables.
+    max_runs_kept_per_user: int = 500
     # Tables that the steps of a run hand on to each other are deleted after this time.
     run_data_days: int = 14
 

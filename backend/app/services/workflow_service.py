@@ -7,13 +7,24 @@ import uuid
 from collections.abc import Mapping
 from datetime import timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.db import count_rows, lock_row, utcnow
 from app.core.exceptions import AppError, ConflictError, NotFoundError, QuotaExceededError
-from app.models import Connection, Delivery, RunEvent, StepRun, StepStatus, User, Workflow, WorkflowRun, WorkflowVersion
+from app.models import (
+    Connection,
+    Delivery,
+    RunEvent,
+    RunStart,
+    StepRun,
+    StepStatus,
+    User,
+    Workflow,
+    WorkflowRun,
+    WorkflowVersion,
+)
 from app.models.workflow import ACTIVE_RUN_STATUSES
 from app.schemas.workflow import (
     ApprovalOut,
@@ -25,12 +36,17 @@ from app.schemas.workflow import (
     WorkflowOut,
     WorkflowSummary,
 )
+from app.services import dataset_service
 from app.workflows import engine
 from app.workflows.definition import WorkflowDefinition
 from app.workflows.validation import ValidationResult, validate
 from app.workflows.values import StepOutput
 
 logger = logging.getLogger(__name__)
+
+# Older versions are deleted. A run keeps a copy of the definition it was started with.
+MAX_VERSIONS_KEPT = 50
+_WINDOW = timedelta(hours=24)
 
 
 class InvalidWorkflow(AppError):
@@ -132,7 +148,9 @@ def create_workflow(
 def _locked(db: Session, workflow: Workflow, revision: int) -> None:
     """Hold the workflow, provided that nobody has saved it since the user saw this revision."""
     lock_row(db, Workflow, workflow.id)
-    db.refresh(workflow)
+    fresh = select(Workflow).where(Workflow.id == workflow.id).execution_options(populate_existing=True)
+    if db.scalar(fresh) is None:  # deleted in another tab since this request found it
+        raise NotFoundError("Workflow not found.")
     if workflow.revision != revision:
         raise ConflictError(
             "This workflow was changed in another tab or window. Reload it to see the latest version.",
@@ -150,16 +168,20 @@ def save_workflow(
     definition: WorkflowDefinition | None,
 ) -> Workflow:
     _locked(db, workflow, revision)
+    before = (workflow.name, workflow.description, workflow.draft)
     if name is not None:
         workflow.name = name
     if description is not None:
         workflow.description = description
     if definition is not None:
-        draft = definition.model_dump(mode="json")
-        if draft != workflow.draft:
-            # Only a change of the steps is one that needs publishing.
-            workflow.draft = draft
-            workflow.revision += 1
+        workflow.draft = definition.model_dump(mode="json")
+    if (workflow.name, workflow.description, workflow.draft) != before:
+        # Every change counts, so that a tab with an older name cannot bring it back. Only a
+        # change of the steps needs publishing: after any other, the published revision follows.
+        published = workflow.published_revision == workflow.revision and workflow.draft == before[2]
+        workflow.revision += 1
+        if published:
+            workflow.published_revision = workflow.revision
     workflow.updated_at = utcnow()
     db.commit()
     return workflow
@@ -176,6 +198,8 @@ def publish(db: Session, workflow: Workflow, *, revision: int) -> Workflow:
         newest = db.scalar(select(func.max(WorkflowVersion.number)).where(WorkflowVersion.workflow_id == workflow.id))
         number = (newest or 0) + 1
         db.add(WorkflowVersion(workflow_id=workflow.id, number=number, definition=workflow.draft))
+        old = (WorkflowVersion.workflow_id == workflow.id, WorkflowVersion.number <= number - MAX_VERSIONS_KEPT)
+        db.execute(delete(WorkflowVersion).where(*old))
         workflow.published_version = number
         workflow.published_revision = workflow.revision
         workflow.updated_at = utcnow()
@@ -185,7 +209,7 @@ def publish(db: Session, workflow: Workflow, *, revision: int) -> Workflow:
 
 def list_versions(db: Session, workflow: Workflow) -> list[WorkflowVersion]:
     statement = select(WorkflowVersion).where(WorkflowVersion.workflow_id == workflow.id)
-    return list(db.scalars(statement.order_by(WorkflowVersion.number.desc()).limit(200)).all())
+    return list(db.scalars(statement.order_by(WorkflowVersion.number.desc()).limit(MAX_VERSIONS_KEPT)).all())
 
 
 def get_version(db: Session, workflow: Workflow, number: int) -> WorkflowVersion:
@@ -198,21 +222,28 @@ def get_version(db: Session, workflow: Workflow, number: int) -> WorkflowVersion
 
 
 def delete_workflow(db: Session, workflow: Workflow) -> None:
-    """Delete a workflow with its versions and runs. Reports and analyses that it made stay."""
+    """Delete a workflow with its versions, its runs and their tables. Reports and analyses that it made stay."""
     active = count_rows(
         db, WorkflowRun, WorkflowRun.workflow_id == workflow.id, WorkflowRun.status.in_(ACTIVE_RUN_STATUSES)
     )
     if active:
         raise ConflictError("Cancel the runs of this workflow before deleting it.", code="run_active")
+    its_runs = select(WorkflowRun.id).where(WorkflowRun.workflow_id == workflow.id)
+    files = dataset_service.forget_run_tables(db, its_runs)
     db.delete(workflow)
     db.commit()
+    dataset_service.delete_objects(files)
 
 
 # ---------------------------------------------------------------- runs
 
 
-def _enforce_run_limits(db: Session, user_id: uuid.UUID, *, new: bool) -> None:
-    """Refuse a run that is over a limit. The account must be locked, or two requests could both pass."""
+def _count_start(db: Session, user_id: uuid.UUID) -> None:
+    """Refuse a start or a new try that is over a limit, and count it otherwise.
+
+    The account must be locked, or two requests could both pass. What is counted are the starts
+    themselves: a deleted run frees nothing, and a run that is tried again counts again.
+    """
     settings = get_settings()
     own = WorkflowRun.user_id == user_id
     if count_rows(db, WorkflowRun, own, WorkflowRun.status == "running") >= settings.max_active_runs_per_user:
@@ -220,12 +251,14 @@ def _enforce_run_limits(db: Session, user_id: uuid.UUID, *, new: bool) -> None:
             f"{settings.max_active_runs_per_user} runs are already in progress. Wait for one to end or cancel it.",
             code="too_many_active_runs",
         )
-    since = utcnow() - timedelta(hours=24)
-    if new and count_rows(db, WorkflowRun, own, WorkflowRun.created_at >= since) >= settings.daily_run_limit:
+    started = (RunStart.user_id == user_id, RunStart.created_at >= utcnow() - _WINDOW)
+    if count_rows(db, RunStart, *started) >= settings.daily_run_limit:
         raise QuotaExceededError(
-            f"You have used all {settings.daily_run_limit} runs available in a 24-hour period. Please try again later.",
+            f"You have used all {settings.daily_run_limit} runs available in a 24-hour period, counting every "
+            "new try. Please try again later.",
             code="daily_run_limit_reached",
         )
+    db.add(RunStart(user_id=user_id))
 
 
 def start_run(db: Session, workflow: Workflow) -> WorkflowRun:
@@ -248,7 +281,7 @@ def start_test(db: Session, workflow: Workflow, *, revision: int) -> WorkflowRun
 
 def _start(db: Session, workflow: Workflow, definition: WorkflowDefinition, version: int | None) -> WorkflowRun:
     lock_row(db, User, workflow.user_id)
-    _enforce_run_limits(db, workflow.user_id, new=True)
+    _count_start(db, workflow.user_id)
     run = engine.create_run(
         db,
         user_id=workflow.user_id,
@@ -315,7 +348,7 @@ def cancel_run(db: Session, run: WorkflowRun) -> None:
 
 def retry_run(db: Session, run: WorkflowRun, *, send_again: bool) -> None:
     lock_row(db, User, run.user_id)
-    _enforce_run_limits(db, run.user_id, new=False)
+    _count_start(db, run.user_id)
     engine.retry_run(db, run.id, send_again=send_again)
     db.commit()
 
@@ -328,8 +361,41 @@ def confirm_delivery(db: Session, run: WorkflowRun, step_run_id: uuid.UUID, *, b
 def delete_run(db: Session, run: WorkflowRun) -> None:
     if run.status in ACTIVE_RUN_STATUSES:
         raise ConflictError("Cancel the run before deleting it.", code="run_active")
+    files = dataset_service.forget_run_tables(db, [run.id])
     db.delete(run)
     db.commit()
+    dataset_service.delete_objects(files)
+
+
+def delete_old_runs(db: Session) -> int:
+    """Keep the newest runs of every account, and delete older ones that have ended with their tables.
+
+    Also forgets the starts that no limit counts any more. Returns how many runs were deleted.
+    """
+    db.execute(delete(RunStart).where(RunStart.created_at < utcnow() - 2 * _WINDOW))
+    db.commit()
+    keep = get_settings().max_runs_kept_per_user
+    ended = WorkflowRun.status.not_in(ACTIVE_RUN_STATUSES)
+    crowded = db.scalars(
+        select(WorkflowRun.user_id).where(ended).group_by(WorkflowRun.user_id).having(func.count() > keep)
+    ).all()
+    deleted = 0
+    for user_id in crowded:
+        newest_first = (WorkflowRun.created_at.desc(), WorkflowRun.id)
+        old = db.scalars(
+            select(WorkflowRun.id)
+            .where(WorkflowRun.user_id == user_id, ended)
+            .order_by(*newest_first)
+            .offset(keep)
+            .limit(500)
+        ).all()
+        files = dataset_service.forget_run_tables(db, old)
+        # Only if it has still ended: its owner may have started it again a moment ago.
+        gone = db.execute(delete(WorkflowRun).where(WorkflowRun.id.in_(old), ended))
+        db.commit()
+        dataset_service.delete_objects(files)
+        deleted += gone.rowcount  # type: ignore[attr-defined]
+    return deleted
 
 
 # ---------------------------------------------------------------- approvals

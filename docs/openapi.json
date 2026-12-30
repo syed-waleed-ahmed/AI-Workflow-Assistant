@@ -6822,6 +6822,11 @@
             "type": "integer",
             "title": "Storage Used Bytes"
           },
+          "storage_used_by_runs_bytes": {
+            "type": "integer",
+            "title": "Storage Used By Runs Bytes",
+            "default": 0
+          },
           "storage_quota_bytes": {
             "type": "integer",
             "title": "Storage Quota Bytes"

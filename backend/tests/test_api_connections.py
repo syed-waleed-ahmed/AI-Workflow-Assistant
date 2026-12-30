@@ -13,7 +13,7 @@ from cryptography.fernet import Fernet
 from sqlalchemy import select, update
 
 from app import cli
-from app.connections import store
+from app.connections import encryption, store
 from app.connections.details import ANY_DETAILS
 from app.core.db import session_scope, utcnow
 from app.models import Connection, Delivery, User
@@ -325,6 +325,52 @@ def test_the_command_that_changes_the_key(alice, settings, capsys):
     settings.credentials_keys = ""
     assert cli.main(["--reencrypt-connections"]) == 2
     assert "CREDENTIALS_KEYS cannot be used" in capsys.readouterr().err
+
+
+def test_the_command_says_when_a_server_with_the_old_keys_stored_something_meanwhile(
+    alice, settings, capsys, monkeypatch
+):
+    """It counted that connection as done, and the key that it still needs could be removed."""
+    old = settings.credentials_keys
+    create(alice)
+    both = f"{Fernet.generate_key().decode()},{old}"
+    settings.credentials_keys = both
+    renew = store.seal_again
+
+    def a_server_that_was_not_restarted_stores_one(text: str) -> str:
+        monkeypatch.setattr(store, "seal_again", renew)
+        settings.credentials_keys = old
+        create(alice, "webhook")
+        settings.credentials_keys = both
+        return renew(text)
+
+    monkeypatch.setattr(store, "seal_again", a_server_that_was_not_restarted_stores_one)
+    assert cli.main(["--reencrypt-connections"]) == 1
+    said = capsys.readouterr()
+    assert "1 connections use the first key. 0 cannot be read" in said.out
+    assert "1 still need an older key" in said.err and "before removing a key" in said.err
+    assert cli.main(["--reencrypt-connections"]) == 0
+    assert "2 connections use the first key" in capsys.readouterr().out
+
+
+def test_keys_that_cannot_be_used_are_named_when_the_server_starts(settings, caplog):
+    encryption.report_unusable_keys()
+    assert caplog.text == ""
+    for value, problem in (("", "there is no key"), ("not a key", "a key cannot be used")):
+        settings.credentials_keys = value
+        encryption.report_unusable_keys()
+        assert f"CREDENTIALS_KEYS cannot be used ({problem})" in caplog.text and "not a key" not in caplog.text
+
+
+def test_trying_out_without_keys_is_a_fault_of_the_server_and_not_of_the_connection(alice, settings):
+    """The sentence about the server was stored as what is wrong with the connection."""
+    created = create(alice)
+    keys, settings.credentials_keys = settings.credentials_keys, ""
+    refused = alice.post(f"/connections/{created['id']}/test")
+    assert refused.status_code == 503 and refused.json()["error"]["code"] == "connections_not_configured"
+    settings.credentials_keys = keys
+    listed = alice.get("/connections").json()["items"][0]
+    assert listed["tested_at"] is None and listed["test_error"] is None
 
 
 # ---------------------------------------------------------------- in a run

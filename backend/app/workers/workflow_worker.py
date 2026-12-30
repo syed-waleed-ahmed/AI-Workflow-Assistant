@@ -17,13 +17,13 @@ import uuid
 from collections.abc import Callable
 from datetime import timedelta
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.core.db import session_scope, utcnow
 from app.core.exceptions import AppError, ConflictError
 from app.models import Dataset, DeliveryStatus, StepRun, StepStatus, WorkflowRun
-from app.services import analysis_service, dataset_service
+from app.services import analysis_service, dataset_service, workflow_service
 from app.workers.lease import STALE_AFTER_SECONDS, Lease, LeaseLost
 from app.workflows import engine, runners
 from app.workflows.errors import OutcomeUnknown, StepError, TransientError
@@ -62,6 +62,8 @@ class WorkflowWorker:
         self._thread: threading.Thread | None = None
         self._held: dict[uuid.UUID, tuple[Lease, uuid.UUID, str, str]] = {}
         self._cleaned_at = float("-inf")
+        # When each account that waits had its last turn, for each of the two lanes.
+        self._served: dict[tuple[str, ...], dict[uuid.UUID, float]] = {HEAVY_STEPS: {}, LIGHT_STEPS: {}}
         # Set by `main`: wakes the thread that runs analyses and the heavy steps.
         self.wake_heavy_lane: Callable[[], None] = _nothing
 
@@ -151,13 +153,17 @@ class WorkflowWorker:
         self.notify()
 
     def clean_up(self) -> None:
-        """Delete the expired tables of runs, a few times a day."""
+        """Delete the runs that are older than those an account keeps, a few times a day.
+
+        The tables of runs that have expired are deleted by the analysis worker, which also runs
+        while workflows are switched off.
+        """
         if time.monotonic() - self._cleaned_at < CLEAN_UP_EVERY_SECONDS:
             return
         self._cleaned_at = time.monotonic()
         with session_scope() as db:
-            if deleted := dataset_service.delete_expired(db):
-                logger.info("expired run tables deleted", extra={"count": deleted})
+            if deleted := workflow_service.delete_old_runs(db):
+                logger.info("old runs deleted", extra={"count": deleted})
 
     def collect_analyses(self) -> bool:
         """Go on with the runs whose analysis has ended."""
@@ -178,13 +184,22 @@ class WorkflowWorker:
     def _claim(self, types: tuple[str, ...]) -> Lease | None:
         with session_scope() as db:
             now = utcnow()
+            due = (StepRun.status == StepStatus.QUEUED.value, StepRun.available_at <= now, StepRun.type.in_(types))
+            # The accounts take turns. In the order of the steps alone, one account with many slow
+            # steps would keep the lane, and everybody else's approvals and messages would wait.
+            oldest = func.min(StepRun.available_at)
+            waiting = dict(db.execute(select(StepRun.user_id, oldest).where(*due).group_by(StepRun.user_id)).all())
+            if not waiting:
+                return None
+            served = self._served.setdefault(types, {})
+            user_id = min(waiting, key=lambda user: (served.get(user, float("-inf")), waiting[user]))
             candidate = db.scalar(
                 select(StepRun.id)
-                .where(StepRun.status == StepStatus.QUEUED.value, StepRun.available_at <= now, StepRun.type.in_(types))
+                .where(*due, StepRun.user_id == user_id)
                 .order_by(StepRun.available_at, StepRun.position)
                 .limit(1)
             )
-            if candidate is None:
+            if candidate is None:  # pragma: no cover - taken by another worker a moment ago
                 return None
             token = uuid.uuid4()
             claimed = db.execute(
@@ -199,7 +214,12 @@ class WorkflowWorker:
                 )
                 .execution_options(synchronize_session=False)
             )
-            return Lease(StepRun, candidate, token) if claimed.rowcount else None  # type: ignore[attr-defined]
+            if not claimed.rowcount:  # type: ignore[attr-defined]
+                return None
+            # Only those who still wait have to be remembered.
+            self._served[types] = {user: at for user, at in served.items() if user in waiting}
+            self._served[types][user_id] = time.monotonic()
+            return Lease(StepRun, candidate, token)
 
     # ------------------------------------------------------------------ execution
     def process_next(self, types: tuple[str, ...]) -> bool:
@@ -285,17 +305,23 @@ class WorkflowWorker:
                     output=result.output.model_dump(mode="json"),
                 )
             else:
-                engine.finish_step(
-                    db,
-                    task.run_id,
-                    step.id,
-                    task.lease,
-                    StepStatus.SUCCEEDED,
-                    message=f"'{step.name}' is done. {result.output.summary}".strip(),
-                    output=result.output,
-                    delivery=result.delivery,
-                    table=result.table,
-                )
+                try:
+                    engine.finish_step(
+                        db,
+                        task.run_id,
+                        step.id,
+                        task.lease,
+                        StepStatus.SUCCEEDED,
+                        message=f"'{step.name}' is done. {result.output.summary}".strip(),
+                        output=result.output,
+                        delivery=result.delivery,
+                        table=result.table,
+                    )
+                except BaseException:
+                    # The row of the table is not saved either, so nothing would ever delete its file.
+                    if result.table is not None:
+                        dataset_service.delete_objects([result.table.storage_key])
+                    raise
 
     def _ask_model(self, task: runners.Task, result: runners.AskModel) -> None:
         """Queue an analysis like one that the user starts, with the same limits, and wait for it."""

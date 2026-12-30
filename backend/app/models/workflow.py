@@ -148,6 +148,20 @@ class RunEvent(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
 
+class RunStart(Base):
+    """One row for every start and every new try of a run.
+
+    The daily limit counts these rows and not the runs, which their owner can delete.
+    """
+
+    __tablename__ = "run_starts"
+    __table_args__ = (Index("ix_run_starts_user_created", "user_id", "created_at"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+
+
 class Connection(Base):
     """Sign-in details for a service, encrypted. The API shows `summary`, never the details."""
 

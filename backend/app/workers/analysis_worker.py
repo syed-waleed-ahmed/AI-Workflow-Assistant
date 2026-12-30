@@ -373,7 +373,11 @@ class AnalysisWorker:
                     logger.warning("%s interrupted analysis", action, extra={"analysis_id": str(analysis.id)})
 
     def clean_up(self) -> None:
-        """Delete old progress events, a few times a day."""
+        """Delete old progress events and the expired tables of workflow runs, a few times a day.
+
+        The tables are deleted here and not by the workflow worker, which does not run while
+        workflows are switched off: they would stay and fill the storage of their owners.
+        """
         if time.monotonic() - self._cleaned_at < CLEAN_UP_EVERY_SECONDS:
             return
         self._cleaned_at = time.monotonic()
@@ -381,6 +385,9 @@ class AnalysisWorker:
             db.execute(
                 delete(AnalysisEvent).where(AnalysisEvent.created_at < utcnow() - timedelta(days=KEEP_EVENTS_DAYS))
             )
+        with session_scope() as db:
+            if deleted := dataset_service.delete_expired(db):
+                logger.info("expired run tables deleted", extra={"count": deleted})
 
     def _claim(self) -> Lease | None:
         with session_scope() as db:
