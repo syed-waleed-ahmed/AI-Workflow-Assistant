@@ -264,12 +264,29 @@ def _count_start(db: Session, user_id: uuid.UUID) -> None:
     db.add(RunStart(user_id=user_id))
 
 
-def start_run(db: Session, workflow: Workflow) -> WorkflowRun:
-    """Run the published version."""
+def _published(db: Session, workflow: Workflow) -> WorkflowVersion:
     if workflow.published_version is None:
         raise ConflictError("Publish the workflow before you run it.", code="not_published")
-    version = get_version(db, workflow, workflow.published_version)
+    return get_version(db, workflow, workflow.published_version)
+
+
+def start_run(db: Session, workflow: Workflow) -> WorkflowRun:
+    """Run the published version."""
+    version = _published(db, workflow)
     return _start(db, workflow, WorkflowDefinition.model_validate(version.definition), version.number)
+
+
+def start_for_trigger(
+    db: Session, workflow: Workflow, *, kind: engine.StartedBy, trigger_id: uuid.UUID, first_event: str
+) -> WorkflowRun:
+    """Run the published version for a trigger. The start is counted and limited like one by hand.
+
+    Commits, and with the run everything that the caller has changed in this session. So the
+    trigger moves on and its run exists, or neither does.
+    """
+    version = _published(db, workflow)
+    definition = WorkflowDefinition.model_validate(version.definition)
+    return _start(db, workflow, definition, version.number, kind=kind, trigger_id=trigger_id, first_event=first_event)
 
 
 def _up_to(definition: WorkflowDefinition, step_id: str) -> WorkflowDefinition:
@@ -292,7 +309,16 @@ def start_test(db: Session, workflow: Workflow, *, revision: int, until: str | N
     return _start(db, workflow, definition, None)
 
 
-def _start(db: Session, workflow: Workflow, definition: WorkflowDefinition, version: int | None) -> WorkflowRun:
+def _start(
+    db: Session,
+    workflow: Workflow,
+    definition: WorkflowDefinition,
+    version: int | None,
+    *,
+    kind: engine.StartedBy | None = None,
+    trigger_id: uuid.UUID | None = None,
+    first_event: str | None = None,
+) -> WorkflowRun:
     lock_row(db, User, workflow.user_id)
     _count_start(db, workflow.user_id)
     run = engine.create_run(
@@ -302,10 +328,13 @@ def _start(db: Session, workflow: Workflow, definition: WorkflowDefinition, vers
         workflow_name=workflow.name,
         definition=definition,
         version=version,
-        trigger="manual" if version else "test",
+        trigger=kind or ("manual" if version else "test"),
+        trigger_id=trigger_id,
+        first_event=first_event,
     )
     db.commit()
-    logger.info("workflow run started", extra={"run_id": str(run.id), "steps": len(definition.steps)})
+    extra = {"run_id": str(run.id), "steps": len(definition.steps), "started_by": run.trigger}
+    logger.info("workflow run started", extra=extra)
     return run
 
 

@@ -41,14 +41,15 @@ from app.schemas.report import ReportContent
 from app.services import analysis_service
 from app.utils.plain_text import without_control_characters
 from app.workers.lease import Lease
-from app.workflows import planning
+from app.workflows import pause, planning
 from app.workflows.definition import WorkflowDefinition, input_of
 from app.workflows.graph import ancestors, parents
 from app.workflows.values import References, StepOutput, report_values
 
 logger = logging.getLogger(__name__)
 
-Trigger = Literal["manual", "test"]
+# By hand, as a test of the draft, or by a trigger of that kind.
+StartedBy = Literal["manual", "test", "schedule", "webhook", "dataset"]
 
 # What planning calls each state. For planning, a step that is queued has started.
 _PLANNING_STATE: dict[str, planning.StepState] = {
@@ -129,6 +130,8 @@ def advance(db: Session, run: WorkflowRun) -> None:
         _keep_tables_from(db, run.id, now)
         level, sentence = _RUN_SENTENCES[following.run]
         add_event(db, run.id, sentence, level=level)
+        if following.run == RunStatus.FAILED.value and pause.pause_if_failing(db, run):
+            add_event(db, run.id, pause.SWITCHED_OFF, level="warning")
 
 
 def _keep_tables_from(db: Session, run_id: uuid.UUID, ended: datetime) -> None:
@@ -304,8 +307,11 @@ def create_run(
     workflow_name: str,
     definition: WorkflowDefinition,
     version: int | None,
-    trigger: Trigger,
+    trigger: StartedBy,
+    trigger_id: uuid.UUID | None = None,
+    first_event: str | None = None,
 ) -> WorkflowRun:
+    """Store a new run with its steps. A trigger passes its id and the sentence that says who started the run."""
     run = WorkflowRun(
         user_id=user_id,
         workflow_id=workflow_id,
@@ -313,6 +319,7 @@ def create_run(
         version=version,
         definition=definition.model_dump(mode="json"),
         trigger=trigger,
+        trigger_id=trigger_id,
     )
     db.add(run)
     db.flush()
@@ -320,7 +327,8 @@ def create_run(
         db.add(
             StepRun(run_id=run.id, user_id=user_id, step_id=step.id, position=position, name=step.name, type=step.type)
         )
-    add_event(db, run.id, "The run has started." if version else "The test has started. Nothing will be sent.")
+    started = "The run has started." if version else "The test has started. Nothing will be sent."
+    add_event(db, run.id, first_event or started)
     advance(db, run)
     return run
 
