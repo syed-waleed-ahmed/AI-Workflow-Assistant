@@ -22,6 +22,7 @@ import ssl
 import threading
 import time
 from collections.abc import Callable
+from contextlib import suppress
 from dataclasses import dataclass
 from functools import lru_cache
 
@@ -82,6 +83,10 @@ def _no_public_server(host: str) -> StepError:
     return StepError(f"There is no public server with the name '{host}'. Check the address.")
 
 
+def not_reached(host: str) -> TransientError:
+    return TransientError(f"'{host}' cannot be reached at the moment.")
+
+
 def system_lookup(host: str, port: int) -> list[str]:
     found = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM, proto=socket.IPPROTO_TCP)
     return [str(item[4][0]) for item in found]
@@ -115,6 +120,16 @@ class Network:
         if not addresses or not all(is_public(address) for address in addresses):
             raise _no_public_server(host)
         return [self.route(address, port) for address in addresses[:MAX_ADDRESSES]]
+
+    def connect(self, host: str, port: int, deadline: Deadline) -> socket.socket:
+        """An open connection to the first of the checked addresses that answers."""
+        for address in self.find(host, port, deadline):
+            left = deadline.left(CONNECT_SECONDS)
+            if left <= 0:
+                break
+            with suppress(OSError):
+                return socket.create_connection(address, timeout=left)
+        raise not_reached(host)
 
     def _addresses(self, host: str, port: int, deadline: Deadline) -> list[str]:
         if ":" in host:

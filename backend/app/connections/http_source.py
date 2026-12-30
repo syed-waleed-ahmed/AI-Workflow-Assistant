@@ -19,6 +19,7 @@ from app.utils.file_validation import OLE_MAGIC, ZIP_MAGIC, safe_display_name
 from app.workflows.errors import StepError, TransientError
 
 FETCH_SECONDS = 120.0
+MAX_NAME = 150  # a longer name would lose its ending where it is shortened for display
 _TEXT_FORMATS = (".csv", ".tsv", ".txt")
 _WEB_PAGE = re.compile(rb"\s*(?:<!doctype\s+html|<html|<head|<\?xml[^>]*>\s*<!doctype\s+html)", re.IGNORECASE)
 _BOMS = (b"\xef\xbb\xbf", b"\xff\xfe", b"\xfe\xff")
@@ -82,12 +83,13 @@ def _filename(reply: Reply, asked: httpx.URL) -> str:
     """
     name = _given_name(reply.headers) or _last_part(reply.url) or _last_part(asked) or host_of(reply.url)
     path = PurePosixPath(safe_display_name(name))
+    stem = path.stem[:MAX_NAME]
     if reply.content.startswith(ZIP_MAGIC):
-        return f"{path.stem}.xlsx"
+        return f"{stem}.xlsx"
     if reply.content.startswith(OLE_MAGIC):
-        return f"{path.stem}.xls"
+        return f"{stem}.xls"
     _refuse_other_content(reply)
-    return str(path) if path.suffix.lower() in _TEXT_FORMATS else f"{path.stem}.csv"
+    return stem + (path.suffix if path.suffix.lower() in _TEXT_FORMATS else ".csv")
 
 
 def _given_name(headers: httpx.Headers) -> str:

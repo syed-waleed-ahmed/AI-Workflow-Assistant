@@ -19,7 +19,7 @@ from typing import NamedTuple
 import httpcore
 import httpx
 
-from app.connections.network import CONNECT_SECONDS, INTERNET, Deadline, Network, is_host
+from app.connections.network import CONNECT_SECONDS, INTERNET, Deadline, Network, is_host, not_reached
 from app.workflows.errors import StepError, TransientError
 
 # The longest wait for the next piece of an answer, within the time for the whole request.
@@ -27,6 +27,7 @@ IDLE_SECONDS = 30.0
 MAX_REDIRECTS = 3
 _REDIRECTS = (301, 302, 303, 307, 308)
 _PIECE = 64 * 1024
+_ERROR_TEXT = 8 * 1024
 
 HeadersFor = Callable[[httpx.URL], Mapping[str, str]]
 
@@ -97,7 +98,7 @@ class _Backend(httpcore.NetworkBackend):
                 break
             with suppress(httpcore.ConnectError, httpcore.ConnectTimeout):
                 return _Stream(self._sockets.connect_tcp(address, address_port, left), self._deadline)
-        raise TransientError(f"'{host}' cannot be reached at the moment.")
+        raise not_reached(host)
 
 
 def _pool(network: Network, deadline: Deadline) -> httpcore.ConnectionPool:
@@ -184,15 +185,15 @@ def _read(response: httpcore.Response, headers: httpx.Headers, max_bytes: int) -
     return bytes(content)
 
 
-def _read_start(response: httpcore.Response, max_bytes: int) -> bytes:
+def _read_start(response: httpcore.Response) -> bytes:
     """The start of an answer whose status is what counts. It may end early or never."""
     content = b""
     with suppress(httpcore.NetworkError, httpcore.TimeoutException, httpcore.ProtocolError):
         for piece in response.iter_stream():
             content += piece
-            if len(content) >= max_bytes:
+            if len(content) >= _ERROR_TEXT:
                 break
-    return content[:max_bytes]
+    return content[:_ERROR_TEXT]
 
 
 def request(
@@ -211,18 +212,22 @@ def request(
     """Send one request and read the answer, all within `seconds`.
 
     `credentials` is asked again for every address, so a redirect cannot carry a password elsewhere.
-    With `status_only` the content is a hint for an error text: a cut-off one is no error.
+    The content is complete only with status 200. For any other status it is the start of the answer,
+    as a hint for an error text. With `status_only` an answer of 2xx is not read at all, so nothing
+    that happens after its first line can turn a success into a failure.
 
     Raises `StepError` for an address that is refused, `TransientError` when there was no connection,
     and `Broken` for everything that goes wrong after that.
     """
     deadline = Deadline(seconds)
     fixed = {"User-Agent": "ai-workflow-assistant", "Accept": "*/*", **(headers or {})}
+    # Deliveries read only short error texts, which are not worth unpacking.
     fixed["Accept-Encoding"] = "identity" if status_only else "gzip"
     with _pool(network, deadline) as pool:
         for _ in range(MAX_REDIRECTS + 1):
-            sent = {**fixed, **(credentials(url) if credentials else {})}
-            reply = _exchange(pool, method, url, sent, content, max_bytes, follow=follow, status_only=status_only)
+            host = {"Host": url.netloc.decode("ascii")}
+            sent = {**host, **fixed, **(credentials(url) if credentials else {})}
+            reply = _exchange(pool, method, url, sent, content, max_bytes, status_only=status_only)
             if not (follow and reply.status in _REDIRECTS and "location" in reply.headers):
                 return reply
             url = _next_url(url, reply.headers["location"])
@@ -237,7 +242,6 @@ def _exchange(
     content: bytes | None,
     max_bytes: int,
     *,
-    follow: bool,
     status_only: bool,
 ) -> Reply:
     target = httpcore.URL(scheme=url.raw_scheme, host=url.raw_host, port=url.port, target=url.raw_path)
@@ -247,10 +251,11 @@ def _exchange(
             method, target, headers=list(headers.items()), content=content, extensions={"timeout": timeouts}
         ) as response:
             received = httpx.Headers(response.headers)
-            if status_only or (follow and response.status in _REDIRECTS):
-                body = _read_start(response, min(max_bytes, _PIECE)) if status_only else b""
-            else:
+            body = b""
+            if response.status == 200 and not status_only:
                 body = _read(response, received, max_bytes)
+            elif response.status >= 400:
+                body = _read_start(response)
             return Reply(response.status, received, url, body)
     except httpcore.ConnectError as exc:
         if isinstance(exc.__cause__, ssl.SSLCertVerificationError):
