@@ -64,7 +64,7 @@ function AlertDialogDescription({
 }: ComponentProps<typeof AlertDialogPrimitive.Description>) {
   return (
     <AlertDialogPrimitive.Description
-      className={cn("text-sm leading-5 text-muted-foreground", className)}
+      className={cn("text-sm leading-5 wrap-break-word text-muted-foreground", className)}
       {...props}
     />
   );
