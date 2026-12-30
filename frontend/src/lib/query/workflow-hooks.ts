@@ -16,7 +16,7 @@ import {
   type RunParams,
   type WorkflowChanges,
 } from "@/lib/api/endpoints";
-import type { Run, RunStatus, Workflow } from "@/lib/api/types";
+import type { ApprovalList, Run, RunStatus, Workflow } from "@/lib/api/types";
 import { isActiveRun } from "@/lib/api/types";
 import {
   EVENTS_PAGE,
@@ -132,10 +132,11 @@ export function useDeleteWorkflow() {
 
 /* -------------------------------------------------------------------------------- runs */
 
-export function useRuns(params: RunParams = {}) {
+export function useRuns(params: RunParams = {}, enabled = true) {
   return useQuery({
     queryKey: queryKeys.runs(params),
     queryFn: () => runsApi.list(params),
+    enabled,
     placeholderData: keepPreviousData,
     refetchInterval: ({ state }) =>
       state.data?.items.some((item) => isActiveRun(item.status)) ? LIST_POLL_MS : false,
@@ -188,7 +189,12 @@ export function useRun(id: string) {
       const next = await readProgress(id, previous, signal);
       const run = queryClient.getQueryData<Run>(queryKeys.run(id));
       if (run && hasMoved(run, next)) {
-        void queryClient.invalidateQueries({ queryKey: queryKeys.run(id) });
+        // A read that is still on its way ends first. Starting it again with every poll would keep
+        // a slow connection from ever getting the results.
+        void queryClient.invalidateQueries(
+          { queryKey: queryKeys.run(id) },
+          { cancelRefetch: false },
+        );
       }
       if (previous && previous.status !== next.status) {
         refreshLists(queryClient);
@@ -198,7 +204,12 @@ export function useRun(id: string) {
     },
     refetchInterval: ({ state }) => {
       if (state.status === "error") return isMissing(state.error) ? false : FAILED_POLL_MS;
-      return pollPause(state.data?.status);
+      const pause = pollPause(state.data?.status);
+      if (pause) return pause;
+      // The run has ended, but its results were read before that: ask until they are up to date.
+      const read = queryClient.getQueryState<Run>(queryKeys.run(id));
+      if (!read?.data || !state.data || !hasMoved(read.data, state.data)) return false;
+      return read.status === "error" ? FAILED_POLL_MS : RUN_POLL_MS;
     },
     // The page of the run says itself that progress cannot be loaded.
     meta: { ownNotice: true },
@@ -212,6 +223,8 @@ export function useRun(id: string) {
     progress,
     run: detail.data && withProgress(detail.data, newest),
     events: progress.data?.events ?? [],
+    /** Whether a step got further than its result, message or error that is shown. */
+    outdated: Boolean(detail.data && newest && hasMoved(detail.data, newest)),
   };
 }
 
@@ -220,6 +233,12 @@ function storeRun(queryClient: QueryClient, run: Run) {
   queryClient.setQueryData<Run>(queryKeys.run(run.id), run);
   void queryClient.invalidateQueries({ queryKey: queryKeys.runEvents(run.id) });
   refreshLists(queryClient);
+}
+
+/** Reads a run again after an action was refused, because then it is not in the state shown. */
+function refreshRun(queryClient: QueryClient, id: string) {
+  void queryClient.invalidateQueries({ queryKey: queryKeys.run(id) });
+  void queryClient.invalidateQueries({ queryKey: queryKeys.runEvents(id) });
 }
 
 export function useStartRun(workflowId: string) {
@@ -244,6 +263,7 @@ export function useCancelRun(id: string) {
   return useMutation({
     mutationFn: () => runsApi.cancel(id),
     onSuccess: (run) => storeRun(queryClient, run),
+    onError: () => refreshRun(queryClient, id),
   });
 }
 
@@ -252,6 +272,7 @@ export function useRetryRun(id: string) {
   return useMutation({
     mutationFn: ({ sendAgain }: { sendAgain: boolean }) => runsApi.retry(id, sendAgain),
     onSuccess: (run) => storeRun(queryClient, run),
+    onError: () => refreshRun(queryClient, id),
   });
 }
 
@@ -260,6 +281,7 @@ export function useConfirmDelivery(id: string) {
   return useMutation({
     mutationFn: (stepRunId: string) => runsApi.confirmDelivery(id, stepRunId),
     onSuccess: (run) => storeRun(queryClient, run),
+    onError: () => refreshRun(queryClient, id),
   });
 }
 
@@ -289,19 +311,32 @@ export function useApprovals() {
   });
 }
 
+interface Answer {
+  id: string;
+  /** The run that waits for the answer. */
+  runId: string;
+  decision: "approve" | "reject";
+  comment?: string;
+}
+
 export function useDecide() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({
-      id,
-      ...body
-    }: {
-      id: string;
-      decision: "approve" | "reject";
-      comment?: string;
-    }) => approvalsApi.decide(id, body),
-    onSuccess: (run) => storeRun(queryClient, run),
-    // Someone else, or this person in another tab, may have answered already.
-    onError: () => void queryClient.invalidateQueries({ queryKey: queryKeys.approvals }),
+    mutationFn: ({ id, decision, comment }: Answer) =>
+      approvalsApi.decide(id, { decision, comment }),
+    onSuccess: (run, { id }) => {
+      // Gone at once, so that nobody answers it twice while the list is read again.
+      queryClient.setQueryData<ApprovalList>(queryKeys.approvals, (list) => {
+        const items = list?.items.filter((item) => item.id !== id);
+        if (!list || !items || items.length === list.items.length) return list;
+        return { items, total: list.total - 1 };
+      });
+      storeRun(queryClient, run);
+    },
+    // This person may have answered already in another tab, or cancelled the run.
+    onError: (_error, { runId }) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.approvals });
+      refreshRun(queryClient, runId);
+    },
   });
 }

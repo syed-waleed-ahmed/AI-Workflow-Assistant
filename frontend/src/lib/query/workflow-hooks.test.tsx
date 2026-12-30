@@ -1,11 +1,14 @@
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { runsApi } from "@/lib/api/endpoints";
-import type { Run, RunEvent, RunEvents, StepRun, StepStatus } from "@/lib/api/types";
+import { ApiError } from "@/lib/api/client";
+import { approvalsApi, runsApi } from "@/lib/api/endpoints";
+import type { ApprovalList, Run, RunEvent, RunEvents, StepRun, StepStatus } from "@/lib/api/types";
 import { EVENTS_PAGE, hasMoved, mergeRunEvents } from "@/lib/workflows/run-progress";
-import { renderWithClient } from "@/test/utils";
-import { useCancelRun, useRun } from "./workflow-hooks";
+import { createTestQueryClient, renderWithClient } from "@/test/utils";
+import { approval } from "@/test/workflow-fixtures";
+import { queryKeys } from "./keys";
+import { useCancelRun, useDecide, useRun } from "./workflow-hooks";
 
 const RUN_ID = "33333333-3333-4333-8333-333333333333";
 
@@ -149,5 +152,103 @@ describe("useRun", () => {
       .setup({ advanceTimers: vi.advanceTimersByTime })
       .click(screen.getByRole("button", { name: "Cancel" }));
     expect(await screen.findByText("run cancelled")).toBeInTheDocument();
+  });
+
+  it("asks again when the run ended between the two first answers", async () => {
+    const active = run("running", "running");
+    const done = run("succeeded", "succeeded");
+    let answerRun: (value: Run) => void = () => {};
+    const get = vi
+      .spyOn(runsApi, "get")
+      .mockReturnValueOnce(new Promise((resolve) => (answerRun = resolve)));
+    vi.spyOn(runsApi, "events").mockResolvedValue(answer(done, []));
+    renderWithClient(<RunProbe />);
+    await act(() => vi.advanceTimersByTimeAsync(10));
+    get.mockResolvedValue(done);
+    // Read before the run ended, but it arrives after the events that know of the end.
+    await act(async () => answerRun(active));
+    expect(await screen.findByText("run running")).toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(await screen.findByText("run succeeded")).toBeInTheDocument();
+    expect(await screen.findByText("result 1,200 rows")).toBeInTheDocument();
+  });
+
+  it("lets a slow read of the results end, however many polls come meanwhile", async () => {
+    const active = run("running", "running");
+    const later = { ...active, steps: [{ ...step("succeeded") }] };
+    const get = vi.spyOn(runsApi, "get").mockResolvedValue(active);
+    const events = vi.spyOn(runsApi, "events").mockResolvedValue(answer(active, []));
+    renderWithClient(<RunProbe />);
+    await screen.findByText("step running");
+
+    get.mockImplementation(() => new Promise((resolve) => setTimeout(() => resolve(later), 5000)));
+    events.mockResolvedValue(answer(later, []));
+    await act(() => vi.advanceTimersByTimeAsync(7000));
+    expect(screen.getByText("result 1,200 rows")).toBeInTheDocument();
+    expect(get).toHaveBeenCalledTimes(2);
+  });
+
+  it("reads the run again when it could not be cancelled any more", async () => {
+    const active = run("running", "running");
+    const get = vi.spyOn(runsApi, "get").mockResolvedValue(active);
+    vi.spyOn(runsApi, "events").mockResolvedValue(answer(active, []));
+    vi.spyOn(runsApi, "cancel").mockRejectedValue(
+      new ApiError(409, "run_finished", "This run has already ended."),
+    );
+    renderWithClient(<RunProbe />);
+    await screen.findByText("run running");
+    const done = run("succeeded", "succeeded");
+    get.mockResolvedValue(done);
+    vi.spyOn(runsApi, "events").mockResolvedValue(answer(done, []));
+    await userEvent
+      .setup({ advanceTimers: vi.advanceTimersByTime })
+      .click(screen.getByRole("button", { name: "Cancel" }));
+    expect(await screen.findByText("run succeeded")).toBeInTheDocument();
+  });
+});
+
+function DecideProbe() {
+  const decide = useDecide();
+  return (
+    <button onClick={() => decide.mutate({ id: "a-1", runId: RUN_ID, decision: "approve" })}>
+      Approve
+    </button>
+  );
+}
+
+describe("useDecide", () => {
+  const client = () => {
+    const made = createTestQueryClient();
+    made.setQueryData<ApprovalList>(queryKeys.approvals, {
+      items: [approval({ id: "a-1" }), approval({ id: "a-2" })],
+      total: 2,
+    });
+    made.setQueryData<Run>(queryKeys.run(RUN_ID), run("waiting", "waiting"));
+    return made;
+  };
+
+  it("takes an answered approval off the list at once", async () => {
+    const decide = vi.spyOn(approvalsApi, "decide").mockResolvedValue(run("running", "running"));
+    const { client: used } = renderWithClient(<DecideProbe />, client());
+    await userEvent.click(screen.getByRole("button", { name: "Approve" }));
+    await waitFor(() =>
+      expect(used.getQueryData<ApprovalList>(queryKeys.approvals)).toEqual({
+        items: [approval({ id: "a-2" })],
+        total: 1,
+      }),
+    );
+    expect(decide).toHaveBeenCalledWith("a-1", { decision: "approve", comment: undefined });
+    expect(used.getQueryData<Run>(queryKeys.run(RUN_ID))?.status).toBe("running");
+  });
+
+  it("asks for the list and the run again after a refusal", async () => {
+    vi.spyOn(approvalsApi, "decide").mockRejectedValue(
+      new ApiError(409, "already_decided", "This approval has already been answered or cancelled."),
+    );
+    const { client: used } = renderWithClient(<DecideProbe />, client());
+    await userEvent.click(screen.getByRole("button", { name: "Approve" }));
+    await waitFor(() => expect(used.getQueryState(queryKeys.approvals)?.isInvalidated).toBe(true));
+    expect(used.getQueryState(queryKeys.run(RUN_ID))?.isInvalidated).toBe(true);
+    expect(used.getQueryData<ApprovalList>(queryKeys.approvals)?.total).toBe(2);
   });
 });
