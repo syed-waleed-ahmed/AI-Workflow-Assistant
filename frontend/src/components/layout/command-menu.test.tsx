@@ -61,6 +61,9 @@ describe("CommandMenu", () => {
     await user.keyboard("{Control>}k{/Control}");
     await user.click(await screen.findByRole("option", { name: "Approvals" }));
     expect(router.push).toHaveBeenCalledWith("/app/approvals");
+    await user.keyboard("{Control>}k{/Control}");
+    await user.click(await screen.findByRole("option", { name: "Connections" }));
+    expect(router.push).toHaveBeenCalledWith("/app/connections");
     unmount();
 
     mockLists(false);
@@ -70,6 +73,7 @@ describe("CommandMenu", () => {
     expect(screen.getByRole("option", { name: "Datasets" })).toBeInTheDocument();
     expect(screen.queryByRole("option", { name: "Workflows" })).not.toBeInTheDocument();
     expect(screen.queryByRole("option", { name: "Approvals" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "Connections" })).not.toBeInTheDocument();
   });
 
   it("says when nothing matches", async () => {

@@ -23,7 +23,7 @@ const names = () =>
     .map((link) => link.textContent);
 
 describe("Sidebar", () => {
-  it("lists workflows, runs and approvals in a group of their own", async () => {
+  it("lists workflows, runs and approvals in a group of their own, and connections in another", async () => {
     serve(true, 3);
     const { container } = renderWithClient(<Sidebar />);
 
@@ -41,8 +41,10 @@ describe("Sidebar", () => {
       ["/app"],
       ["/app/workflows", "/app/runs", "/app/approvals"],
       ["/app/datasets", "/app/analyses"],
+      ["/app/connections"],
       ["/app/settings"],
     ]);
+    expect(screen.getByRole("link", { name: "Connections" })).toBeInTheDocument();
     expect(await axe(container)).toHaveNoViolations();
   });
 

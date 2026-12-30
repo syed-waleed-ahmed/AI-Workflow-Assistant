@@ -1,4 +1,5 @@
 import {
+  Cable,
   CircleCheckBig,
   Database,
   LayoutDashboard,
@@ -38,9 +39,14 @@ const AUTOMATION: readonly NavItem[] = [
   { href: APPROVALS, label: "Approvals", icon: CircleCheckBig },
 ];
 
+/** What workflows read from and send to. Without workflows nothing uses a connection. */
+const CONNECTIONS: NavItem = { href: "/app/connections", label: "Connections", icon: Cable };
+
 /** The sections of the app, in the groups and the order in which the navigation lists them. */
 export function navGroups(workflows: boolean): readonly (readonly NavItem[])[] {
-  return workflows ? [[DASHBOARD], AUTOMATION, DATA, [SETTINGS]] : [[DASHBOARD, ...DATA, SETTINGS]];
+  return workflows
+    ? [[DASHBOARD], AUTOMATION, DATA, [CONNECTIONS], [SETTINGS]]
+    : [[DASHBOARD, ...DATA, SETTINGS]];
 }
 
 /** Whether the page at `pathname` belongs to this section. */
