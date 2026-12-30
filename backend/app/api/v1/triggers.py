@@ -125,8 +125,9 @@ async def receive_hook(
         str | None,
         Header(
             alias="Idempotency-Key",
-            description="For a webhook without a signature: a request that repeats a key of the last 24 hours "
-            "starts nothing.",
+            description="A name that the sender gives the request. A request that repeats a key of the last 24 hours "
+            "starts nothing, also when its timestamp and signature are new: a message that is sent again keeps its "
+            "key. Where a signature is required, the key counts only in a request whose signature is right.",
         ),
     ] = None,
 ) -> HookAnswer:

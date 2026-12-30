@@ -82,9 +82,17 @@ def replay_key(timestamp: str, signature: str) -> str:
     return _sha256(".".join(_parse(timestamp, signature) or (timestamp, signature)))
 
 
-def named_key(idempotency_key: str) -> str:
-    """What is remembered of an accepted request that names itself: a hash of its Idempotency-Key, taken as it is."""
-    return _sha256(idempotency_key)
+def named_key(idempotency_key: str, *, address: str, signed: bool) -> str:
+    """What is remembered of an accepted request that names itself: a hash of its Idempotency-Key, taken as it is.
+
+    The name counts for the address that the request came to (`address` is the hash of it), and
+    apart for requests that were signed and for those that were not. A request that is taken for a
+    repeat starts nothing and is still answered as if all were well. So nobody may be able to leave
+    a name behind for a later request: not whoever had the address while it took requests without
+    a signature, once one is required, and not whoever had an address or a secret that has been
+    replaced since.
+    """
+    return _sha256(f"{'signed' if signed else 'unsigned'} name at {address}:{idempotency_key}")
 
 
 def _parse(timestamp: str, signature: str) -> tuple[str, str] | None:

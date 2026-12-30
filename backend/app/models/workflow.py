@@ -206,10 +206,11 @@ class Trigger(Base):
 
 
 class TriggerEvent(Base):
-    """A request that a webhook trigger has accepted, so that the same request starts nothing again.
+    """What a webhook trigger remembers of a request it has accepted, so that the same request starts nothing again.
 
-    The key is a hash of its signature or of its Idempotency-Key. The pair is the primary key: the
-    database itself refuses a second one. Rows are kept for a day.
+    One row for its signature and one for its Idempotency-Key, whichever of the two it has. The key
+    is a hash. The pair is the primary key: the database itself refuses a second one. Rows are kept
+    for a day.
     """
 
     __tablename__ = "trigger_events"

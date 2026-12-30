@@ -258,12 +258,26 @@ def test_hashes_are_stable_and_differ_for_different_input():
     assert token_hash("abc") == token_hash("abc") != token_hash("abd")
     assert len(token_hash(webhook_auth.new_token())) == 64
     assert token_hash("\ud800") != token_hash("\ud801")  # half a character does not make it fail
-    assert named_key("order-17") == hashlib.sha256(b"order-17").hexdigest()
-    assert named_key("order-17") == named_key("order-17") != named_key("order-18")
-    assert named_key("Order-17") != named_key("order-17")  # an Idempotency-Key is taken as it is
-    assert named_key("x" * 5000) == hashlib.sha256(b"x" * 5000).hexdigest()
     first, later = replay_key(SENT, signature()), str(NOW + 1)
     assert first == hashlib.sha256(f"{SENT}.sha256={code()}".encode()).hexdigest()
     assert first == replay_key(SENT, signature()) != replay_key(later, signature(timestamp=later))
     assert replay_key(later, signature(timestamp=later)) != replay_key(later, signature(timestamp=later, body=b"other"))
     assert len(replay_key("\ud800", "no signature")) == 64
+
+
+def test_a_name_counts_for_its_address_and_apart_for_signed_and_unsigned_requests():
+    here, there = token_hash("one address"), token_hash("another address")
+    name = named_key("order-17", address=here, signed=True)
+    assert name == hashlib.sha256(f"signed name at {here}:order-17".encode()).hexdigest()
+    assert name == named_key("order-17", address=here, signed=True) != named_key("order-18", address=here, signed=True)
+    assert name != named_key("Order-17", address=here, signed=True)  # an Idempotency-Key is taken as it is
+    open_name = named_key("order-17", address=here, signed=False)
+    assert len({name, open_name, named_key("order-17", address=there, signed=True)}) == 3
+    # No name of a request without a signature is the name of a signed one, however it is made up.
+    assert named_key(f"signed name at {here}:order-17", address=here, signed=False) != name
+    # Nor is any name the key of a signature.
+    as_signed = f"{SENT}.{signature()}"
+    assert replay_key(SENT, signature()) not in {
+        named_key(as_signed, address=here, signed=flag) for flag in (True, False)
+    }
+    assert len(named_key("x" * 5000 + "\ud800", address=here, signed=False)) == 64  # any length, any character

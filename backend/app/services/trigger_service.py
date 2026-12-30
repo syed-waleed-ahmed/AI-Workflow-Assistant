@@ -501,8 +501,10 @@ def receive(
     """Start a run for a request to the webhook it has found, unless the same request has started one before.
 
     `timestamp`, `signature` and `idempotency_key` are the headers of the request, as they arrived.
+    The same request is one with a signature or with an Idempotency-Key that was accepted before.
     Raises 401 `signature_invalid`, 409 `run_active`, the refusal of a limit, and 404 when the
-    address was replaced or switched off while the request was on its way.
+    address was replaced or switched off while the request was on its way. What is refused is not
+    remembered.
     """
     try:
         return _receive(db, found, body, timestamp, signature, idempotency_key, now)
@@ -524,18 +526,23 @@ def _receive(
     trigger = _hold(db, found.trigger_id)
     if trigger is None or not trigger.enabled or trigger.token_hash != found.address:
         raise NotFoundError("Not found.")
-    # What is remembered of this request. A webhook without signature only knows the ones that name themselves.
-    key = webhook_auth.named_key(idempotency_key) if idempotency_key else None
-    if trigger.require_signature is not False:  # only the owner's explicit choice opens the address
+    signed = trigger.require_signature is not False  # only the owner's explicit choice opens the address
+    # What is remembered of this request: its signature, and the name that it gives itself. A message
+    # that is sent again keeps its name and is signed anew. Without a signature, the name is all there is.
+    keys: list[str] = []
+    if signed:
         problem = webhook_auth.check(timestamp, signature, _signing_secret(db, trigger), body, now=now.timestamp())
         if problem is not None:
             raise AuthenticationError(_SIGNATURE_PROBLEMS[problem], code="signature_invalid")
-        key = webhook_auth.replay_key(timestamp or "", signature or "")
-    if key is not None:
-        if db.get(TriggerEvent, (trigger.id, key)) is not None:
+        keys.append(webhook_auth.replay_key(timestamp or "", signature or ""))
+    if idempotency_key:  # only looked at here, so a request without a valid signature learns nothing from it
+        keys.append(webhook_auth.named_key(idempotency_key, address=found.address, signed=signed))
+    if keys:
+        seen = select(TriggerEvent.key).where(TriggerEvent.trigger_id == trigger.id, TriggerEvent.key.in_(keys))
+        if db.scalars(seen).first() is not None:
             db.rollback()
             return Received("duplicate", None)
-        db.add(TriggerEvent(trigger_id=trigger.id, key=key, created_at=now))
+        db.add_all(TriggerEvent(trigger_id=trigger.id, key=key, created_at=now) for key in keys)
     hint = trigger.address_hint
     run = _run(db, trigger, "webhook", f"Started by a request to the webhook address that ends in {hint}.", now)
     return Received("accepted", run.id)

@@ -384,21 +384,23 @@ def test_a_signed_request_starts_a_run_and_the_same_request_starts_none_again(al
         "the same signature, written otherwise"
     )
 
-    other = b'{"event": "order.paid", "id": 2}'
-    busy = send(anon, address, other, signed(secret, other))
+    other, named = b'{"event": "order.paid", "id": 2}', {"Idempotency-Key": "order 2"}
+    busy = send(anon, address, other, signed(secret, other) | named)
     assert error(busy) == (409, "run_active", "The run that this trigger started before is still going.")
     assert "still going" in listed(alice, report)[0]["note"]
     work()
     assert alice.get(f"/runs/{run_id}").json()["status"] == "succeeded"
     assert send(anon, address, BODY, headers).json() == {"status": "duplicate"}
-    following = send(anon, address, other, signed(secret, other))
-    assert following.status_code == 202 and following.json()["run_id"] != run_id
+    following = send(anon, address, other, signed(secret, other) | named)
+    assert following.status_code == 202 and following.json()["run_id"] != run_id, (
+        "neither the signature nor the name of a request that was refused is remembered"
+    )
     assert alice.get("/runs").json()["total"] == 2 and listed(alice, report)[0]["note"] is None
 
 
 def test_a_request_without_a_valid_signature_starts_nothing(alice, anon, report, webhook):
     address, secret = webhook["address"], webhook["signing_secret"]
-    good = signed(secret, BODY)
+    good, named = signed(secret, BODY), {"Idempotency-Key": "order 17"}
     now = time.time()
     missing = "the headers X-Workflow-Timestamp and X-Workflow-Signature. At least one of them is missing."
     malformed = "The signature is malformed. X-Workflow-Timestamp is the time in seconds since 1970"
@@ -419,7 +421,7 @@ def test_a_request_without_a_valid_signature_starts_nothing(alice, anon, report,
         (signed(secret, BODY, now - 310), BODY, "The signature has expired"),
         (signed(secret, BODY, now + 310), BODY, "The signature has expired"),
     ):
-        refused = send(anon, address, body, headers)
+        refused = send(anon, address, body, headers | named)
         assert refused.status_code == 401 and refused.json()["error"]["code"] == "signature_invalid", refused.text
         assert said in refused.json()["error"]["message"], headers
         assert secret not in refused.text
@@ -427,7 +429,8 @@ def test_a_request_without_a_valid_signature_starts_nothing(alice, anon, report,
     with session_scope() as db:
         assert db.scalars(select(TriggerEvent)).all() == []
 
-    assert send(anon, address, BODY, signed(secret, BODY, now - 290)).status_code == 202
+    # The name that the refused requests gave themselves was not kept either.
+    assert send(anon, address, BODY, signed(secret, BODY, now - 290) | named).status_code == 202
 
 
 @pytest.mark.parametrize("body", [b"", b"\x00\xff\xfe not text", b"a=1&b=2", "ü".encode() * 1000])
@@ -479,15 +482,66 @@ def test_a_webhook_without_signature_starts_a_run_for_whoever_has_the_address(al
     assert send(anon, address, BODY, signed(created["signing_secret"], BODY)).status_code == 202
 
 
-def test_a_signed_webhook_knows_a_request_by_its_signature_and_not_by_a_name_it_gives_itself(anon, webhook):
-    named = {"Idempotency-Key": "order 17"}
-    for body in (b"first", b"second"):
-        assert send(anon, webhook["address"], body, signed(webhook["signing_secret"], body) | named).status_code == 202
-        work()
+def test_a_signed_request_that_is_sent_again_under_its_name_starts_nothing_again(alice, anon, report, webhook):
+    """A message that is sent again keeps its Idempotency-Key and is signed anew, as a webhook message of a workflow."""
+    address, secret = webhook["address"], webhook["signing_secret"]
+    named, now = {"Idempotency-Key": "order 17"}, time.time()
+    first = send(anon, address, BODY, signed(secret, BODY, now - 20) | named)
+    assert first.status_code == 202, first.text
+    work()
+
+    # The repeat: the same name, a new time and with it a new signature. Its body may have changed as well.
+    changed = BODY.replace(b"}", b', "sent": "again"}')
+    for body, at in ((BODY, now - 10), (changed, now)):
+        again = send(anon, address, body, signed(secret, body, at) | named)
+        assert (again.status_code, again.json()) == (200, {"status": "duplicate"}), body
+    assert alice.get("/runs").json()["total"] == 1
+    with session_scope() as db:
+        assert len(db.scalars(select(TriggerEvent)).all()) == 2, "the signature and the name of the request that ran"
+
+    # Whoever has no valid signature does not learn which names are known: the name is not looked at.
+    stranger = send(anon, address, BODY, signed("whsec_" + "0" * 43, BODY) | named)
+    assert stranger.status_code == 401 and stranger.json()["error"]["code"] == "signature_invalid"
+
+
+def test_another_name_with_a_fresh_signature_starts_a_run(alice, anon, report, webhook):
+    address, secret, now = webhook["address"], webhook["signing_secret"], time.time()
+    first = send(anon, address, BODY, signed(secret, BODY, now - 10) | {"Idempotency-Key": "order 17"})
+    assert first.status_code == 202, first.text
+    work()
+    other = send(anon, address, BODY, signed(secret, BODY, now) | {"Idempotency-Key": "order 18"})
+    assert other.status_code == 202 and other.json()["run_id"] != first.json()["run_id"]
+    assert alice.get("/runs").json()["total"] == 2
+
+
+def test_nobody_without_the_secret_can_leave_a_name_behind_for_a_later_request(alice, anon, report):
+    """A request that is taken for a repeat starts nothing, and is answered as if all were well."""
+    created = add(alice, report, kind="webhook", require_signature=False)
+    address, secret, now = created["address"], created["signing_secret"], time.time()
+    # Whoever has the address of a webhook that takes unsigned requests can give a request a name ...
+    assert send(anon, address, headers={"Idempotency-Key": "order 18"}).status_code == 202
+    work()
+    # ... but once a signature is required, that is not the name of a signed request.
+    assert alice.patch(f"/triggers/{created['id']}", json={"require_signature": True}).status_code == 200
+    real = signed(secret, BODY, now - 20) | {"Idempotency-Key": "order 18"}
+    assert send(anon, address, BODY, real).status_code == 202
+    work()
+
+    # A recorded request, sent again under another name, is known by its signature, and the new name is not kept.
+    assert send(anon, address, BODY, real | {"Idempotency-Key": "order 19"}).json() == {"status": "duplicate"}
+    fresh = signed(secret, BODY, now - 10) | {"Idempotency-Key": "order 19"}
+    assert send(anon, address, BODY, fresh).status_code == 202
+    work()
+
+    # Replacing the address ends what the old one remembered: a name that was used there is new here.
+    new = alice.post(f"/triggers/{created['id']}/rotate").json()
+    again = signed(new["signing_secret"], BODY, now) | {"Idempotency-Key": "order 19"}
+    assert send(anon, new["address"], BODY, again).status_code == 202
+    assert alice.get("/runs").json()["total"] == 4
 
 
 def test_a_request_that_a_limit_refuses_can_be_sent_again_as_it_is(alice, anon, report, webhook, settings):
-    headers = signed(webhook["signing_secret"], BODY)
+    headers = signed(webhook["signing_secret"], BODY) | {"Idempotency-Key": "order 17"}
     settings.daily_run_limit = 0
     refused = send(anon, webhook["address"], BODY, headers)
     assert refused.status_code == 429 and refused.json()["error"]["code"] == "daily_run_limit_reached"
