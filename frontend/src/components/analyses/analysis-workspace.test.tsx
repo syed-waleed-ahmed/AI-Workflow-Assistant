@@ -235,7 +235,11 @@ describe("AnalysisWorkspace", () => {
     await user.type(box, "And by channel?");
 
     failing = true;
-    await act(() => client.refetchQueries({ queryKey: ["analyses", "detail", ID] }));
+    await act(async () => {
+      await client.refetchQueries({ queryKey: ["analyses", "detail", ID] });
+      // The page hears of the failure a moment later.
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
     expect(screen.getByText(/This page could not be refreshed/)).toBeInTheDocument();
     expect(screen.getByLabelText("Ask a follow-up question")).toHaveValue("And by channel?");
     expect(screen.getByRole("region", { name: "Question 1" })).toBeInTheDocument();
