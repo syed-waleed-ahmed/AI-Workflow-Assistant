@@ -424,6 +424,12 @@ _ASPECT = re.compile(
 _COMPARED_TO_AVERAGE = re.compile(
     r"\b(?:above|below|than|over|under|to|the)[\s-](?:the\s)?(?:average|mean)\b(?! of)", re.I
 )
+# "17 employees earn more than the upper bound" speaks of outliers without the word.
+_BEYOND_BOUND = re.compile(
+    r"\b(?:above|over|below|under|beyond|outside|exceed\w*|than) (?:the )?(?:(?:upper|lower|outlier|iqr) )?"
+    r"(?:bounds?|limits?|thresholds?|fences?)\b",
+    re.I,
+)
 PERCENT_WORDS = re.compile(rf"(?<![a-z])(?:percent|percentage|pct|points?|{RATE_WORDS})(?![a-z])|%", re.I)
 
 
@@ -462,6 +468,7 @@ class Claim:
     aspects: set[str]  # kinds of number named in this part of the sentence
     nearest_aspect: str | None  # the one right beside the figure
     sentence_aspects: set[str]
+    around_aspects: set[str]
     part_columns: set[str]
     sentence_columns: set[str]
     around_columns: set[str]
@@ -527,7 +534,8 @@ def _beside(names: list[Any], figure: Figure, figures: list[Figure]) -> list[Any
 
 
 def _aspects(text: str) -> set[str]:
-    return {str(match.lastgroup) for match in _ASPECT.finditer(_COMPARED_TO_AVERAGE.sub(" ", text))}
+    found = {str(match.lastgroup) for match in _ASPECT.finditer(_COMPARED_TO_AVERAGE.sub(" ", text))}
+    return found | {"outlier"} if _BEYOND_BOUND.search(text) else found
 
 
 def _nearest_aspect(before: str, after: str) -> str | None:
@@ -612,6 +620,7 @@ def _claims_of(sentence: str, figures: list[Figure], names: Names, context: str)
                 aspects=_aspects(part),
                 nearest_aspect=_nearest_aspect(before, sentence[figure.end :]),
                 sentence_aspects=_aspects(sentence),
+                around_aspects=_aspects(context),
                 part_columns=names.columns(part),
                 sentence_columns=names.columns(sentence),
                 around_columns=names.columns(context),

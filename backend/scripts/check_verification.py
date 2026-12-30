@@ -23,7 +23,7 @@ from collections import defaultdict
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pandas as pd
 
@@ -33,7 +33,7 @@ from app.agents.column_names import resolve_names
 from app.agents.evidence import Evidence, EvidenceLedger
 from app.agents.facts import DATASET, Fact, Pair
 from app.agents.graph import AnalysisSteps
-from app.agents.state import RunDeps, RunLimits
+from app.agents.state import AgentState, RunDeps, RunLimits
 from app.agents.verification import (
     Checked,
     FigureChecker,
@@ -70,7 +70,7 @@ def compute(case: Case) -> tuple[EvidenceLedger, dict[str, Any], pd.DataFrame]:
 
 
 def record(names: list[str]) -> None:
-    """Ask the configured model for one draft per case, through the step an analysis uses."""
+    """Ask the configured model for one draft per case, through the steps an analysis uses."""
     from app.agents.llm import GroqGateway, RunControl
     from app.core.config import get_settings
 
@@ -95,7 +95,12 @@ def record(names: list[str]) -> None:
             emit=lambda *_: None,
             ledger=ledger,
         )
-        draft = AnalysisSteps(deps).report({})["draft"]
+        steps = AnalysisSteps(deps)
+        state: AgentState = {}
+        if case.corrects:
+            earlier = json.loads((DRAFTS / f"{case.corrects}.json").read_text(encoding="utf-8"))["draft"]
+            state = cast(AgentState, steps.ground({"draft": ReportDraft.model_validate(earlier)}))
+        draft = steps.report(state)["draft"]
         content = {"model": gateway.model_name, "wrong": [], "draft": draft.model_dump()}
         path = DRAFTS / f"{case.name}.json"
         path.write_text(json.dumps(content, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

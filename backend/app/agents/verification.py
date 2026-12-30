@@ -316,7 +316,8 @@ def _fits_aspect(claim: Claim, fact: Fact) -> bool:
         return not named or aspect in named
     if aspect in (None, "max", "min") or aspect in claim.aspects:
         return True
-    return aspect != "z" and not claim.aspects - _SUMMARIES and aspect in claim.sentence_aspects
+    said = claim.sentence_aspects or claim.around_aspects  # under the title "High-salary outliers"
+    return aspect != "z" and not claim.aspects - _SUMMARIES and aspect in said
 
 
 def _judge_column(claim: Claim, fact: Fact, numeric: set[str]) -> Iterator[_Verdict]:

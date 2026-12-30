@@ -159,6 +159,23 @@ def test_small_percentages_are_checked_too():
     assert results("Revenue fell 8% and margin rose 12%.") == ["mismatch", "mismatch"]
 
 
+@pytest.mark.parametrize(
+    ("text", "heading", "result"),
+    [
+        ("Two orders (8% of 25) are outliers.", "", "checked"),
+        ("Two orders (8% of 25) took longer than the upper bound.", "", "checked"),
+        ("Two orders (8% of 25) took far longer.", "Outliers in delivery time", "checked"),
+        ("Two orders (8% of 25) arrived late.", "Delivery time", "mismatch"),
+        ("Delivery times are missing in 8% of 25 orders.", "Outliers in delivery time", "mismatch"),
+    ],
+)
+def test_a_count_of_outliers_may_be_described_in_other_words(text, heading, result):
+    frame = pd.DataFrame({"hours": [*range(1, 24), 90, 95]})
+    checker = FigureChecker(run_tools([("outliers", {"column": "hours"})], frame), profile_dataframe(frame), "")
+    found = {item.claim.figure.text: item.verdict.result for item in checker.check_text(text, ["E1"], heading)}
+    assert found["8%"] == result
+
+
 def test_dates_years_and_conventions_are_not_figures():
     text = "In 2025 (2025-01-10, 3/4/2025, Q1 2025, 1st March, E1) the gap was significant at the 5% level."
     assert results(text) == []
@@ -287,7 +304,7 @@ def test_a_result_that_a_finding_forgot_to_cite_is_added():
 
 
 def test_the_rates_on_real_drafts_hold():
-    """Ten drafts of the model: no right figure is flagged, and planted mistakes are noticed."""
+    """Eleven drafts of the model: no right figure is flagged, and planted mistakes are noticed."""
     measured = measure(CASES)
     assert measured.right > 300 and measured.problems() == []
 

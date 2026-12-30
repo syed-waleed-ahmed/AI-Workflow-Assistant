@@ -1,0 +1,118 @@
+{
+  "model": "openai/gpt-oss-120b",
+  "wrong": [],
+  "draft": {
+    "title": "Pay Differences Between Departments",
+    "executive_summary": "The data show clear pay differences across departments, with Engineering having the highest median annual salary (64,500) and Support the lowest (35,000). Within each department, seniority level also drives salary variation, as Lead roles consistently earn more than Senior and Junior roles. A small number of high‑salary outliers (17 employees) are present, primarily in Engineering and Finance. Overall, the evidence suggests departmental pay gaps that merit further review.",
+    "key_metrics": [
+      {
+        "label": "Median annual salary, Engineering",
+        "evidence_id": "E1",
+        "field": "median_annual_salary",
+        "row": "Engineering",
+        "context": ""
+      },
+      {
+        "label": "Median annual salary, Support",
+        "evidence_id": "E1",
+        "field": "median_annual_salary",
+        "row": "Support",
+        "context": ""
+      },
+      {
+        "label": "Mean annual salary, Finance",
+        "evidence_id": "E1",
+        "field": "mean_annual_salary",
+        "row": "Finance",
+        "context": ""
+      },
+      {
+        "label": "Median annual salary, Lead (Engineering)",
+        "evidence_id": "E2",
+        "field": "Lead",
+        "row": "Engineering",
+        "context": ""
+      },
+      {
+        "label": "Median annual salary, Senior (Engineering)",
+        "evidence_id": "E2",
+        "field": "Senior",
+        "row": "Engineering",
+        "context": ""
+      },
+      {
+        "label": "Correlation (r) between annual salary and years employed",
+        "evidence_id": "E4",
+        "field": "r",
+        "row": "",
+        "context": ""
+      }
+    ],
+    "findings": [
+      {
+        "title": "Departmental median salary gaps",
+        "detail": "Engineering has a median annual salary of 64,500, while Support’s median is 35,000; Finance, Marketing, and Sales have medians of 61,700, 54,400, and 51,900 respectively (E1).",
+        "significance": "high",
+        "evidence_ids": [
+          "E1"
+        ]
+      },
+      {
+        "title": "Within‑department seniority differences",
+        "detail": "In Engineering, Lead median salary is 108,400, Senior is 80,600, and Junior is 57,600 (E2). Similar step‑down patterns appear in Finance, Sales, Marketing, and Support, indicating seniority drives pay within each department.",
+        "significance": "high",
+        "evidence_ids": [
+          "E2"
+        ]
+      },
+      {
+        "title": "High‑salary outliers",
+        "detail": "Seventeen employees (4.05% of 420) have annual salaries above the upper bound of 104,112.5, most of them in Engineering and Finance (E3).",
+        "significance": "medium",
+        "evidence_ids": [
+          "E3"
+        ]
+      },
+      {
+        "title": "Weak relationship between salary and tenure",
+        "detail": "The correlation between annual salary and years employed is -0.114, indicating a negligible association (E4).",
+        "significance": "low",
+        "evidence_ids": [
+          "E4"
+        ]
+      }
+    ],
+    "anomalies": [],
+    "data_quality": [
+      "Dataset contains 420 rows and 6 columns with no duplicate rows.",
+      "Mean annual salary (59,999.05) is influenced by high outliers."
+    ],
+    "chart_evidence_ids": [
+      "E1",
+      "E2",
+      "E4"
+    ],
+    "recommendations": [
+      {
+        "action": "Conduct a pay equity audit focusing on the large gap between Engineering and Support median salaries.",
+        "rationale": "The median salary gap of 29,500 between Engineering (64,500) and Support (35,000) suggests potential inequities (Finding 1).",
+        "priority": "high"
+      },
+      {
+        "action": "Review the 17 high‑salary outliers to determine if they reflect market‑based compensation or data errors.",
+        "rationale": "Outliers exceed the expected salary range and could skew department averages (Finding 3).",
+        "priority": "medium"
+      },
+      {
+        "action": "Examine seniority‑based pay structures to ensure consistent progression across departments.",
+        "rationale": "Lead roles earn substantially more than Senior and Junior within each department (Finding 2).",
+        "priority": "medium"
+      }
+    ],
+    "limitations": [
+      "Analysis is descriptive; no statistical significance testing was performed.",
+      "Outliers may distort mean values.",
+      "Correlation analysis does not imply causation."
+    ]
+  }
+}

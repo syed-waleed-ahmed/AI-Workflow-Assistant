@@ -26,6 +26,7 @@ class Case:
     question: str
     data: Callable[[], pd.DataFrame]
     calls: list[Call]
+    corrects: str | None = None  # the case whose draft was sent back with the mistakes the check found
 
 
 def _sales() -> pd.DataFrame:
@@ -221,6 +222,26 @@ def _periods(first: tuple[str, str], second: tuple[str, str]) -> dict[str, str]:
     }
 
 
+_SALARY_CALLS: list[Call] = [
+    (
+        "aggregate",
+        {
+            "metrics": [
+                {"column": "annual_salary", "agg": "median"},
+                {"column": "annual_salary", "agg": "mean"},
+                {"column": "years_employed", "agg": "mean"},
+            ],
+            "group_by": ["department"],
+        },
+    ),
+    (
+        "pivot",
+        {"rows": "department", "columns": "level", "value": "annual_salary", "agg": "median"},
+    ),
+    ("outliers", {"column": "annual_salary"}),
+    ("scatter", {"x_column": "years_employed", "y_column": "annual_salary"}),
+]
+
 CASES = [
     Case(
         "sales_regions",
@@ -304,25 +325,14 @@ CASES = [
         "salaries",
         "Are there pay differences between departments that we should look at?",
         _salaries,
-        [
-            (
-                "aggregate",
-                {
-                    "metrics": [
-                        {"column": "annual_salary", "agg": "median"},
-                        {"column": "annual_salary", "agg": "mean"},
-                        {"column": "years_employed", "agg": "mean"},
-                    ],
-                    "group_by": ["department"],
-                },
-            ),
-            (
-                "pivot",
-                {"rows": "department", "columns": "level", "value": "annual_salary", "agg": "median"},
-            ),
-            ("outliers", {"column": "annual_salary"}),
-            ("scatter", {"x_column": "years_employed", "y_column": "annual_salary"}),
-        ],
+        _SALARY_CALLS,
+    ),
+    Case(
+        "salaries_corrected",
+        "Are there pay differences between departments that we should look at?",
+        _salaries,
+        _SALARY_CALLS,
+        corrects="salaries",
     ),
     Case(
         "web",
