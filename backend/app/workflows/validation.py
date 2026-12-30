@@ -476,7 +476,7 @@ class _Validator:
             try:
                 check_value(condition)
             except ToolInputError as exc:
-                self._error(code, f"A filter is not complete. {exc}", step.id, f"{field}[{index}]")
+                self._error(code, f"This filter cannot be used. {exc}", step.id, f"{field}[{index}]")
 
     def _check_expression(self, step: Step, expression: str, field: str) -> None:
         try:
@@ -507,7 +507,8 @@ class _Validator:
         details = exc.__cause__.errors() if isinstance(exc.__cause__, ValidationError) else []
         for error in details:
             place = "".join(f"[{part}]" if isinstance(part, int) else f".{part}" for part in error["loc"])
-            wrong = "is missing" if error["type"] == "missing" else f"cannot be used: {error['msg']}"
+            known = {"missing": "is missing", "extra_forbidden": "does not exist"}
+            wrong = known.get(error["type"], f"cannot be used: {error['msg']}")
             self._error(
                 "invalid_arguments",
                 f"The setting '{place.lstrip('.')}' of '{step.name}' {wrong}.",

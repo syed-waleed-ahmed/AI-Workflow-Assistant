@@ -183,6 +183,7 @@ BAD_DEFINITIONS: list[tuple[ProblemCode, str | None, str | None, dict[str, Any]]
     ("invalid_expression", "clean", "config.operations[0].expression", with_operation(op="calculate", name="x", expression="units + 1 / 0")),
     ("invalid_arguments", "revenue_by_month", "config.tool", with_config("revenue_by_month", tool="run_batch")),
     ("invalid_arguments", "revenue_by_month", "config.args.value_column", with_config("revenue_by_month", args={"date_column": "order_date"})),
+    ("invalid_arguments", "revenue_by_month", "config.args.path", with_config("revenue_by_month", args={"date_column": "a", "value_column": "b", "path": "/etc/passwd"})),
     ("invalid_arguments", "revenue_by_month", "config.args.filters[0]", with_config("revenue_by_month", args={"date_column": "a", "value_column": "b", "filters": [{"column": "c", "op": "gt"}]})),
     ("invalid_comparison", "big_drop", "config.value", with_config("big_drop", value="ten")),
 ]  # fmt: skip
