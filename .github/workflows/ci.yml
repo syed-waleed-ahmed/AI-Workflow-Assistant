@@ -116,6 +116,19 @@ jobs:
           grep -q "SECRET_KEY" err.txt
       - name: Image runs as a non-root user
         run: test "$(docker run --rm awa-api id -u)" != "0"
+      # The free host has 512 MB and no swap. A container that needs more is killed.
+      - name: Image stays within 512 MB when heavy requests arrive together
+        working-directory: backend
+        run: |
+          docker run -d --name api --memory 512m --memory-swap 512m -p 8000:8000 \
+            -e ENVIRONMENT=development -e DATABASE_URL=sqlite:////tmp/awa.db -e LOCAL_STORAGE_DIR=/tmp/storage \
+            -e MAX_UPLOAD_MB=10 -e MAX_ROWS=150000 -e FRAME_CACHE_MB=64 -e DB_POOL_SIZE=3 \
+            -e RATE_LIMIT_AUTH_PER_MINUTE=1000 -e RATE_LIMIT_UPLOAD_PER_MINUTE=1000 awa-api
+          pip install --quiet "$(grep '^httpx==' requirements-dev.txt)"
+          for _ in $(seq 60); do curl -sf localhost:8000/health && break; sleep 1; done
+          python -m scripts.check_memory --base-url http://localhost:8000 || { docker logs --tail 50 api; exit 1; }
+          echo "peak: $(($(docker exec api cat /sys/fs/cgroup/memory.peak) / 1048576)) MB"
+          test "$(docker inspect -f '{{.State.OOMKilled}}' api)" = "false"
 
   frontend:
     name: Frontend (lint, types, tests, build)
