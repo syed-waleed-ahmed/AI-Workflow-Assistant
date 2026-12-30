@@ -12,11 +12,12 @@ November 2026; they change, so confirm them before relying on a number.
 | API | <https://ai-workflow-assistant-api.onrender.com/docs> (interactive docs; health at `/ready`) |
 | Database and storage | Supabase project in `eu-central-1` (Frankfurt), next to the Render region |
 
-Verified on 14 November 2026 against the live URLs: `/ready` reported database, storage and
-model `ok`; `scripts/smoke_test.py` passed all 41 checks, including a real analysis whose 22
-figures were all traced to computed results; and `npm run e2e` passed all 36 browser checks
-with no console errors. The **Production health check** workflow is enabled (repository
-variables `BACKEND_URL` and `FRONTEND_URL`) and passed its first run.
+Verified on 30 December 2026 against the live URLs, on version 1.3.1: `/ready` reported database,
+storage and model `ok`; `scripts/smoke_test.py --skip-analysis` passed all 21 checks; and
+`npm run e2e` passed all 39 browser checks, including a real analysis whose 37 figures all agreed
+with the computed results. The **Production health check** workflow is enabled (repository
+variables `BACKEND_URL` and `FRONTEND_URL`) and passed each of its 46 daily runs up to
+29 December 2026.
 
 ## Chosen infrastructure
 

@@ -74,13 +74,13 @@ about a minute while the API wakes up.
 [![Play the demo video of AI Workflow Assistant](docs/screenshots/demo-video.jpg)](https://www.syedwaleedahmed.me/work/ai-workflow-assistant/#demo)
 
 The app as a [silent video of 28 seconds](https://www.syedwaleedahmed.me/work/ai-workflow-assistant/#demo), recorded on a local copy:
-from the sheet and the question to the report, with each figure looked up in the results.
+from the sheet and the question to the report and its checked figures.
 
 | Live progress | Report | Dataset profile | Phone |
 | --- | --- | --- | --- |
 | ![Analysis in progress](docs/screenshots/analysis-running.png) | ![Report page](docs/screenshots/report-dark.png) | ![Dataset workspace](docs/screenshots/dataset.png) | ![Report on a phone](docs/screenshots/mobile-report.png) |
 
-All screenshots are from a real run on the bundled sample dataset, on the live site on 2026-12-22. [Full report page](docs/screenshots/report.png).
+All screenshots are from a real run on the bundled sample dataset, on the live site on 2026-12-30. [Full report page](docs/screenshots/report.png).
 
 ## How it works
 
@@ -209,7 +209,7 @@ notation with answers computed in plain Python. All 510 match. It does not measu
 model picks for a question, or its wording.
 
 A second group measures the figure check. `python -m scripts.check_verification` takes eleven
-reports written by `gpt-oss-120b` on ten datasets, one of them after the check had sent its first
+reports written by `gpt-oss-120b` on nine datasets, one of them after the check had sent its first
 version back. It confirms that none of their 348 right figures is flagged as wrong, and then plants
 one mistake at a time:
 
@@ -219,9 +219,12 @@ one mistake at a time:
 | Invented whole percentage | 824 | 97.8% | 1.6% | 0.6% |
 | Amount written as a percentage | 157 | 100% | 0% | 0% |
 | Opposite direction or rank | 46 | 100% | 0% | 0% |
+| Figure kept, another group named | 50 | 100% | 0% | 0% |
+| Figure kept, another period named | 18 | 77.8% | 22.2% | 0% |
 | Value of another group | 439 | 90.2% | 7.7% | 2.1% |
 | Value of another period | 115 | 76.5% | 22.6% | 0.9% |
 | Value of another measure of the same group | 215 | 52.6% | 15.8% | 31.6% |
+| Key metric taken from another row | 142 | 100% | 0% | 0% |
 
 The rules were developed on these reports, so expect somewhat weaker results on others: on the last
 three, before they were used for that, 3 of about 86 right figures were flagged by mistake.
