@@ -112,11 +112,14 @@ describe("why a step ran or not", () => {
 });
 
 describe("labels", () => {
-  it("names versions, tests and triggers it does not know yet", () => {
+  it("names versions, tests, each kind of trigger and one it does not know yet", () => {
     expect(versionLabel({ version: 3, is_test: false })).toBe("Version 3");
     expect(versionLabel({ version: null, is_test: true })).toBe("Test");
     expect(triggerLabel("manual")).toBe("Started by hand");
-    expect(triggerLabel("schedule")).toBe("Started by schedule");
+    expect(triggerLabel("schedule")).toBe("Started by a schedule");
+    expect(triggerLabel("webhook")).toBe("Started by a webhook");
+    expect(triggerLabel("dataset")).toBe("Started by an upload");
+    expect(triggerLabel("new_kind")).toBe("Started by new kind");
   });
 });
 

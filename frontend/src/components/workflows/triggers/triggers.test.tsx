@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { browserZone } from "@/lib/workflows/schedule-form";
+import { TRIGGER_INFO } from "@/lib/workflows/triggers";
 import { axe } from "@/test/axe";
 import { clickOutside, everythingHeld } from "@/test/connections-page";
 import {
@@ -49,7 +50,7 @@ async function open(user: UserEvent): Promise<HTMLElement> {
 }
 
 /** Opens the form for a new trigger, with one of the three kinds chosen. */
-async function newTrigger(user: UserEvent, kind?: RegExp): Promise<HTMLElement> {
+async function newTrigger(user: UserEvent, kind?: string): Promise<HTMLElement> {
   const dialog = await open(user);
   await user.click(button(dialog, "Add a trigger"));
   const form = await dialogNamed("New trigger");
@@ -57,8 +58,8 @@ async function newTrigger(user: UserEvent, kind?: RegExp): Promise<HTMLElement> 
   return form;
 }
 
-const REQUEST = /^A request from another program/;
-const UPLOADED = /^The upload of a dataset/;
+const REQUEST = "A request from another program";
+const UPLOADED = "The upload of a dataset";
 
 const setTime = (form: HTMLElement, time: string) =>
   fireEvent.change(within(form).getByLabelText("Time of day"), { target: { value: time } });
@@ -246,7 +247,8 @@ describe("a new schedule", () => {
     const form = await newTrigger(user);
     const zone = browserZone();
 
-    const chosen = within(form).getByRole("radio", { name: /^A time that comes round/ });
+    const chosen = within(form).getByRole("radio", { name: "A time that comes round" });
+    expect(chosen).toHaveAccessibleDescription(TRIGGER_INFO.schedule.description);
     expect(chosen).toBeChecked();
     expect(chosen).toHaveFocus();
     expect(within(form).getAllByRole("radio")).toHaveLength(3);

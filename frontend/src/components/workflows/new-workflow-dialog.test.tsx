@@ -67,7 +67,8 @@ describe("NewWorkflowDialog", () => {
     expect(await option("Alert when monthly revenue drops")).toHaveAccessibleDescription(
       expect.stringContaining(
         "Steps: Get data, Compute, Condition, Approval, Send a message. " +
-          "Before it can be published: Choose the Slack connection of 'Send the alert'.",
+          "Before it can be published: Choose the Slack connection of 'Send the alert'. " +
+          "A test runs without it.",
       ),
     );
     // One that sends nothing is complete.

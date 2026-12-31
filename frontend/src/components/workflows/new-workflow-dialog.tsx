@@ -2,8 +2,9 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
-import { useId, useState, type ReactNode } from "react";
+import { useId, useState } from "react";
 import { useForm } from "react-hook-form";
+import { ChoiceCard } from "@/components/common/choice-card";
 import { Field, fieldDescribedBy } from "@/components/common/form-field";
 import { TextLink } from "@/components/common/links";
 import { InlineError } from "@/components/common/states";
@@ -35,7 +36,7 @@ function leftToSet(template: WorkflowTemplate): string {
   const first =
     open.length === 0
       ? "It can be published as it is."
-      : `Before it can be published: ${open.map((problem) => problem.message).join(" ")}`;
+      : `Before it can be published: ${open.map((problem) => problem.message).join(" ")} A test runs without it.`;
   return analyses
     ? `${first} Every run counts as one analysis of your daily allowance, in a test too.`
     : first;
@@ -49,45 +50,6 @@ function datasetsOf(templates: readonly WorkflowTemplate[]): string[] {
     ),
   );
   return [...new Set(names.filter((name): name is string => Boolean(name)))];
-}
-
-interface StartOptionProps {
-  group: string;
-  checked: boolean;
-  onChoose: () => void;
-  title: string;
-  description: string;
-  children?: ReactNode;
-}
-
-/**
- * One thing to start from. Its title is the name of the choice and the rest describes it, so a
- * screen reader says the short name first instead of the whole card.
- */
-function StartOption({ group, checked, onChoose, title, description, children }: StartOptionProps) {
-  const id = useId();
-  return (
-    <label className="flex cursor-pointer items-start gap-3 rounded-md border border-border px-3 py-2.5 has-checked:border-ring has-checked:bg-accent-soft">
-      <input
-        type="radio"
-        name={group}
-        checked={checked}
-        onChange={onChoose}
-        aria-labelledby={`${id}-title`}
-        aria-describedby={`${id}-about`}
-        className="mt-1 accent-(--primary)"
-      />
-      <span className="min-w-0">
-        <span id={`${id}-title`} className="block text-sm leading-5 font-medium">
-          {title}
-        </span>{" "}
-        <span id={`${id}-about`} className="block">
-          <span className="block text-sm leading-5 text-muted-foreground">{description}</span>{" "}
-          {children}
-        </span>
-      </span>
-    </label>
-  );
 }
 
 /** Asks for a name and what to start from, creates the workflow and opens it. */
@@ -161,7 +123,7 @@ export function NewWorkflowDialog({ open, onOpenChange }: NewWorkflowDialogProps
           </Field>
           <fieldset className="flex flex-col gap-2">
             <legend className="mb-2 text-sm leading-none font-medium">Start from</legend>
-            <StartOption
+            <ChoiceCard
               group={group}
               checked={chosen === null}
               onChoose={() => choose(null)}
@@ -169,7 +131,7 @@ export function NewWorkflowDialog({ open, onOpenChange }: NewWorkflowDialogProps
               description="No steps yet. You add them one by one."
             />
             {items.map((template) => (
-              <StartOption
+              <ChoiceCard
                 key={template.id}
                 group={group}
                 checked={chosen?.id === template.id}
@@ -184,7 +146,7 @@ export function NewWorkflowDialog({ open, onOpenChange }: NewWorkflowDialogProps
                     .join(", ")}
                   . {leftToSet(template)}
                 </span>
-              </StartOption>
+              </ChoiceCard>
             ))}
             {templates.isPending ? (
               <p role="status" className="text-sm text-muted-foreground">

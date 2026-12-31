@@ -29,7 +29,7 @@ describe("the triggers of a workflow in the builder", () => {
 
     await user.click(within(dialog).getByRole("button", { name: "Add a trigger" }));
     const form = await screen.findByRole("dialog", { name: "New trigger" });
-    await user.click(within(form).getByRole("radio", { name: /^The upload of a dataset/ }));
+    await user.click(within(form).getByRole("radio", { name: "The upload of a dataset" }));
     expect(within(form).getByLabelText("Name of the dataset")).toHaveValue("Weekly sales");
   });
 

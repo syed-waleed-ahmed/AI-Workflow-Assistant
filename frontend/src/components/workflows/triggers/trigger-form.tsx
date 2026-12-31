@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
+import { ChoiceCard } from "@/components/common/choice-card";
 import { Field, fieldDescribedBy } from "@/components/common/form-field";
 import { InlineError } from "@/components/common/states";
 import { Notice, NotSetUpNotice } from "@/components/connections/notice";
@@ -259,31 +260,19 @@ export function TriggerForm({
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-2 text-sm leading-none font-medium">What starts a run</legend>
           {TRIGGER_KINDS.map((choice, index) => (
-            <label
+            <ChoiceCard
               key={choice}
-              className="flex cursor-pointer items-start gap-3 rounded-md border border-border px-3 py-2.5 has-checked:border-ring has-checked:bg-accent-soft"
-            >
-              <input
-                type="radio"
-                name={`${id}-kind`}
-                value={choice}
-                checked={kind === choice}
-                autoFocus={index === 0}
-                onChange={() => {
-                  setKind(choice);
-                  setErrors({});
-                }}
-                className="mt-1 accent-(--primary)"
-              />
-              <span className="min-w-0">
-                <span className="block text-sm leading-5 font-medium">
-                  {TRIGGER_INFO[choice].choice}
-                </span>{" "}
-                <span className="block text-sm leading-5 text-muted-foreground">
-                  {TRIGGER_INFO[choice].description}
-                </span>
-              </span>
-            </label>
+              group={`${id}-kind`}
+              value={choice}
+              checked={kind === choice}
+              autoFocus={index === 0}
+              onChoose={() => {
+                setKind(choice);
+                setErrors({});
+              }}
+              title={TRIGGER_INFO[choice].choice}
+              description={TRIGGER_INFO[choice].description}
+            />
           ))}
         </fieldset>
       )}
