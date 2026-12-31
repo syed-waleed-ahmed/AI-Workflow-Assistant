@@ -33,6 +33,7 @@ from app.agents.facts import (
     find_dataset_value,
     parse_period,
     show,
+    statistic,
 )
 from app.schemas.report import Anomaly, CheckResult, FigureCheck, Finding, KeyMetric, MetricReference, ReportDraft
 
@@ -49,7 +50,7 @@ _ONE_PERIOD_OF = re.compile(
     re.I,
 )
 _NAMED_CHANGE = re.compile(r"change|growth")
-_ABOUT_CHANGES = re.compile(r"\b(?:growth|change|decline|increase)\b", re.I)
+_ABOUT_CHANGES = re.compile(r"\b(?:growth|changes?|declines?|increases?|decreases?)\b", re.I)
 
 # ---------------------------------------------------------------- one figure against one fact
 
@@ -223,35 +224,87 @@ def _judge_rank(claim: Claim, fact: Fact, facts: list[Fact]) -> Iterator[_Verdic
     """ "The lowest satisfaction (3.34)" is wrong when the same result has a lower one."""
     if not claim.extreme or fact.listed or not (fact.groups or fact.spans):
         return
-    downwards = fact.change and claim.direction < 0  # "the largest decline"
+    if claim.ranked_change and not fact.change:
+        return  # "the largest rise, to 3.0": what is ranked is the rise and not the value it led to
+    if claim.rank_up_to_now and (fact.change or fact.spans):
+        return  # "the largest increase so far", "the highest month so far": which periods came before is not known
+    if claim.ranked_as and fact.kind in _COUNTED_OTHERWISE[claim.ranked_as]:
+        return  # "the largest absolute increase, up 76.87%": what is ranked is the amount
+    if claim.rank_or_total and fact.agg in ("mean", "median"):
+        # "The highest revenue, with a mean of 4,990.78" is right where the total of that group is the highest.
+        place = (fact.measures, fact.groups, fact.spans)
+        totals = [
+            other for other in facts if other.agg == "sum" and (other.measures, other.groups, other.spans) == place
+        ]
+        if any(not _ahead(claim, total, facts, False) for total in totals):
+            return
+    # "The largest change" may be the highest or the largest in size: a mismatch only when it is neither.
+    either = fact.change and not claim.ranked_change and not claim.direction
+    ahead = [_ahead(claim, fact, facts, by_size) for by_size in ((False, True) if either else (False,))]
+    if all(ahead) and (first := ahead[-1]):
+        name = " / ".join(pair[1] for pair in first.groups) or _label(first.spans)
+        yield _Verdict("mismatch", f"{fact.source} has {show(first)} for {name}")
+
+
+def _ahead(claim: Claim, fact: Fact, facts: list[Fact], by_size: bool) -> Fact | None:
+    """A result of the same kind that stands in front of this one, whichever way the two are compared."""
+    downwards = fact.change and (claim.ranked_change or claim.direction) < 0  # "the largest decline"
     sign = -claim.extreme if downwards else claim.extreme
+
+    def size(other: Fact) -> float:
+        return (abs(other.value) if by_size else other.value) * sign
 
     def place(other: Fact) -> dict[str, Any]:
         return {**dict(other.groups), "": other.spans}
 
     own = place(fact)
+
+    def same_statistic(other: Fact) -> bool:
+        if statistic(other) == statistic(fact) or other.name in own.values() or fact.name in own.values():
+            return True
+        # The value of a period has several names: a row of the table, `first_value`, `earlier`. A change has
+        # one: a month's `change_pct` is no rival of `change_pct_first_to_last_period`.
+        return bool(fact.spans) and not fact.change
+
     same_kind = [
         other
         for other in facts
         if (other.source, other.measures, other.agg, other.kind, other.change)
         == (fact.source, fact.measures, fact.agg, fact.kind, fact.change)
         and place(other).keys() == own.keys()
-        and (other.name == fact.name or fact.spans or other.name in own.values() or fact.name in own.values())
+        and same_statistic(other)
     ]
+    within = _named_range(claim, fact)
     ahead: Fact | None = None
     for dimension in own:
         rivals = [other for other in same_kind if {k for k, v in place(other).items() if v != own[k]} == {dimension}]
+        if dimension == "":
+            if claim.rank_in_time:
+                continue  # "before May, the largest increase was…": which periods count is not known
+            if within:  # "in 2025, the strongest month was July"
+                rivals = [other for other in rivals if all(within.covers(span) for span in other.spans)]
+        if fact.change and claim.extreme < 0 and not by_size and not claim.rank_of_all:
+            # "The lowest growth" is the smallest of those that grew: what fell did not grow at all.
+            rivals = [other for other in rivals if other.value * fact.value > 0]
         if not rivals:
             continue
-        best = max(rivals, key=lambda other: other.value * sign)
-        if best.value * sign <= fact.value * sign:
-            return
+        best = max(rivals, key=size)
+        # Two values that look the same at the precision shown share the rank.
+        if size(best) <= size(fact) or (best.value * fact.value > 0 and _same_value(claim.figure, best, claim.part)):
+            return None
         ahead = ahead or best
-    if ahead:
-        name = " / ".join(pair[1] for pair in ahead.groups) or _label(ahead.spans)
-        yield _Verdict("mismatch", f"{fact.source} has {show(ahead)} for {name}")
+    return ahead
 
 
+def _named_range(claim: Claim, fact: Fact) -> Span | None:
+    """The time in which a sentence looks for the highest: the year, of "in 2025 the strongest month was July"."""
+    near = claim.periods
+    spans = [item.span for item in (*near.own, *near.before, *near.after, *near.around) if item.span]
+    wider = [span for span in spans if span not in fact.spans and all(span.covers(own) for own in fact.spans)]
+    return min(wider, key=lambda span: span.days) if wider and fact.spans else None
+
+
+_COUNTED_OTHERWISE = {"amount": ("percent", "fraction"), "percent": ("amount",)}
 _SIDES = {"start": "earlier", "finish": "later"}
 _SUMMARIES = {"mean", "median", "sum"}
 _NAMES = {
