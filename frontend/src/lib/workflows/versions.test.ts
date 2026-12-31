@@ -52,8 +52,8 @@ describe("sameStep", () => {
   });
 
   it("keeps the order of a list, which can matter", () => {
-    const first = { type: "select_columns" as const, columns: ["a", "b"] };
-    const second = { type: "select_columns" as const, columns: ["b", "a"] };
+    const first = { op: "select" as const, columns: ["a", "b"] };
+    const second = { op: "select" as const, columns: ["b", "a"] };
     const step = (operation: typeof first): WorkflowStep => ({
       id: "t",
       name: "T",
