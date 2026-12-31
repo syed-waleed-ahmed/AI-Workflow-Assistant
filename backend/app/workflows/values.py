@@ -6,6 +6,9 @@ attributes. Everything after `values.` or `].` is the name as it is, because col
 contain dots, spaces and brackets, and it is only ever used as a dictionary key or compared with
 the names of the columns.
 
+Of a long table only the first rows are stored, and its last row where the whole table was at hand.
+`last` then reads that row. A row between the stored ones is refused, never guessed.
+
 In a message, `{{ path }}` is replaced by the value. Values come from uploaded files, web addresses,
 databases and the model, so they are not trusted:
 
@@ -152,6 +155,8 @@ def _cell(table: Table, path: ValuePath) -> Scalar:
     number = path.row if isinstance(path.row, int) else 1 if path.row == "first" else table.total_rows
     if number > table.total_rows:
         raise PathError(f"The table of step '{path.step}' ends at row {table.total_rows}, so it has no row {number}.")
+    if number == table.total_rows and number > kept and table.last_row is not None:
+        return table.last_row[table.columns.index(path.name)]
     if number > kept:
         # The last row kept is not the last row of the table: a cut-off list would give a wrong value.
         raise PathError(

@@ -181,6 +181,16 @@ describe("values of earlier steps", () => {
     expect(group?.options.map((option) => option.path)).not.toContain("result.table[last].month");
   });
 
+  it("offer the last row of a cut-off table when it was kept", () => {
+    const kept = output(3, 90);
+    const table = { ...kept.table!, last_row: ["2032-06", 7] };
+    const [group] = valueGroups(steps, "check", new Map([["result", { ...kept, table }]]));
+    expect(group?.options.slice(1)).toEqual([
+      { path: "result.table[first].month", label: "month, first row", example: "2025-01" },
+      { path: "result.table[last].month", label: "month, last row", example: "2032-06" },
+    ]);
+  });
+
   it("say that a calculation has to run first", () => {
     expect(valueGroups(steps, "check", new Map())[0]).toMatchObject({
       needsRun: true,

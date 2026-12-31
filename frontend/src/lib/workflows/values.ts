@@ -49,23 +49,27 @@ const writable = (name: string) => name.trim() === name && name !== "" && !/[{}\
 function tableOptions(id: string, output: StepOutput | undefined): ValueOption[] {
   const table = output?.table;
   if (!table || table.rows.length === 0) return [];
-  // Only the first rows are kept. The last one of a longer table is not among them.
-  const places =
-    table.total_rows > table.rows.length ? (["first"] as const) : (["first", "last"] as const);
-  return places.flatMap((place) => {
-    const row = place === "first" ? table.rows[0] : table.rows.at(-1);
-    return table.columns.flatMap((column, index) =>
+  // Of a longer table only the first rows are kept, and its last row where the API had the whole
+  // table at hand. Without that row, the API refuses "last" as well.
+  const cut = table.total_rows > table.rows.length;
+  const last = cut ? table.last_row : table.rows.at(-1);
+  const places: (readonly ["first" | "last", readonly Scalar[]])[] = [
+    ["first", table.rows[0] ?? []],
+  ];
+  if (last) places.push(["last", last]);
+  return places.flatMap(([place, row]) =>
+    table.columns.flatMap((column, index) =>
       writable(column)
         ? [
             {
               path: `${id}.table[${place}].${column}`,
               label: `${column}, ${place} row`,
-              example: (row?.[index] ?? null) as Scalar,
+              example: (row[index] ?? null) as Scalar,
             },
           ]
         : [],
-    );
-  });
+    ),
+  );
 }
 
 function valuesOf(step: WorkflowStep, output: StepOutput | undefined): ValueOption[] {

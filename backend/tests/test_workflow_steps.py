@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import csv
 from collections import defaultdict
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
 import pandas as pd
 import pytest
 
+from app.utils.dataframe_utils import frame_to_table
 from app.workflows.definition import CompareValue, ComputeConfig, FiguresChecked, TransformConfig, WorkflowDefinition
 from app.workflows.errors import StepError
 from app.workflows.local_steps import describe_table, run_compute, run_condition, run_transform
@@ -106,7 +108,59 @@ def test_a_wide_table_keeps_all_columns_in_its_preview():
     assert describe_table(pd.DataFrame()).values == {"rows": 0, "columns": 0}
 
 
+def test_the_last_row_of_a_long_table_is_kept_as_it_is_in_the_file():
+    with SAMPLE.open(encoding="utf-8", newline="") as file:
+        last = list(csv.DictReader(file))[-1]
+    output = describe_table(pd.read_csv(SAMPLE, parse_dates=["order_date"]))
+    assert output.table is not None
+    assert (len(output.table.rows), output.table.total_rows, output.table.truncated) == (50, 2400, True)
+    outputs = {"sales": output}
+    assert look_up("sales.table[last].order_id", outputs) == last["order_id"]
+    assert look_up("sales.table[2400].order_date", outputs) == last["order_date"]
+    units = look_up("sales.table[last].units", outputs)
+    assert (units, type(units)) == (int(last["units"]), int)  # a whole number stays one next to decimals
+    assert look_up("sales.table[last].revenue", outputs) == float(last["revenue"])
+    with pytest.raises(StepError, match="Only the first 50 of 2400 rows"):
+        look_up("sales.table[2399].units", outputs)
+
+
+def test_a_table_that_is_not_cut_or_is_a_chosen_part_keeps_no_last_row():
+    frame = pd.DataFrame({"n": range(5)})
+    assert frame_to_table(frame, max_rows=5).last_row is None
+    assert frame_to_table(frame, max_rows=2).last_row == [4]
+    # The five rows are the largest of 80 groups, say: their last one is not the last of the 80.
+    assert frame_to_table(frame, max_rows=2, total_rows=80).last_row is None
+    assert frame_to_table(frame.head(0), max_rows=2).last_row is None
+
+
 # ---------------------------------------------------------------- compute
+
+
+def test_the_newest_week_of_a_long_series_can_be_read():
+    """79 weeks, of which a table keeps 60. The last one is a single Monday, which is left out when asked."""
+    weeks: dict[str, float] = defaultdict(float)
+    with SAMPLE.open(encoding="utf-8", newline="") as file:
+        for row in csv.DictReader(file):
+            day = date.fromisoformat(row["order_date"])
+            weeks[(day - timedelta(days=day.weekday())).isoformat()] += float(row["revenue"] or 0)
+    *_, before, last_whole, unfinished = sorted(weeks)
+    assert (last_whole, unfinished) == ("2025-06-23", "2025-06-30")
+    change = round(100 * (weeks[last_whole] - weeks[before]) / weeks[before], 2)
+
+    frame = pd.read_csv(SAMPLE, parse_dates=["order_date"])
+    arguments = {"date_column": "order_date", "value_column": "revenue", "freq": "W"}
+    outputs = {"weekly": compute(frame, "time_series", **arguments, complete_periods_only=True)}
+    table = outputs["weekly"].table
+    assert table is not None
+    assert (len(table.rows), table.total_rows) == (60, 78)
+    assert look_up("weekly.table[last].period", outputs) == last_whole
+    assert look_up("weekly.table[last].sum_revenue", outputs) == round(weeks[last_whole], 2)
+    assert look_up("weekly.table[last].change_pct", outputs) == change
+    assert outputs["weekly"].notes[0].startswith("The last week (2025-06-30) is incomplete")
+
+    outputs = {"weekly": compute(frame, "time_series", **arguments)}
+    assert look_up("weekly.table[last].period", outputs) == unfinished
+    assert look_up("weekly.table[last].change_pct", outputs) < -80  # one day against a week
 
 
 def test_compute_hands_on_the_result_of_the_tool(sales):

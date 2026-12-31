@@ -96,15 +96,25 @@ def to_scalar(value: Any, digits: int = 4) -> Scalar:
 
 
 def frame_to_table(df: pd.DataFrame, max_rows: int = 50, total_rows: int | None = None) -> Table:
-    """Convert a DataFrame to a `Table`, keeping at most `max_rows` rows."""
+    """Convert a DataFrame to a `Table`, keeping at most `max_rows` rows.
+
+    When `df` is the whole table, its last row is kept as well. With `total_rows`, `df` is a part that
+    the caller chose, and its last row is not the last of the table.
+    """
     total = len(df) if total_rows is None else total_rows
     head = df.head(max_rows)
     rows = [[to_scalar(value) for value in record] for record in head.itertuples(index=False, name=None)]
+    last_row: list[Scalar] | None = None
+    if total_rows is None and len(df) > len(rows):
+        # Read like the rows above, column by column: a row taken out on its own turns whole numbers into decimals.
+        (record,) = df.tail(1).itertuples(index=False, name=None)
+        last_row = [to_scalar(value) for value in record]
     return Table(
         columns=[str(column) for column in df.columns],
         rows=rows,
         total_rows=total,
         truncated=total > len(rows),
+        last_row=last_row,
     )
 
 

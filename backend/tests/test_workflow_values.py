@@ -37,6 +37,11 @@ OUTPUTS = {
     ),
     "people": StepOutput(values={"rows": 2024}),
     "long": StepOutput(table=Table(columns=["n"], rows=[[1], [2]], total_rows=900, truncated=True)),
+    "weeks": StepOutput(
+        table=Table(
+            columns=["period", "n"], rows=[["w1", 1], ["w2", 2]], total_rows=79, truncated=True, last_row=["w79", 79]
+        )
+    ),
     "empty": StepOutput(table=Table(columns=["n"], rows=[], total_rows=0)),
 }
 
@@ -57,6 +62,10 @@ OUTPUTS = {
         ("revenue.table[last].Unit Price (€).net", 3),
         ("revenue.table[1].a]b", 10),
         ("long.table[2].n", 2),
+        ("weeks.table[last].n", 79),
+        ("weeks.table[last].period", "w79"),
+        ("weeks.table[79].n", 79),
+        ("weeks.table[first].period", "w1"),
     ],
 )
 def test_a_path_leads_to_a_value_or_a_cell(path, value):
@@ -124,6 +133,15 @@ def test_the_last_row_of_a_cut_off_table_is_not_guessed():
         look_up("long.table[last].n", OUTPUTS)
     with pytest.raises(PathError, match="Only the first 2 of 900 rows"):
         look_up("long.table[3].n", OUTPUTS)
+
+
+def test_a_row_between_the_kept_rows_and_the_kept_last_one_is_not_guessed():
+    with pytest.raises(PathError, match="Only the first 2 of 79 rows"):
+        look_up("weeks.table[78].n", OUTPUTS)
+    with pytest.raises(PathError, match="ends at row 79, so it has no row 80"):
+        look_up("weeks.table[80].n", OUTPUTS)
+    with pytest.raises(PathError, match="no column 'x'"):
+        look_up("weeks.table[last].x", OUTPUTS)
 
 
 def test_a_very_long_path_is_refused_quickly_and_quoted_shortly():

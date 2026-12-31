@@ -2691,6 +2691,11 @@ export interface components {
              * @default false
              */
             truncated: boolean;
+            /**
+             * Last Row
+             * @description The last row of the table, kept when `rows` stops before it and the whole table was at hand. The newest period of a long series is the one that is asked for most.
+             */
+            last_row?: (number | string | boolean | null)[] | null;
         };
         /** TestRequest */
         TestRequest: {

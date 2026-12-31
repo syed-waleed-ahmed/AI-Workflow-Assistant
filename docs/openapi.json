@@ -7297,6 +7297,37 @@
             "type": "boolean",
             "title": "Truncated",
             "default": false
+          },
+          "last_row": {
+            "anyOf": [
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Row",
+            "description": "The last row of the table, kept when `rows` stops before it and the whole table was at hand. The newest period of a long series is the one that is asked for most."
           }
         },
         "type": "object",
