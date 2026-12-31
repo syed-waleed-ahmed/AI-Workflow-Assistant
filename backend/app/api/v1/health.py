@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from sqlalchemy import text
 
 from app import __version__
+from app.connections.encryption import keys_problem
 from app.core.config import get_settings
 from app.core.db import get_engine
 from app.services.storage_service import StorageError, get_storage
@@ -44,7 +45,14 @@ def _readiness(response: Response) -> Readiness:
     except StorageError:
         logger.exception("readiness: storage check failed")
         checks["storage"] = "failed"
-    checks["llm"] = "ok" if get_settings().groq_api_key else "not_configured"
+    settings = get_settings()
+    checks["llm"] = "ok" if settings.groq_api_key else "not_configured"
+    if settings.workflows_enabled:
+        # Without usable keys no connection can be stored or opened, and no signed webhook request is accepted.
+        if keys_problem() is None:
+            checks["credentials_keys"] = "ok"
+        else:
+            checks["credentials_keys"] = "failed" if settings.credentials_keys.strip() else "not_configured"
 
     ready = all(value == "ok" for value in checks.values())
     if not ready:
@@ -62,5 +70,8 @@ def health() -> Health:
 @router.get("/ready", response_model=Readiness)
 @root_router.get("/ready", response_model=Readiness)
 def ready(response: Response) -> Readiness:
-    """Readiness: the database and file storage are reachable and a model key is configured."""
+    """Readiness: the database and file storage are reachable and a model key is configured.
+
+    With workflows switched on, also that the keys for stored sign-in details can be used.
+    """
     return _readiness(response)

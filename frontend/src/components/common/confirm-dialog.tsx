@@ -20,6 +20,8 @@ interface ConfirmDialogProps {
   confirmLabel: string;
   onConfirm: () => void;
   pending?: boolean;
+  /** Prevent its default to put the focus somewhere else than on what opened the dialog. */
+  onCloseAutoFocus?: (event: Event) => void;
 }
 
 /** Asks for confirmation before an action that cannot be undone. */
@@ -31,10 +33,11 @@ export function ConfirmDialog({
   confirmLabel,
   onConfirm,
   pending = false,
+  onCloseAutoFocus,
 }: ConfirmDialogProps) {
   return (
     <AlertDialog open={open} onOpenChange={(next) => (pending ? undefined : onOpenChange(next))}>
-      <AlertDialogContent>
+      <AlertDialogContent onCloseAutoFocus={onCloseAutoFocus}>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription asChild>

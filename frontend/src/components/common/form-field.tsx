@@ -43,8 +43,13 @@ export function Field({ id, label, error, hint, children }: FieldProps) {
   );
 }
 
+interface PasswordInputProps extends Omit<ComponentProps<"input">, "type" | "className"> {
+  /** What the field holds, for the name of the toggle, when it is another secret than a password. */
+  noun?: string;
+}
+
 /** A password input with a show/hide toggle. */
-export function PasswordInput(props: Omit<ComponentProps<"input">, "type" | "className">) {
+export function PasswordInput({ noun = "password", ...props }: PasswordInputProps) {
   const [visible, setVisible] = useState(false);
   return (
     <div className="relative">
@@ -52,7 +57,7 @@ export function PasswordInput(props: Omit<ComponentProps<"input">, "type" | "cla
       <button
         type="button"
         onClick={() => setVisible((value) => !value)}
-        aria-label={visible ? "Hide password" : "Show password"}
+        aria-label={visible ? `Hide ${noun}` : `Show ${noun}`}
         aria-pressed={visible}
         className="absolute top-1/2 right-1 inline-flex size-7 -translate-y-1/2 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:text-foreground"
       >

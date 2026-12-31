@@ -16,7 +16,7 @@ import { kindLabel } from "./badges";
 import { ColumnProfiles } from "./column-profiles";
 import { DataPreview } from "./data-preview";
 import { DatasetAnalyses } from "./dataset-analyses";
-import { DatasetFacts } from "./dataset-facts";
+import { DatasetFacts, isRunTable } from "./dataset-facts";
 import { DeleteDatasetDialog } from "./delete-dataset-dialog";
 import { QualitySection } from "./quality-section";
 import { RenameDatasetDialog } from "./rename-dialog";
@@ -69,10 +69,14 @@ export function DatasetWorkspace({ datasetId }: { datasetId: string }) {
         back={{ href: "/app/datasets", label: "Datasets" }}
         title={data.name}
         description={
-          <span className="break-all">
-            {data.original_filename}
-            {data.sheet_name ? `, sheet “${data.sheet_name}”` : ""}
-          </span>
+          isRunTable(data) ? (
+            "The result of a step in a run. It is deleted some days after the run."
+          ) : (
+            <span className="break-all">
+              {data.original_filename}
+              {data.sheet_name ? `, sheet “${data.sheet_name}”` : ""}
+            </span>
+          )
         }
         actions={
           <>

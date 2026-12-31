@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import json
 import re
+import sqlite3
+import threading
+import time
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -63,6 +66,29 @@ class Base(DeclarativeBase):
     type_annotation_map: ClassVar[dict[Any, Any]] = {dict[str, Any]: JSONType, list[Any]: JSONType}
 
 
+# How long a connection asks again for its turn to switch a file to write-ahead logging.
+_SWITCH_SECONDS = 2.0
+
+
+def _write_ahead(cursor: Any) -> None:
+    """Switch the file to write-ahead logging, in which a reader and a writer do not block each other.
+
+    The migrations leave a new file in the mode it was made with, so the first connections of the
+    server switch it. SQLite does that at once or not at all: while another connection writes, it
+    refuses without waiting, as it would wait with any other statement. The two workers connect
+    together when the server starts, and one of them failed there. So this asks again for a moment.
+    """
+    deadline = time.monotonic() + _SWITCH_SECONDS
+    while True:
+        try:
+            cursor.execute("PRAGMA journal_mode=WAL")
+            return
+        except sqlite3.OperationalError as exc:
+            if "locked" not in str(exc) or time.monotonic() >= deadline:
+                raise
+        time.sleep(0.01)
+
+
 def _build_engine(url: str) -> Engine:
     if url.startswith("sqlite"):
         kwargs: dict[str, Any] = {"connect_args": {"check_same_thread": False}, "json_serializer": _to_json}
@@ -74,7 +100,7 @@ def _build_engine(url: str) -> Engine:
         def _sqlite_pragmas(dbapi_connection: Any, _record: Any) -> None:
             cursor = dbapi_connection.cursor()
             cursor.execute("PRAGMA foreign_keys=ON")
-            cursor.execute("PRAGMA journal_mode=WAL")
+            _write_ahead(cursor)
             cursor.close()
 
         return engine
@@ -95,13 +121,22 @@ def _build_engine(url: str) -> Engine:
 
 _engine: Engine | None = None
 _session_factory: sessionmaker[Session] | None = None
+_building = threading.Lock()
 
 
 def get_engine() -> Engine:
+    """The one engine of the process, made on first use.
+
+    The workers ask for it together when the server starts. Without the lock each of them made an
+    engine, and so a pool of connections, of its own.
+    """
     global _engine, _session_factory
     if _engine is None:
-        _engine = _build_engine(get_settings().database_url)
-        _session_factory = sessionmaker(bind=_engine, expire_on_commit=False, autoflush=False)
+        with _building:
+            if _engine is None:
+                engine = _build_engine(get_settings().database_url)
+                _session_factory = sessionmaker(bind=engine, expire_on_commit=False, autoflush=False)
+                _engine = engine
     return _engine
 
 

@@ -1,6 +1,16 @@
-import { Database, LayoutDashboard, MessagesSquare, Settings, type LucideIcon } from "lucide-react";
+import {
+  Cable,
+  CircleCheckBig,
+  Database,
+  LayoutDashboard,
+  ListChecks,
+  MessagesSquare,
+  Settings,
+  Workflow,
+  type LucideIcon,
+} from "lucide-react";
 
-interface NavItem {
+export interface NavItem {
   href: string;
   label: string;
   icon: LucideIcon;
@@ -10,13 +20,34 @@ interface NavItem {
   also?: readonly string[];
 }
 
-/** The sections of the app, in the order the sidebar and the command palette list them. */
-export const NAV_ITEMS: readonly NavItem[] = [
-  { href: "/app", label: "Dashboard", icon: LayoutDashboard, exact: true },
+export const APPROVALS = "/app/approvals";
+
+const DASHBOARD: NavItem = {
+  href: "/app",
+  label: "Dashboard",
+  icon: LayoutDashboard,
+  exact: true,
+};
+const DATA: readonly NavItem[] = [
   { href: "/app/datasets", label: "Datasets", icon: Database },
   { href: "/app/analyses", label: "Analyses", icon: MessagesSquare, also: ["/app/reports"] },
-  { href: "/app/settings", label: "Settings", icon: Settings },
 ];
+const SETTINGS: NavItem = { href: "/app/settings", label: "Settings", icon: Settings };
+const AUTOMATION: readonly NavItem[] = [
+  { href: "/app/workflows", label: "Workflows", icon: Workflow },
+  { href: "/app/runs", label: "Runs", icon: ListChecks },
+  { href: APPROVALS, label: "Approvals", icon: CircleCheckBig },
+];
+
+/** What workflows read from and send to. Without workflows nothing uses a connection. */
+const CONNECTIONS: NavItem = { href: "/app/connections", label: "Connections", icon: Cable };
+
+/** The sections of the app, in the groups and the order in which the navigation lists them. */
+export function navGroups(workflows: boolean): readonly (readonly NavItem[])[] {
+  return workflows
+    ? [[DASHBOARD], AUTOMATION, DATA, [CONNECTIONS], [SETTINGS]]
+    : [[DASHBOARD, ...DATA, SETTINGS]];
+}
 
 /** Whether the page at `pathname` belongs to this section. */
 export function isCurrent(item: NavItem, pathname: string | null): boolean {

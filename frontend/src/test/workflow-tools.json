@@ -1,0 +1,781 @@
+{
+  "items": [
+    {
+      "name": "aggregate",
+      "title": "Totals and rankings",
+      "description": "Sum, average or count, overall or per group, with each group's share.",
+      "fields": [
+        {
+          "name": "metrics",
+          "label": "Calculate",
+          "kind": "metrics",
+          "required": true,
+          "help": "",
+          "options": [],
+          "default": null
+        },
+        {
+          "name": "group_by",
+          "label": "Per",
+          "kind": "columns",
+          "required": false,
+          "help": "Empty: one overall result.",
+          "options": [],
+          "default": null
+        },
+        {
+          "name": "filters",
+          "label": "Only rows where",
+          "kind": "filters",
+          "required": false,
+          "help": "",
+          "options": [],
+          "default": null
+        },
+        {
+          "name": "derived",
+          "label": "Calculated columns",
+          "kind": "calculations",
+          "required": false,
+          "help": "Added before the calculation.",
+          "options": [],
+          "default": null
+        },
+        {
+          "name": "sort_by",
+          "label": "Sort by",
+          "kind": "text",
+          "required": false,
+          "help": "The name of a column of the result, such as sum_sales.",
+          "options": [],
+          "default": null
+        },
+        {
+          "name": "descending",
+          "label": "Largest first",
+          "kind": "switch",
+          "required": false,
+          "help": "",
+          "options": [],
+          "default": true
+        },
+        {
+          "name": "top_n",
+          "label": "At most",
+          "kind": "number",
+          "required": false,
+          "help": "The number of groups or values to show.",
+          "options": [],
+          "default": 20
+        }
+      ]
+    },
+    {
+      "name": "time_series",
+      "title": "Development over time",
+      "description": "One value per day, week, month, quarter or year, with the change.",
+      "fields": [
+        {
+          "name": "date_column",
+          "label": "Date column",
+          "kind": "column",
+          "required": true,
+          "help": "",
+          "options": [],
+          "default": null
+        },
+        {
+          "name": "value_column",
+          "label": "Value",
+          "kind": "column",
+          "required": true,
+          "help": "",
+          "options": [],
+          "default": null
+        },
+        {
+          "name": "agg",
+          "label": "Calculation",
+          "kind": "choice",
+          "required": false,
+          "help": "",
+          "options": ["sum", "mean", "median", "min", "max", "count", "nunique", "std"],
+          "default": "sum"
+        },
+        {
+          "name": "freq",
+          "label": "Period",
+          "kind": "choice",
+          "required": false,
+          "help": "D: day, W: week, M: month, Q: quarter, Y: year.",
+          "options": ["D", "W", "M", "Q", "Y"],
+          "default": "M"
+        },
+        {
+          "name": "group_by",
+          "label": "Per",
+          "kind": "column",
+          "required": false,
+          "help": "One line per value of this column.",
+          "options": [],
+          "default": null
+        },
+        {
+          "name": "rolling_window",
+          "label": "Average over the last periods",
+          "kind": "number",
+          "required": false,
+          "help": "Empty: no rolling average.",
+          "options": [],
+          "default": null
+        },
+        {
+          "name": "forecast_periods",
+          "label": "Periods to forecast",
+          "kind": "number",
+          "required": false,
+          "help": "A straight line through the past values. 0: none.",
+          "options": [],
+          "default": 0
+        },
+        {
+          "name": "filters",
+          "label": "Only rows where",
+          "kind": "filters",
+          "required": false,
+          "help": "",
+          "options": [],
+          "default": null
+        },
+        {
+          "name": "derived",
+          "label": "Calculated columns",
+          "kind": "calculations",
+          "required": false,
+          "help": "Added before the calculation.",
+          "options": [],
+          "default": null
+        },
+        {
+          "name": "complete_periods_only",
+          "label": "Leave out unfinished periods",
+          "kind": "switch",
+          "required": false,
+          "help": "A first or last period that the data covers only in part. Its value is low because it is short.",
+          "options": [],
+          "default": false
+        }
+      ]
+    },
+    {
+      "name": "compare_periods",
+      "title": "Compare two periods",
+      "description": "The change of a value from one date range to another.",
+      "fields": [
+        {
+          "name": "date_column",
+          "label": "Date column",
+          "kind": "column",
+          "required": true,
+          "help": "",
+          "options": [],
+          "default": null
+        },
+        {
+          "name": "value_column",
+          "label": "Value",
+          "kind": "column",
+          "required": true,
+          "help": "",
+          "options": [],
+          "default": null
+        },
+        {
+          "name": "period_a_start",
+          "label": "Earlier period, first day",
+          "kind": "date",
+          "required": true,
+          "help": "",
+          "options": [],
+          "default": null
+        },
+        {
+          "name": "period_a_end",
+          "label": "Earlier period, last day",
+          "kind": "date",
+          "required": true,
+          "help": "",
+          "options": [],
+          "default": null
+        },
+        {
+          "name": "period_b_start",
+          "label": "Later period, first day",
+          "kind": "date",
+          "required": true,
+          "help": "",
+          "options": [],
+          "default": null
+        },
+        {
+          "name": "period_b_end",
+          "label": "Later period, last day",
+          "kind": "date",
+          "required": true,
+          "help": "",
+          "options": [],
+          "default": null
+        },
+        {
+          "name": "agg",
+          "label": "Calculation",
+          "kind": "choice",
+          "required": false,
+          "help": "",
+          "options": ["sum", "mean", "median", "min", "max", "count", "nunique", "std"],
+          "default": "sum"
+        },
+        {
+          "name": "group_by",
+          "label": "Per",
+          "kind": "column",
+          "required": false,
+          "help": "Empty: one overall result.",
+          "options": [],
+          "default": null
+        },
+        {
+          "name": "filters",
+          "label": "Only rows where",
+          "kind": "filters",
+          "required": false,
+          "help": "",
+          "options": [],
+          "default": null
+        }
+      ]
+    },
+    {
+      "name": "time_anomalies",
+      "title": "Unusual periods",
+      "description": "Days, weeks or months with a value far above or below the usual.",
+      "fields": [
+        {
+          "name": "date_column",
+          "label": "Date column",
+          "kind": "column",
+          "required": true,
+          "help": "",
+          "options": [],
+          "default": null
+        },
+        {
+          "name": "value_column",
+          "label": "Value",
+          "kind": "column",
+          "required": true,
+          "help": "",
+          "options": [],
+          "default": null
+        },
+        {
+          "name": "agg",
+          "label": "Calculation",
+          "kind": "choice",
+          "required": false,
+          "help": "",
+          "options": ["sum", "mean", "median", "min", "max", "count", "nunique", "std"],
+          "default": "sum"
+        },
+        {
+          "name": "freq",
+          "label": "Period",
+          "kind": "choice",
+          "required": false,
+          "help": "D: day, W: week, M: month, Q: quarter, Y: year.",
+          "options": ["D", "W", "M", "Q", "Y"],
+          "default": "D"
+        },
+        {
+          "name": "threshold",
+          "label": "Sensitivity",
+          "kind": "number",
+          "required": false,
+          "help": "Lower finds more. 3.5 is the usual value.",
+          "options": [],
+          "default": 3.5
+        },
+        {
+          "name": "filters",
+          "label": "Only rows where",
+          "kind": "filters",
+          "required": false,
+          "help": "",
+          "options": [],
+          "default": null
+        }
+      ]
+    },
+    {
+      "name": "pivot",
+      "title": "Cross table",
+      "description": "One value for every combination of two columns.",
+      "fields": [
+        {
+          "name": "rows",
+          "label": "Rows",
+          "kind": "column",
+          "required": true,
+          "help": "",
+          "options": [],
+          "default": null
+        },
+        {
+          "name": "columns",
+          "label": "Columns",
+          "kind": "column",
+          "required": true,
+          "help": "",
+          "options": [],
+          "default": null
+        },
+        {
+          "name": "value",
+          "label": "Value",
+          "kind": "column",
+          "required": true,
+          "help": "",
+          "options": [],
+          "default": null
+        },
+        {
+          "name": "agg",
+          "label": "Calculation",
+          "kind": "choice",
+          "required": false,
+          "help": "",
+          "options": ["sum", "mean", "median", "min", "max", "count", "nunique", "std"],
+          "default": "sum"
+        },
+        {
+          "name": "filters",
+          "label": "Only rows where",
+          "kind": "filters",
+          "required": false,
+          "help": "",
+          "options": [],
+          "default": null
+        }
+      ]
+    },
+    {
+      "name": "rate_metric",
+      "title": "Rate or ratio",
+      "description": "One sum divided by another, or the share of rows with a certain value.",
+      "fields": [
+        {
+          "name": "numerator_column",
+          "label": "Column",
+          "kind": "column",
+          "required": true,
+          "help": "The part, or the column with the value below.",
+          "options": [],
+          "default": null
+        },
+        {
+          "name": "denominator_column",
+          "label": "Divide by",
+          "kind": "column",
+          "required": false,
+          "help": "Empty: the share of rows with the value below.",
+          "options": [],
+          "default": null
+        },
+        {
+          "name": "success_value",
+          "label": "Value to count",
+          "kind": "text",
+          "required": false,
+          "help": "Such as won, to get the share of rows that say won.",
+          "options": [],
+          "default": null
+        },
+        {
+          "name": "group_by",
+          "label": "Per",
+          "kind": "columns",
+          "required": false,
+          "help": "Empty: one overall result.",
+          "options": [],
+          "default": null
+        },
+        {
+          "name": "filters",
+          "label": "Only rows where",
+          "kind": "filters",
+          "required": false,
+          "help": "",
+          "options": [],
+          "default": null
+        }
+      ]
+    },
+    {
+      "name": "segment",
+      "title": "Value tiers",
+      "description": "Rows or customers split into tiers, with each tier's share of the total.",
+      "fields": [
+        {
+          "name": "value_column",
+          "label": "Value",
+          "kind": "column",
+          "required": true,
+          "help": "",
+          "options": [],
+          "default": null
+        },
+        {
+          "name": "entity_column",
+          "label": "One entry per",
+          "kind": "column",
+          "required": false,
+          "help": "Such as the customer. Empty: every row counts on its own.",
+          "options": [],
+          "default": null
+        },
+        {
+          "name": "segments",
+          "label": "Number of tiers",
+          "kind": "number",
+          "required": false,
+          "help": "",
+          "options": [],
+          "default": 4
+        },
+        {
+          "name": "filters",
+          "label": "Only rows where",
+          "kind": "filters",
+          "required": false,
+          "help": "",
+          "options": [],
+          "default": null
+        }
+      ]
+    },
+    {
+      "name": "column_statistics",
+      "title": "Summary statistics",
+      "description": "Average, median, spread, smallest and largest value of columns.",
+      "fields": [
+        {
+          "name": "columns",
+          "label": "Columns",
+          "kind": "columns",
+          "required": true,
+          "help": "",
+          "options": [],
+          "default": null
+        },
+        {
+          "name": "filters",
+          "label": "Only rows where",
+          "kind": "filters",
+          "required": false,
+          "help": "",
+          "options": [],
+          "default": null
+        }
+      ]
+    },
+    {
+      "name": "value_counts",
+      "title": "Count each value",
+      "description": "How often each value of a column occurs.",
+      "fields": [
+        {
+          "name": "column",
+          "label": "Column",
+          "kind": "column",
+          "required": true,
+          "help": "",
+          "options": [],
+          "default": null
+        },
+        {
+          "name": "top_n",
+          "label": "At most",
+          "kind": "number",
+          "required": false,
+          "help": "The number of groups or values to show.",
+          "options": [],
+          "default": 10
+        },
+        {
+          "name": "filters",
+          "label": "Only rows where",
+          "kind": "filters",
+          "required": false,
+          "help": "",
+          "options": [],
+          "default": null
+        }
+      ]
+    },
+    {
+      "name": "distribution",
+      "title": "Distribution",
+      "description": "How the numbers of a column are spread, as a histogram.",
+      "fields": [
+        {
+          "name": "column",
+          "label": "Column",
+          "kind": "column",
+          "required": true,
+          "help": "",
+          "options": [],
+          "default": null
+        },
+        {
+          "name": "bins",
+          "label": "Number of bars",
+          "kind": "number",
+          "required": false,
+          "help": "Empty: chosen from the data.",
+          "options": [],
+          "default": null
+        },
+        {
+          "name": "filters",
+          "label": "Only rows where",
+          "kind": "filters",
+          "required": false,
+          "help": "",
+          "options": [],
+          "default": null
+        }
+      ]
+    },
+    {
+      "name": "correlation",
+      "title": "Correlation",
+      "description": "How strongly number columns move together.",
+      "fields": [
+        {
+          "name": "columns",
+          "label": "Columns",
+          "kind": "columns",
+          "required": false,
+          "help": "Empty: all number columns.",
+          "options": [],
+          "default": null
+        },
+        {
+          "name": "method",
+          "label": "Method",
+          "kind": "choice",
+          "required": false,
+          "help": "",
+          "options": ["pearson", "spearman"],
+          "default": "pearson"
+        },
+        {
+          "name": "filters",
+          "label": "Only rows where",
+          "kind": "filters",
+          "required": false,
+          "help": "",
+          "options": [],
+          "default": null
+        }
+      ]
+    },
+    {
+      "name": "scatter",
+      "title": "Relation of two columns",
+      "description": "Two number columns against each other, with a fitted line.",
+      "fields": [
+        {
+          "name": "x_column",
+          "label": "Horizontal",
+          "kind": "column",
+          "required": true,
+          "help": "",
+          "options": [],
+          "default": null
+        },
+        {
+          "name": "y_column",
+          "label": "Vertical",
+          "kind": "column",
+          "required": true,
+          "help": "",
+          "options": [],
+          "default": null
+        },
+        {
+          "name": "filters",
+          "label": "Only rows where",
+          "kind": "filters",
+          "required": false,
+          "help": "",
+          "options": [],
+          "default": null
+        }
+      ]
+    },
+    {
+      "name": "compare_groups",
+      "title": "Compare two groups",
+      "description": "Whether the average of two groups really differs (Welch t-test).",
+      "fields": [
+        {
+          "name": "value_column",
+          "label": "Value",
+          "kind": "column",
+          "required": true,
+          "help": "",
+          "options": [],
+          "default": null
+        },
+        {
+          "name": "group_column",
+          "label": "Column with the groups",
+          "kind": "column",
+          "required": true,
+          "help": "",
+          "options": [],
+          "default": null
+        },
+        {
+          "name": "group_a",
+          "label": "First group",
+          "kind": "text",
+          "required": false,
+          "help": "Empty: the largest group.",
+          "options": [],
+          "default": null
+        },
+        {
+          "name": "group_b",
+          "label": "Second group",
+          "kind": "text",
+          "required": false,
+          "help": "Empty: the second largest group.",
+          "options": [],
+          "default": null
+        },
+        {
+          "name": "filters",
+          "label": "Only rows where",
+          "kind": "filters",
+          "required": false,
+          "help": "",
+          "options": [],
+          "default": null
+        }
+      ]
+    },
+    {
+      "name": "outliers",
+      "title": "Outliers",
+      "description": "Rows with an unusually low or high number.",
+      "fields": [
+        {
+          "name": "column",
+          "label": "Column",
+          "kind": "column",
+          "required": true,
+          "help": "",
+          "options": [],
+          "default": null
+        },
+        {
+          "name": "method",
+          "label": "Method",
+          "kind": "choice",
+          "required": false,
+          "help": "",
+          "options": ["iqr", "zscore"],
+          "default": "iqr"
+        },
+        {
+          "name": "filters",
+          "label": "Only rows where",
+          "kind": "filters",
+          "required": false,
+          "help": "",
+          "options": [],
+          "default": null
+        }
+      ]
+    },
+    {
+      "name": "data_quality",
+      "title": "Data quality",
+      "description": "Missing values, repeated rows, and columns that are empty or always the same.",
+      "fields": []
+    },
+    {
+      "name": "filter_rows",
+      "title": "Pick rows",
+      "description": "Single rows that meet your conditions, for example the ten largest.",
+      "fields": [
+        {
+          "name": "filters",
+          "label": "Only rows where",
+          "kind": "filters",
+          "required": false,
+          "help": "",
+          "options": [],
+          "default": null
+        },
+        {
+          "name": "derived",
+          "label": "Calculated columns",
+          "kind": "calculations",
+          "required": false,
+          "help": "Added before the calculation.",
+          "options": [],
+          "default": null
+        },
+        {
+          "name": "columns",
+          "label": "Columns to show",
+          "kind": "columns",
+          "required": false,
+          "help": "Empty: all.",
+          "options": [],
+          "default": null
+        },
+        {
+          "name": "sort_by",
+          "label": "Sort by",
+          "kind": "column",
+          "required": false,
+          "help": "",
+          "options": [],
+          "default": null
+        },
+        {
+          "name": "descending",
+          "label": "Largest first",
+          "kind": "switch",
+          "required": false,
+          "help": "",
+          "options": [],
+          "default": true
+        },
+        {
+          "name": "limit",
+          "label": "Number of rows",
+          "kind": "number",
+          "required": false,
+          "help": "",
+          "options": [],
+          "default": 20
+        }
+      ]
+    }
+  ]
+}

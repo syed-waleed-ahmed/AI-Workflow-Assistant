@@ -46,7 +46,7 @@ Options that were evaluated and not chosen:
 | Provider | Limit | Effect |
 | --- | --- | --- |
 | Groq (limits checked 2026-12-22) | 10 requests/minute, 100 requests/day, 8,000 tokens/minute and 200,000 tokens/day for this model | An analysis uses about 13,000–17,000 tokens, so it takes 45–90 s (part of it waiting for the per-minute allowance) and the **whole deployment** can run roughly 12–15 analyses a day. The request limit allows about as many: an analysis makes one planning call, up to 5 agent rounds, one report call and at most one correction. `DAILY_MODEL_CALL_LIMIT` (100) keeps the site inside it: a new analysis is refused, with the time from which one can start, unless enough requests are left to finish it. Lower the value if other projects use the same Groq account. |
-| Render | 512 MB RAM, 0.1 CPU, sleeps after 15 minutes without traffic, about a minute to wake, 750 instance-hours a month, ephemeral disk | The first request after a quiet period is slow; the frontend shows a "waking up the server" state. Upload and row limits are lowered (below). Nothing durable is written to the instance's disk. |
+| Render | 512 MB RAM, 0.1 CPU, sleeps after 15 minutes without traffic, about a minute to wake, 750 instance-hours a month, ephemeral disk | The first request after a quiet period is slow; the frontend shows a "waking up the server" state. Upload and row limits are lowered (below). Nothing durable is written to the instance's disk. A schedule of a workflow that falls into the sleep runs when the server next wakes up. |
 | Supabase | 500 MB database, 1 GB file storage, 50 MB per file, project paused after a week without database activity | The daily health-check workflow queries the database, which prevents pausing. |
 | Vercel | Hobby plan is for non-commercial use; 120 s proxy timeout | Fine for a personal deployment. A commercial launch needs the Pro plan. |
 
@@ -167,6 +167,44 @@ In the GitHub repository, **Settings → Secrets and variables → Actions → V
 fails visibly if the API is not ready, and keeps the Supabase project from pausing. It can
 also be run by hand with the full smoke test.
 
+### Switch workflows on
+
+Workflows, connections and triggers are off until `WORKFLOWS_ENABLED` is `true`. While it is off,
+their routes answer 404, the interface leaves them out of its navigation, and no step runs.
+
+1. Make a key for the sign-in details of connections:
+
+   ```bash
+   python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+   ```
+
+2. In the Render dashboard, under **Environment**, add `CREDENTIALS_KEYS` with that key and
+   `WORKFLOWS_ENABLED` with `true`. Keep a copy of the key outside Render. The sign-in details of
+   every connection are encrypted with it, so whoever loses it has to enter them all again.
+3. The frontend needs no setting. It asks the API whether workflows are on.
+4. Open `/ready` again. With workflows on it also reports `credentials_keys`: `ok` when the keys
+   can be used, `not_configured` when there is none, and `failed` when an entry is not a Fernet
+   key.
+
+Without `CREDENTIALS_KEYS`, workflows run on uploaded datasets only: no connection can be created,
+and a webhook trigger can only be set up without a signature.
+
+**Replacing the key.** `CREDENTIALS_KEYS` takes several keys, separated by commas. The first one
+encrypts and all of them decrypt. Put the new key in front of the old one and let the service
+restart. Then run `python -m app.cli --reencrypt-connections` in `backend/` on a computer that has
+the `DATABASE_URL` and the `CREDENTIALS_KEYS` of the deployment in its environment, because the
+free instance has no shell. It encrypts the connections and the signing secrets of webhook
+triggers with the first key, and says when something still needs an older one. After that the
+old key can be removed.
+
+**Schedules on an instance that sleeps.** The API process itself looks for the schedules that are
+due. The free instance sleeps after 15 minutes without traffic, so a schedule that falls into the
+sleep runs when a request next wakes the server, once, and its run says how late it is. Leave
+`SCHEDULES_EXACT` unset there, so that every trigger says this on its page. Set it to `true` only
+on an instance that never sleeps. A webhook trigger wakes the instance by itself, but its sender
+may wait a minute for the answer and should send the request again under the same
+`Idempotency-Key` if none came.
+
 ## Configuration reference
 
 All settings are environment variables; `backend/.env.example` lists them with comments.
@@ -186,6 +224,10 @@ The ones that matter in production:
 | `MAX_UPLOAD_MB`, `MAX_ROWS`, `FRAME_CACHE_MB`, `WORKER_CONCURRENCY` | Sized to the instance. |
 | `DAILY_ANALYSIS_LIMIT` | Per-user analyses per 24 hours. |
 | `DAILY_MODEL_CALL_LIMIT` | Requests to the model per 24 hours for all users together; 0 for no limit. |
+| `WORKFLOWS_ENABLED` | `true` switches workflows, connections and triggers on. Off by default. |
+| `CREDENTIALS_KEYS` | Fernet keys, separated by commas, for the sign-in details of connections and the signing secrets of webhook triggers. The first encrypts, all decrypt. |
+| `SCHEDULES_EXACT` | `true` on an instance that never sleeps. It only changes what the page of a trigger says. |
+| `DAILY_RUN_LIMIT`, `MAX_ACTIVE_RUNS_PER_USER`, `MAX_TRIGGERS_PER_USER`, `WEBHOOK_REQUESTS_PER_MINUTE` | Limits for runs and triggers. `backend/.env.example` has all of them with their defaults. |
 | `SENTRY_DSN` | Optional error tracking. |
 
 The application refuses to start in production with a default `SECRET_KEY`, a SQLite database

@@ -34,8 +34,8 @@ ALLOWED_EXTENSIONS: dict[str, FileFormat] = {
     ".xlsx": "xlsx",
     ".xls": "xls",
 }
-_ZIP_MAGIC = b"PK\x03\x04"
-_OLE_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
+ZIP_MAGIC = b"PK\x03\x04"
+OLE_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
 # Limits for the decompressed contents of an .xlsx archive (zip-bomb protection).
 MAX_ZIP_ENTRIES = 2000
 MAX_ZIP_UNCOMPRESSED_BYTES = 300 * 1024 * 1024
@@ -100,8 +100,8 @@ def detect_format(filename: str, content: bytes) -> FileFormat:
     if not content:
         raise UnprocessableError("The file is empty.", code="empty_file")
 
-    is_zip = content.startswith(_ZIP_MAGIC)
-    is_ole = content.startswith(_OLE_MAGIC)
+    is_zip = content.startswith(ZIP_MAGIC)
+    is_ole = content.startswith(OLE_MAGIC)
     if declared == "xlsx" and not is_zip:
         raise UnprocessableError("This file is not a valid .xlsx workbook.", code="invalid_file")
     if declared == "xls" and not is_ole:
@@ -310,7 +310,7 @@ def _read_excel(
     return frame, sheet
 
 
-def _clean_column_names(frame: pd.DataFrame) -> pd.DataFrame:
+def clean_column_names(frame: pd.DataFrame) -> pd.DataFrame:
     seen: dict[str, int] = {}
     names: list[str] = []
     for index, column in enumerate(frame.columns):
@@ -367,7 +367,7 @@ def parse_upload(
         raise limits.too_many_cells()
 
     originals = list(frame.columns)
-    frame = _clean_column_names(frame)
+    frame = clean_column_names(frame)
     texts = {new: written[old] for old, new in zip(originals, frame.columns, strict=True) if old in written}
     frame = infer_types(frame, notes, delimiter=delimiter, written=texts)
     return ParsedFile(frame=frame, file_format=file_format, sheet_name=sheet_name, notes=notes)

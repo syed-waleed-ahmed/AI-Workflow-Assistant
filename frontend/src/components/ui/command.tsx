@@ -28,18 +28,22 @@ function CommandDialog({
   onOpenChange,
   title,
   description,
+  onCloseAutoFocus,
   children,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
   description: string;
+  /** Prevent its default to put the focus somewhere else than on what opened the dialog. */
+  onCloseAutoFocus?: (event: Event) => void;
   children: ReactNode;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         hideClose
+        onCloseAutoFocus={onCloseAutoFocus}
         className="top-[12vh] max-w-xl translate-y-0 gap-0 overflow-hidden rounded-lg p-0 sm:top-[18vh]"
       >
         <DialogTitle className="sr-only">{title}</DialogTitle>

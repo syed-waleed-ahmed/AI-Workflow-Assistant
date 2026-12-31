@@ -15,11 +15,14 @@ flowchart TB
     services["services: app/services"]
     agentmod["agent: app/agents"]
     toolsmod["analytical tools: app/tools"]
-    worker["worker thread: app/workers"]
+    flows["workflows: app/workflows"]
+    conns["connections: app/connections"]
+    worker["worker threads: app/workers"]
   end
   backend --> pg[("PostgreSQL (Supabase)")]
   backend --> s3[("S3-compatible object storage")]
   backend --> groq["Groq API (LLM)"]
+  conns --> outside["services a user connected: files on the web, PostgreSQL, Slack, webhooks, email"]
 ```
 
 The backend is a **modular monolith**: one deployable process with clear internal boundaries.
@@ -41,9 +44,12 @@ backend/
     schemas/           Pydantic request/response and report schemas
     services/          business logic: auth, usage, datasets, analyses, reports, storage
     exports/           reports as Markdown, PDF, Excel and CSV files
-    agents/            LangGraph workflow, model gateway, prompts, evidence, verification
+    agents/            LangGraph graph of an analysis, model gateway, prompts, evidence, verification
     tools/             deterministic pandas analytics (no LLM calls)
-    workers/           background job runner
+    workflows/         definition of a workflow, validation, planning, engine, step runners, and
+                       the schedules and webhook signatures of triggers
+    connections/       encrypted sign-in details, and everything that leaves for a connected service
+    workers/           background job runners for analyses and for workflow steps
     utils/             upload validation, column types, DataFrame helpers
   migrations/          Alembic migrations
   tests/               pytest suite
@@ -54,9 +60,8 @@ docs/                  this document, the deployment guide, OpenAPI schema, scre
 data/                  sample datasets for the command line
 ```
 
-There is no separate repository layer. Services use SQLAlchemy sessions directly; with nine
-tables and queries that are each used once, a repository per model would be indirection
-without a second caller.
+There is no separate repository layer. Services use SQLAlchemy sessions directly: nearly every
+query is used once, so a repository per model would be indirection without a second caller.
 
 ## Request flow
 
@@ -89,10 +94,23 @@ accepted by the upload route only.
 | `reports` | One structured report per completed turn (JSON). |
 | `usage_records` | One row per turn: outcome, model calls, tool calls, tokens, duration. |
 | `model_calls` | One row per request to the model: model, outcome, tokens, duration. Counts towards the allowance all users share. |
+| `workflows` | A workflow and the draft its owner is editing. |
+| `workflow_versions` | A published definition. It never changes. |
+| `workflow_runs` | One execution of a version, or a test of the draft. |
+| `step_runs` | One step of one run: state, attempts and result. Also the job queue of the workflow worker. |
+| `run_events` | What happened in a run, in order. The page of the run polls it. |
+| `run_starts` | One row per start and per new try of a run, for the daily limit. Deleting runs does not remove them. |
+| `deliveries` | One message of a deliver step: where it went, and whether it arrived. |
+| `connections` | Sign-in details of a service the user connected, encrypted. |
+| `triggers` | What starts runs of a workflow without a person: a schedule, the address of a webhook, or the name of an upload. |
+| `trigger_events` | A hash of each request that a webhook accepted in the last day, so that a repeat starts nothing. |
 
 All user-owned tables cascade from `users`. Deleting a dataset sets `analyses.dataset_id` to
 null and keeps the analysis and its reports, which carry a snapshot of the dataset name.
 Usage records deliberately do not reference analyses, so quota history survives deletions.
+A table that one workflow step hands to the next is a row in `datasets` that names its run. It is
+left out of the list of datasets, counts as storage, and is deleted with the run or some days after
+the run has ended.
 
 Indexes cover the queries that exist: listings by `(user_id, created_at)`, the job queue by
 `(status, queued_at)`, event polling by `(analysis_id, id)`, and the count of model requests by
@@ -242,6 +260,208 @@ Analyses never run inside an HTTP request.
 The worker is a thread inside the API process. All coordination goes through the database, so
 the same class can run as a separate process, or several, without code changes.
 
+## Workflows
+
+Workflows are switched on with `WORKFLOWS_ENABLED`. While it is off, their routes answer 404 and no
+step runs.
+
+A workflow is a set of steps, and for each step the steps it waits for. There are no loops. Seven
+kinds of step exist, few on purpose: each can be checked before it runs, explained in one sentence
+and tested by itself.
+
+| Step | What it does | Uses the LLM |
+| --- | --- | --- |
+| `get_data` | Loads a table: an uploaded dataset, the newest dataset with a given name, a CSV or Excel file from a web address, or the result of a PostgreSQL query. | no |
+| `transform` | Filters rows, calculates columns, chooses columns, groups and sums. | no |
+| `compute` | Runs one of the sixteen analytical tools with fixed arguments. | no |
+| `analyse` | Asks the analysis agent a question about a table. The result is an ordinary analysis with its report. | yes |
+| `condition` | Compares a value of an earlier step with a constant, or asks whether every figure of an analysis was checked, and goes on along the Yes or the No branch. | no |
+| `approval` | Waits until the owner approves or rejects. | no |
+| `deliver` | Sends a message to Slack, to a webhook or by email. | no |
+
+`transform`, `compute` and `condition` use the filters, expressions and tools of the analysis agent
+(`app/workflows/local_steps.py`), so a figure is the same wherever it is computed.
+
+**Draft and versions.** The owner edits a draft. Publishing validates it and stores it as a version
+that never changes, and a run keeps the version it started with, so editing a workflow cannot change
+a run that is under way. A save names the revision it is based on and is refused when somebody
+saved in between, for example in a second tab. The newest 50 versions are kept.
+
+**Validation** (`validation.py`) finds what can be known without running: a loop, a step that can
+never run, a missing connection, a value that does not exist, an expression that cannot be computed.
+All problems come back at once, each with a code, the step and the field it belongs to, and a
+sentence for a person who does not program. Errors stop a workflow from being published; warnings do
+not. Whether a value is certain to exist when a step reads it is decided exactly, not guessed from
+the shape of the graph: the outcomes of the conditions are the only thing left open, so every step
+gets the set of outcome combinations under which it runs, and a value may be used when its step runs
+under every combination under which the reader runs. One warning concerns trust: a workflow that
+lets the model read data from outside and sends a message after it, with no approval in between.
+
+**Values and messages** (`values.py`). A later step reads an earlier result by a path, such as
+`revenue.values.total` or `revenue.table[last].change_pct`, and a message contains `{{ path }}`.
+A result keeps the first rows of a long table and its last one, so `table[last]` of a long series is
+still its newest period. A row in between that was not kept is refused, not guessed.
+There is no expression language: no operators, no functions, no filters. A language would need a
+sandbox, and a sandbox is one more thing that can be escaped; a path can only ever be a key that is
+looked up. Values come from files, web addresses, databases and the model, so they are filled in as
+text and made harmless first: a filled-in value is never read again, line breaks become spaces,
+control characters and marks that reverse the direction of text are removed, long values are cut,
+and for Slack the characters that start a mention or a hidden link are escaped. Where a message goes
+is part of the connection, so no text and nothing the model writes can choose an address, a
+recipient or a query.
+
+**The engine** (`engine.py`, `planning.py`). Every change of a run follows one pattern, in one
+transaction: lock the run, change the step, ask `plan_next` which steps follow, and store that too.
+There is no moment in which a step is finished and the next one is unknown, so a crash happens
+either before a change or after all of it. `plan_next` decides from the definition and the states of
+the steps alone, which makes its answer the same after a restart:
+
+- A step is ready when everything it waits for has ended and at least one of those steps leads to
+  it: it succeeded and, if it is a condition, took the branch of this step.
+- A step is skipped when everything it waits for has ended and nothing leads to it.
+- Nothing below a failed step runs. A rejected approval stops what is below it in the same way, but
+  it is not a failure, and the rest of the workflow goes on.
+- A run that has ended has failed when a step failed, is cancelled when a step was, and has
+  succeeded otherwise, also when steps were skipped.
+
+**The worker** (`app/workers/workflow_worker.py`). `step_runs` is the queue, and a step is claimed
+and held like an analysis: a conditional `UPDATE`, a lease with a heartbeat, and a token that every
+write has to match. There are two lanes. Steps that load tables run in the thread of the analysis
+worker, so that only one job at a time needs much memory on a host with 512 MB. Conditions,
+approvals and messages have a thread of their own, so that an analysis of several minutes does not
+hold up an approval. When several accounts have steps waiting, the one that was served longest ago
+comes first, so one account cannot hold up the others. A step that fails for a reason that may pass
+is tried up to three times, after 10 and after 60 seconds; a refusal, such as a wrong password or an
+unknown address, is not tried again. A step whose worker disappeared is put back in the queue, and
+after several interruptions in a row it fails with a message that says so.
+
+**The analyse step** queues an ordinary analysis, with the limits of one that the user starts, and
+waits for it without holding a lane. While another analysis of the account is running, the step
+waits, and the wait does not count as an attempt. The run links to the analysis and its report. The
+condition "every figure is checked" reads the result of the figure check, which is how a workflow
+refuses to send a report whose figures do not all agree.
+
+**A message is sent once.** Before a message leaves, a record in `deliveries` says "sending". Its id
+goes along as `Idempotency-Key`, so a receiver can recognise a repeat. When the process dies or the
+connection breaks after the message has left, nobody knows whether it arrived. The engine does not
+guess: the step ends as "not certain", the run stops, and the owner says whether it arrived or
+whether to send it again. What each answer of a receiver means (taken, refused, not now, unknown) is
+listed at the top of `app/connections/delivery.py`.
+
+**Tables between steps.** The result of a step is stored with it as small JSON: a summary, named
+values and the first rows. The whole table goes to object storage as Parquet, like a dataset. It is
+kept while the run is active and for `RUN_DATA_DAYS` (14) after the run has ended. A failed run can
+be tried again from the failed step for as long as that data exists; afterwards the API says that
+the data is gone instead of reading it again under an approval that was given for other data.
+
+**Tests.** A test runs the draft, or its steps up to a chosen one, with real data. A deliver step in
+a test fills in its message and sends nothing.
+
+**Triggers** (`app/services/trigger_service.py`). A published workflow can have triggers of three
+kinds: a schedule, a webhook, and the upload of a dataset with a certain name. Whatever the kind, a
+start goes through the function that starts a run by hand, with its limits, and the run records
+which trigger started it. A trigger starts nothing while a run that it started before is still
+going. What cannot be started is skipped and not queued: the trigger keeps a note that says when
+and why.
+
+- **Schedules** (`schedule.py`) name a time on the clocks of a time zone: every hour at a minute,
+  every day, every week on a weekday, or every month on a day. `next_run` is a function of the
+  schedule and a moment and reads no clock, so the rules for clock changes are in one place and
+  can be tried for any date: a time that the clocks skip is due at the instant of the change, a
+  time that comes twice is due the first time, and a month without the day runs on its last day.
+  The worker looks for due schedules in every round of its light lane. Moving a schedule on to
+  its next time is a conditional `UPDATE` in the transaction that creates the run, so two servers
+  that see the same time start one run, and a schedule has moved on exactly when its run exists.
+  However many of its times have passed, there is one run. It stands for the last of them and
+  says how late it is.
+- **A host that sleeps.** The free instance stops after some minutes without a request, and a
+  thread inside it cannot wake it. A schedule that falls into the sleep runs when the server next
+  wakes up. `SCHEDULES_EXACT` tells the interface whether this server is awake at every minute,
+  and nothing else depends on it.
+- **Webhooks** (`webhook_auth.py`). The address is `/api/v1/hooks/<token>`. The table stores the
+  SHA-256 of the token, so finding the trigger is one indexed query, and a copy of the database
+  gives nobody an address. The route has no sign-in. Its lookup and its rate limits run before the
+  body is read. A webhook requires a signature unless its owner says otherwise, and it is the
+  signature that a deliver step puts on a webhook message: `app/utils/webhook_signature.py` holds
+  the one function that both sides call, so one workflow can start another and the two cannot come
+  to differ. The body is used for the signature only, and nothing of it is handed to the run.
+- **Repeats.** `trigger_events` holds a hash for each accepted request: of its signature, and of
+  its `Idempotency-Key` if it carries one. Trigger and hash are the primary key, so of two equal
+  requests at the same moment the database refuses one. The worker deletes rows that are older
+  than a day. A key counts for the address it came to, and apart for signed and unsigned requests.
+  The price is that a repeat runs a second time when the address was replaced, or the signature
+  became required, in between. The gain is that nobody who once had the address or an old secret
+  can leave a key behind that silences a later request.
+- **Uploads.** After an upload is stored, the triggers of the account that wait for a dataset of
+  that name start their runs. The upload has succeeded whatever happens there. A table that a run
+  made is not an upload, or a workflow could start itself again and again.
+- **Triggers that keep failing** (`pause.py`). When a run ends as failed, the engine looks at the
+  last runs of its trigger in the same transaction. Five failures in a row since the trigger was
+  last switched on switch it off, with a note; a run that succeeded or was cancelled breaks the
+  row. Otherwise a schedule with a broken step would use up the runs of its owner day after day.
+- **Locks.** A start holds the account, then the workflow, then the trigger. That is the order in
+  which the deletion of an account or of a workflow reaches them, so a start and a deletion at the
+  same moment cannot wait for each other.
+
+**Limits.** A workflow has at most 50 steps and 10 conditions. The settings allow each account 50
+workflows, 20 connections, 20 triggers of which 5 for one workflow, 3 runs at a time and 100 starts
+or new tries in 24 hours, and keep its newest 500 runs that have ended. The daily count is kept in
+`run_starts`, so deleting runs does not reset it.
+
+Left out, with the reasons:
+
+- **A workflow service** such as Temporal or Prefect needs a server of its own, which the single
+  free instance cannot host. The queue, lease and token of the analysis worker already existed and
+  carry steps as well.
+- **Loops and code steps.** A loop with one model request per row cannot live within the model
+  requests the site has per day, and a code step would execute what a user or the model wrote, which
+  nothing in this system does.
+- **Several agents.** One agent with tools answers the questions; several would spend more model
+  requests on each of them.
+- **Cron expressions.** The four kinds of schedule can each be said in one sentence and checked
+  completely. None runs more often than every hour, and 100 starts a day would not carry more.
+- **The body of a webhook request as input.** A request starts a run and hands it nothing, so no
+  text from outside enters a workflow by that way.
+
+## Connections
+
+`app/connections` is everything that leaves the server for a service a user connected: web
+addresses with files, PostgreSQL databases, Slack, webhooks, and email through Resend.
+
+- **Stored encrypted** (`encryption.py`), with the keys in `CREDENTIALS_KEYS`. The first key
+  encrypts and all of them decrypt, so a key is replaced by putting the new one in front, running
+  `python -m app.cli --reencrypt-connections` and then removing the old one. The ids of the
+  connection and of its owner are inside the encrypted text and are compared when it is read, so
+  somebody who can write to the database but has no key cannot put one user's details into another
+  user's connection. The API returns a summary (a host, a channel, the recipients) and never the
+  details. Without a key no connection can be stored, and workflows work with uploaded datasets
+  only.
+- **Which addresses the server connects to** (`network.py`). A name typed by a user can lead
+  anywhere: to this machine, to the private network of the host, or to the address that hands out
+  the host's own passwords. So the name is looked up once, every address it leads to must be a
+  public one, and the connection is opened to exactly that address. The name is never looked up a
+  second time, because the second answer could differ. No setting turns these rules off.
+- **HTTP** (`http_client.py`) is a thin layer on httpcore, the engine of httpx, because only there
+  is a public place to decide how a connection is opened. Every connection goes through it, so the
+  rules hold for the first address and for each of at most three redirects. Nothing is taken from
+  the environment (no proxy, no certificates, no `.netrc`), and no cookies are kept. A file from the
+  web passes the same checks as an upload.
+- **PostgreSQL** (`postgres_source.py`, `relay.py`). A query runs in a read-only transaction through
+  a cursor on the server. Rows arrive in parts, so the limits hold before memory is full, and
+  PostgreSQL itself refuses anything but a single `SELECT`. Nothing here tries to understand the
+  SQL: what a query may read is decided by the database, so the best sign-in is a user with `SELECT`
+  on the needed tables only. The database library has no limit for what it receives, so it talks to
+  a port on this machine that is open for one connection, and a relay passes the bytes on over a
+  connection to a checked address, counts them, and ends both sides when it is too much or takes too
+  long. An encrypted connection stays encrypted from the library to the database. A password in
+  readable form is given only to a server whose certificate was checked.
+- **Messages** (`delivery.py`): a Slack incoming webhook, a webhook that receives signed JSON
+  (HMAC-SHA256 over a timestamp and the body), or email. The file states what a receiver has to
+  check and how each answer is read.
+- **Trying a connection out** (`checks.py`) sends no message to anybody. For files, Slack and
+  webhooks it can therefore only tell that the server exists at a public address and proves its
+  name, and its sentence says so.
+
 ## Reports and exports
 
 A report is stored as validated JSON (`ReportContent`). The API serves it as-is; the frontend
@@ -260,8 +480,8 @@ and CSV (one evidence table).
   and tokens.
 - `usage_records` holds the same per-turn metrics for quotas and for answering "how long do
   analyses take, and how often do they fail?" with a SQL query. `model_calls` does so per request.
-- `GET /health` (liveness) and `GET /ready` (database, storage, model key), also under
-  `/api/v1`.
+- `GET /health` (liveness) and `GET /ready` (database, storage, model key and, with workflows
+  switched on, the keys for stored sign-in details), also under `/api/v1`.
 - Sentry is initialised when `SENTRY_DSN` is set. HTTP bodies, local variables, LLM prompts and
   replies, database query values, user details and cookies are excluded. Request headers that
   carry credentials or the visitor's address (including the proxy's `x-awa-client-ip`) are sent
@@ -274,6 +494,7 @@ Each step is a configuration or deployment change, not a redesign.
 | Limit reached | Change |
 | --- | --- |
 | Analyses queue up | Raise `WORKER_CONCURRENCY`; then run the worker as its own service. |
+| Workflow steps queue up | The same: both workers coordinate through the database only, so they can run as their own processes. |
 | Model rate limits | Move to Groq's paid tier and raise `LLM_REQUEST_TOKEN_BUDGET`. |
 | Memory on large files | Larger instance; raise `MAX_ROWS`, `MAX_UPLOAD_MB`, `FRAME_CACHE_MB`. |
 | More than one API instance | Replace the in-memory rate limiter with a Redis-backed one behind the same `check` interface. Nothing else holds per-process state. |

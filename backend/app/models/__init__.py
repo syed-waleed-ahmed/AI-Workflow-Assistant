@@ -6,16 +6,46 @@ from app.models.model_call import ModelCall
 from app.models.report import Report
 from app.models.usage import UsageRecord
 from app.models.user import User, UserSession
+from app.models.workflow import (
+    Connection,
+    Delivery,
+    DeliveryStatus,
+    RunEvent,
+    RunStart,
+    RunStatus,
+    StepRun,
+    StepStatus,
+    Trigger,
+    TriggerEvent,
+    TriggerKind,
+    Workflow,
+    WorkflowRun,
+    WorkflowVersion,
+)
 
 __all__ = [
     "Analysis",
     "AnalysisEvent",
     "AnalysisMessage",
     "AnalysisStatus",
+    "Connection",
     "Dataset",
+    "Delivery",
+    "DeliveryStatus",
     "ModelCall",
     "Report",
+    "RunEvent",
+    "RunStart",
+    "RunStatus",
+    "StepRun",
+    "StepStatus",
+    "Trigger",
+    "TriggerEvent",
+    "TriggerKind",
     "UsageRecord",
     "User",
     "UserSession",
+    "Workflow",
+    "WorkflowRun",
+    "WorkflowVersion",
 ]

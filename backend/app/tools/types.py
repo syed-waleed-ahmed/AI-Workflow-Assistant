@@ -19,6 +19,11 @@ class Table(BaseModel):
     rows: list[list[Scalar]]
     total_rows: int
     truncated: bool = False
+    last_row: list[Scalar] | None = Field(
+        default=None,
+        description="The last row of the table, kept when `rows` stops before it and the whole table was at hand. "
+        "The newest period of a long series is the one that is asked for most.",
+    )
 
 
 class ChartSeries(BaseModel):

@@ -37,6 +37,26 @@ def evaluate_expression(df: pd.DataFrame, expression: str) -> pd.Series:
 
     Column names that are not valid identifiers are written in backticks: ``\\`Unit Price\\` * Qty``.
     """
+    return _evaluate(expression, lambda column: require_numeric(df, column).astype("float64"))
+
+
+def check_expression(expression: str) -> list[str]:
+    """Check an expression without data and return the columns it uses.
+
+    The expression is evaluated by the same rules with a stand-in for every column, so what passes
+    here can only fail later because of the data.
+    """
+    columns: list[str] = []
+
+    def _stand_in(column: str) -> pd.Series:
+        columns.append(column)
+        return pd.Series([1.0])
+
+    _evaluate(expression, _stand_in)
+    return list(dict.fromkeys(columns))
+
+
+def _evaluate(expression: str, column_values: Callable[[str], pd.Series]) -> pd.Series:
     placeholders: dict[str, str] = {}
 
     def _swap(match: re.Match[str]) -> str:
@@ -66,11 +86,13 @@ def evaluate_expression(df: pd.DataFrame, expression: str) -> pd.Series:
         if isinstance(node, ast.Constant) and isinstance(node.value, int | float) and not isinstance(node.value, bool):
             return float(node.value)
         if isinstance(node, ast.Name):
-            column = placeholders.get(node.id, node.id)
-            return require_numeric(df, column).astype("float64")
+            return column_values(placeholders.get(node.id, node.id))
         raise ToolInputError("Expression may only contain numbers, column names and the operators + - * /.")
 
-    result = _eval(tree)
+    try:
+        result = _eval(tree)
+    except ZeroDivisionError as exc:  # two plain numbers; a column with zeros gives missing values
+        raise ToolInputError("Expression divides by zero.") from exc
     if not isinstance(result, pd.Series):
         raise ToolInputError("Expression must reference at least one column.")
     return result.replace([np.inf, -np.inf], np.nan)

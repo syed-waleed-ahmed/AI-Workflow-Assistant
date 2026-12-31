@@ -44,6 +44,13 @@ services:
       # The same value must be set on the frontend (Vercel). At least 32 characters.
       - key: PROXY_SHARED_SECRET
         sync: false
+      # Workflows, connections and triggers are off until this is `true`. CREDENTIALS_KEYS encrypts
+      # the sign-in details of connections: keep a copy of it outside Render. For an existing
+      # service, add both in the dashboard. See "Switch workflows on" in docs/deployment.md.
+      - key: WORKFLOWS_ENABLED
+        sync: false
+      - key: CREDENTIALS_KEYS
+        sync: false
       # Sized for the free instance (512 MB RAM, shared CPU). Raise these on a larger plan.
       - key: MAX_UPLOAD_MB
         value: "10"

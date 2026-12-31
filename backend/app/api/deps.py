@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.db import get_db
-from app.core.exceptions import AuthenticationError, PermissionDeniedError
+from app.core.exceptions import AuthenticationError, NotFoundError, PermissionDeniedError
 from app.core.rate_limit import rate_limiter
 from app.core.security import constant_time_equal, new_token
 from app.models import User
@@ -105,6 +105,12 @@ def get_current_user(request: Request, db: DbSession) -> User:
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
+
+
+def workflows_on() -> None:
+    """For routes that do not exist on a server without workflows."""
+    if not get_settings().workflows_enabled:
+        raise NotFoundError("Not found.")
 
 
 def auth_rate_limit(request: Request) -> None:

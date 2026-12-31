@@ -32,6 +32,7 @@ export const user: User = {
   email: "ada@example.com",
   name: "Ada Lovelace",
   created_at: "2026-11-01T09:00:00Z",
+  workflows_enabled: true,
 };
 
 export const usage: Usage = {
@@ -43,6 +44,7 @@ export const usage: Usage = {
   datasets: 2,
   max_datasets: 25,
   storage_used_bytes: 5 * 1024 * 1024,
+  storage_used_by_runs_bytes: 0,
   storage_quota_bytes: 100 * 1024 * 1024,
   reports: 4,
   max_upload_bytes: 20 * 1024 * 1024,

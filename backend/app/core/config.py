@@ -12,7 +12,11 @@ _DEV_SECRET = "dev-only-secret-change-me"  # noqa: S105 - rejected outside devel
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    # Without `hide_input_in_errors` a server that does not start prints the end of the last setting,
+    # which may be a key.
+    model_config = SettingsConfigDict(
+        env_file=".env", env_file_encoding="utf-8", extra="ignore", hide_input_in_errors=True
+    )
 
     # --- runtime ---
     environment: Literal["development", "test", "production"] = "development"
@@ -76,6 +80,29 @@ class Settings(BaseSettings):
     analysis_timeout_seconds: int = 420
     max_tool_calls: int = 16
     max_agent_rounds: int = 5
+
+    # --- workflows ---
+    # Off: the routes answer 404 and no workflow runs.
+    workflows_enabled: bool = False
+    # Keys that encrypt the sign-in details of connections, separated by commas. The first one
+    # encrypts and all of them decrypt, so a new key goes in front. Without a key there are no
+    # connections, and workflows can use the datasets of this site only.
+    credentials_keys: str = ""
+    max_workflows_per_user: int = 50
+    max_connections_per_user: int = 20
+    max_active_runs_per_user: int = 3
+    daily_run_limit: int = 100
+    # Older runs that have ended are deleted with their tables.
+    max_runs_kept_per_user: int = 500
+    # Tables that the steps of a run hand on to each other are deleted after this time.
+    run_data_days: int = 14
+    max_triggers_per_workflow: int = 5
+    max_triggers_per_user: int = 20
+    # Whether this server is awake at every minute. Shown with every trigger and used for nothing
+    # else: on a host that sleeps, a schedule runs when the server next wakes up.
+    schedules_exact: bool = False
+    # For each webhook address.
+    webhook_requests_per_minute: int = 30
 
     # --- rate limits (requests per minute) ---
     rate_limit_auth_per_minute: int = 10

@@ -23,6 +23,7 @@ sentence names. Figures that do not agree are listed in the report with the reas
 ## Contents
 
 - [What it does](#what-it-does)
+- [Workflows](#workflows)
 - [Demo and screenshots](#demo-and-screenshots)
 - [How it works](#how-it-works)
 - [Tech stack](#tech-stack)
@@ -51,6 +52,8 @@ sentence names. Figures that do not agree are listed in the report with the reas
   underlying table.
 - **Follow-ups.** Ask further questions in the same conversation.
 - **Reports.** Saved with the analysis that produced them; export as Markdown, PDF, Excel or CSV.
+- **Workflows.** Steps that get data, compute or analyse it, decide, wait for your approval and
+  send a message. A schedule, a webhook or an upload can start them. See [Workflows](#workflows).
 - **Accounts.** Each user's datasets, analyses and reports are private to them.
 
 ### Analytical tools
@@ -65,6 +68,75 @@ sentence names. Figures that do not agree are listed in the report with the reas
 Filters are structured conditions and calculated columns are validated arithmetic. Nothing the
 model writes is ever executed as code. A first or last week, month or quarter that the data covers
 only in part is named in a note, and the search for unusual periods does not judge it.
+
+## Workflows
+
+A workflow does the same work again whenever it is started: it gets a table, computes or analyses
+it, decides what follows, waits for a person where one is needed, and sends a message. You build it
+in the browser from seven kinds of step, test it with real data and publish it. A run uses the
+version that was published when it started, so editing a workflow never changes a run that is under
+way. Workflows are switched on with `WORKFLOWS_ENABLED`. Without it the app is the analyst alone.
+
+| Step | What it does |
+| --- | --- |
+| Get data | Loads a table: an uploaded dataset, the newest dataset with a given name, a CSV or Excel file from a web address, or the result of a PostgreSQL query. |
+| Transform | Filters rows, calculates columns, chooses columns, groups and sums. |
+| Compute | Runs one of the sixteen analytical tools with the settings you chose. |
+| Analyse | Asks the analysis agent a question about a table. The result is an ordinary analysis with its report and its checked figures. |
+| Condition | Compares a value of an earlier step with a constant, or asks whether every figure of an analysis was checked, and goes on along Yes or No. |
+| Approval | Waits until you approve or reject, with a comment if you like. |
+| Deliver | Sends a message to a Slack channel, to a webhook or by email, with values of earlier steps filled in. |
+
+Only Analyse calls the model. The other six are computed, so they give the same result every time
+and use none of the model requests of the site.
+
+| Builder | Run | Approval | Trigger |
+| --- | --- | --- | --- |
+| ![The builder with the steps of a workflow and the settings of one step](docs/screenshots/workflow-builder.png) | ![A finished run with the result of every step and its log](docs/screenshots/workflow-run.png) | ![A step that waits for approval, with its question](docs/screenshots/workflow-approval.png) | ![The choice of what starts a run: a schedule, a request or an upload](docs/screenshots/workflow-trigger.png) |
+
+The four pictures come from the browser journey that runs in GitHub's checks: the template "Check
+new data before it is used" on the sample dataset, on a server that the check starts.
+
+- **A report goes out only when its figures are checked.** Put the condition "every figure is
+  checked" between Analyse and Deliver, and a report with a mismatch or an unchecked figure takes
+  the No branch, for example to an approval.
+- **Templates** are six workflows to start from: an alert when monthly revenue drops, a report
+  that is sent only when its figures are checked, a check of new data before it is used, the totals
+  per region, the orders that break a rule, and the search for unusual weeks. Each runs on the
+  sample dataset as it is. Five of them send a message and say that its connection is still to be
+  chosen; the sixth sends nothing and can be published at once.
+- **The builder** lists the steps in their order, with the settings of one of them beside the list.
+  It saves by itself and has undo and redo. Before a workflow can be published, every problem is
+  named at the field it belongs to: a step that can never run, a value that does not exist, a
+  missing connection. A value of an earlier step is chosen from a list that shows what the last run
+  gave, not typed from memory.
+- **A test** runs the draft, or its steps up to one of them, with real data. It sends nothing: a
+  Deliver step fills in its message and stops there. So a draft can be tested before the connection
+  of its message is chosen, which is how a template shows what it does.
+- **A run** shows each step as it happens, with its result. A step that fails for a reason that may
+  pass is tried up to three times. A failed run can be tried again from the failed step for as long
+  as its tables are kept (14 days), and a run can be cancelled.
+- **A month that has only begun raises no alarm.** A time series can leave out a first or last
+  period that the data covers only in part, so a condition on the last change compares whole
+  periods. The search for unusual periods judges whole periods only.
+- **A message is sent once.** When the connection breaks after a message has left, nobody knows
+  whether it arrived. The run then stops and asks you, instead of sending a second time.
+- **Triggers** start the published version without you: a schedule (every hour, day, week or month,
+  on the clocks of a time zone), a webhook with an address of its own that takes signed requests, or
+  the upload of a dataset with a certain name. A trigger whose last five runs failed switches itself
+  off and says why.
+- **Connections** hold the sign-in for the places that a workflow reaches: a website with files, a
+  PostgreSQL database, a Slack channel, a webhook, email. Their details are stored encrypted and are
+  never shown again, and the server connects to public addresses only.
+
+| Works as soon as workflows are on | Needs a key or a service | Not built |
+| --- | --- | --- |
+| Building, testing, publishing and running workflows on uploaded datasets, with conditions and approvals. A trigger for an upload. A webhook trigger that takes unsigned requests. | Connections and signed webhooks need `CREDENTIALS_KEYS` on the server. Slack needs the address of an incoming webhook, and email a [Resend](https://resend.com) key. A database is best given a user that can only read. A schedule runs on time only on a server that never sleeps. | A canvas view of the steps, an assistant that drafts workflows, loops, steps that run code, cron expressions, and the body of a webhook request as input of a run. |
+
+An account can have 50 workflows of up to 50 steps each, 20 connections, 20 triggers (5 for one
+workflow), 3 runs at a time and 100 starts in 24 hours.
+[docs/architecture.md](docs/architecture.md#workflows) describes the engine and gives the reasons
+for what was left out.
 
 ## Demo and screenshots
 
@@ -166,6 +238,9 @@ them all. The essentials:
 | `BACKEND_URL` | frontend | Where the frontend proxies `/api`. |
 | `NEXT_PUBLIC_API_DIRECT_URL` | frontend | Backend URL for direct file uploads (production). |
 | `PROXY_SHARED_SECRET` | both | Same value on each side, so per-address sign-in limits see the visitor's address (production). |
+| `WORKFLOWS_ENABLED` | backend | `true` switches workflows on. Off by default. |
+| `CREDENTIALS_KEYS` | backend | Keys that encrypt the sign-in details of connections and the signing secrets of webhooks. Without one, neither can be stored. |
+| `SCHEDULES_EXACT` | backend | `true` on a server that never sleeps. It only changes what the app says about schedules. |
 
 ## Supported files and limits
 
@@ -243,13 +318,18 @@ writes, so the counts say which wordings the rules read, not how often a report 
 Two further tests call the real Groq API and run only on request:
 `LIVE_GROQ_API_KEY=... pytest -m live`.
 
-Three scripts check a running deployment. Each makes throwaway accounts and deletes them
+Four scripts check a running deployment. Each makes throwaway accounts and deletes them
 afterwards:
 
 - `backend/scripts/smoke_test.py --base-url <url>` walks the API journey.
 - `frontend/e2e/journey.mjs`, run as `BASE_URL=<url> npm run e2e`, drives the real UI in
   Chrome or Edge. It covers upload, a real analysis, the report, exports, both
   themes, phone-width layout and sign-out/sign-in, and saves screenshots.
+- `frontend/e2e/workflows.mjs`, run as `BASE_URL=<url> npm run e2e:workflows`, does the same for
+  the workflows, on an app that has them switched on. It makes a workflow from a template,
+  publishes and runs it, answers its approval, tests a draft that cannot be published yet, and
+  lets an upload start a run. It calls no model and sends no message, so CI runs it on every
+  pull request against the app built from source and keeps the screenshots.
 - `python -m scripts.check_memory --base-url <url>` (in `backend/`) sends oversized bodies, a file
   with 60,000 columns, 40 sign-ins and six large uploads at once. CI runs it against the container
   image with 512 MB of memory. It needs raised rate limits, so it is not for the live site.
@@ -266,6 +346,12 @@ Interactive documentation: `/docs` on the backend. The OpenAPI schema is committ
 | `POST /api/v1/datasets`, `POST /datasets/upload-ticket`, `GET /datasets`, `GET /datasets/{id}`, `GET /datasets/{id}/preview`, `GET /datasets/{id}/suggestions`, `PATCH` / `DELETE /datasets/{id}` | Datasets |
 | `POST` / `GET /api/v1/analyses`, `POST /analyses/{id}/messages`, `GET /analyses/{id}/events`, `POST /analyses/{id}/cancel`, `GET` / `DELETE /analyses/{id}` | Analyses and follow-ups |
 | `GET /api/v1/reports`, `GET /reports/{id}`, `GET /reports/{id}/export?format=md\|pdf\|xlsx\|csv`, `DELETE /reports/{id}` | Reports and exports |
+| `POST` / `GET /api/v1/workflows`, `GET` / `PATCH` / `DELETE /workflows/{id}`, `POST /workflows/{id}/test` · `publish` · `runs`, `GET /workflows/{id}/versions`, `GET /workflows/tools` · `templates` | Workflows: draft, test, versions, start of a run. The calculations that a compute step offers, and the templates to start from |
+| `GET /api/v1/runs`, `GET /runs/{id}`, `GET /runs/{id}/events`, `POST /runs/{id}/cancel` · `retry`, `POST /runs/{id}/steps/{step}/confirm-delivery`, `DELETE /runs/{id}` | Runs and their steps, and the answer to a message that may not have arrived |
+| `GET /api/v1/approvals`, `POST /approvals/{id}` | Approvals that wait for an answer |
+| `GET` / `POST /api/v1/connections`, `PATCH` / `DELETE /connections/{id}`, `POST /connections/{id}/test` | Connections |
+| `GET` / `POST /api/v1/workflows/{id}/triggers`, `PATCH` / `DELETE /triggers/{id}`, `POST /triggers/{id}/rotate` | Triggers |
+| `POST /api/v1/hooks/{token}` | The address of a webhook trigger. No sign-in: the token is the secret, and the request is signed. |
 | `GET /health`, `GET /ready` | Liveness and readiness |
 
 Analyses run in the background: `POST /analyses` returns `202`, and the client polls
@@ -295,6 +381,13 @@ limits those tiers impose, and the upgrade path.
   [Supported files and limits](#supported-files-and-limits)).
 - **No password reset or email verification.** There is no email provider.
 - **One dataset per analysis.** Joining datasets is not supported.
+- **Schedules wait for a sleeping server.** The free instance stops when nobody uses it, and
+  nothing inside it can wake it. A schedule whose time falls into the sleep starts its run when the
+  server next wakes up, once, and the run says how late it is.
+- **A webhook starts a run and hands it nothing.** The body of the request is used for the
+  signature only.
+- **Workflows have no loops and run no code.** A step per row would need more model requests than
+  the site has in a day, and nothing in this app executes what a user or the model wrote.
 - **Data transformations are per-question.** Filters and calculated columns apply within an
   analysis; there is no persistent data-cleaning step or dataset versioning.
 

@@ -21,6 +21,7 @@ class AppError(Exception):
 
     status_code = 400
     code = "bad_request"
+    details: Any = None
 
     def __init__(self, message: str, *, code: str | None = None, headers: dict[str, str] | None = None):
         super().__init__(message)
@@ -94,7 +95,7 @@ def internal_error_response() -> JSONResponse:
 def register_exception_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def _app_error(_request: Request, exc: AppError) -> JSONResponse:
-        return error_response(exc.status_code, exc.code, exc.message, headers=exc.headers)
+        return error_response(exc.status_code, exc.code, exc.message, details=exc.details, headers=exc.headers)
 
     @app.exception_handler(RequestValidationError)
     async def _validation_error(_request: Request, exc: RequestValidationError) -> JSONResponse:

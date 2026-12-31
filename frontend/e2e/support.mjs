@@ -109,8 +109,16 @@ export class Session {
     return new URL(this.url).pathname;
   }
 
+  /** A picture for a person to look at. A whole page can be more than the browser draws at once. */
   async screenshot(name, { fullPage = true } = {}) {
-    await this.page.screenshot({ path: path.join(this.outputDir, `${name}.png`), fullPage });
+    const file = path.join(this.outputDir, `${name}.png`);
+    try {
+      await this.page.screenshot({ path: file, fullPage });
+    } catch (error) {
+      if (!fullPage) throw error;
+      console.log(`  NOTE  ${name}: the whole page could not be drawn, so this is the screen only`);
+      await this.page.screenshot({ path: file, fullPage: false });
+    }
   }
 
   /** The visible text of the page. */

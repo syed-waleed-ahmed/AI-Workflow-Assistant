@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   formatBytes,
+  formatDateTime,
   formatCell,
   formatCompact,
   formatDuration,
@@ -52,10 +53,20 @@ describe("formatting", () => {
     expect(formatCompact(0.00001235)).toBe("0.000012");
   });
 
+  it("shows the time to the minute, and to the second only where that is asked for", () => {
+    expect(formatDateTime("2026-12-30T10:00:07Z")).toMatch(/^Dec 30, 2026, \d+:00\s[AP]M$/);
+    expect(formatDateTime("2026-12-30T10:00:07Z", true)).toMatch(
+      /^Dec 30, 2026, \d+:00:07\s[AP]M$/,
+    );
+    expect(formatDateTime("soon", true)).toBe("soon");
+  });
+
   it("formats sizes, durations and relative times", () => {
     expect(formatBytes(512)).toBe("512 B");
     expect(formatBytes(20 * 1024 * 1024)).toBe("20.0 MB");
     expect(formatDuration(75)).toBe("1m 15s");
+    expect(formatDuration(3 * 3600 + 5 * 60 + 9)).toBe("3h 05m");
+    expect(formatDuration(50 * 3600)).toBe("2d 2h");
     const now = Date.parse("2026-11-14T12:00:00Z");
     expect(formatRelative("2026-11-14T11:59:40Z", now)).toBe("just now");
     expect(formatRelative("2026-11-14T11:30:00Z", now)).toBe("30 min ago");

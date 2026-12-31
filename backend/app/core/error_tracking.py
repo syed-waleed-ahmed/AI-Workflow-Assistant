@@ -2,8 +2,21 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from app import __version__
 from app.core.config import Settings
+from app.core.logging import without_hook_token
+
+
+def without_hook_address(event: Any, _hint: Any = None) -> Any:
+    """An error in a request to a webhook trigger is reported without its address, which is a secret."""
+    request = event.get("request")
+    if isinstance(request, dict) and isinstance(request.get("url"), str):
+        request["url"] = without_hook_token(request["url"])
+    if isinstance(event.get("transaction"), str):
+        event["transaction"] = without_hook_token(event["transaction"])
+    return event
 
 
 def configure_error_tracking(settings: Settings) -> None:
@@ -39,4 +52,5 @@ def configure_error_tracking(settings: Settings) -> None:
         },
         max_request_body_size="never",
         traces_sample_rate=0.0,
+        before_send=without_hook_address,
     )

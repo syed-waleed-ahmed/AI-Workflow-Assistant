@@ -9,6 +9,7 @@ export const MAX_PASSWORD_LENGTH = 128;
 export const MAX_NAME_LENGTH = 120;
 export const MAX_QUESTION_LENGTH = 2000;
 export const MAX_DATASET_NAME_LENGTH = 200;
+export const MAX_WORKFLOW_NAME_LENGTH = 120;
 
 const EMAIL_PATTERN = /^[^@\s]{1,64}@[^@\s]{1,255}\.[^@\s.]{2,}$/;
 
@@ -87,6 +88,15 @@ export const datasetNameSchema = z.object({
     .max(MAX_DATASET_NAME_LENGTH, `Names are limited to ${MAX_DATASET_NAME_LENGTH} characters.`),
 });
 export type DatasetNameValues = z.infer<typeof datasetNameSchema>;
+
+export const workflowNameSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(1, "Enter a name.")
+    .max(MAX_WORKFLOW_NAME_LENGTH, `Names are limited to ${MAX_WORKFLOW_NAME_LENGTH} characters.`),
+});
+export type WorkflowNameValues = z.infer<typeof workflowNameSchema>;
 
 /** Where to go after signing in when the visitor asked for no page in particular. */
 const HOME = "/app";

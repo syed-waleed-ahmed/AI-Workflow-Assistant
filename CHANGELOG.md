@@ -6,6 +6,24 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-31
+
+### Added: workflows
+
+Switched on with `WORKFLOWS_ENABLED`. While it is off, nothing below exists for a visitor, and the analyst works as before.
+
+- **Workflows of seven kinds of step**: get data, transform, compute, analyse, condition, approval and deliver. Only the analyse step calls the model. A condition can ask whether every figure of an analysis was checked, so a report with a mismatch is not sent on.
+- **A builder** in the browser: the steps in their order, the settings of one beside the list, undo and redo, saving by itself, and every problem named at its field before publishing. A test runs the draft with real data and sends nothing.
+- **Versions.** Publishing stores a version that never changes, and a run keeps the version it started with.
+- **Runs** with live steps, cancelling, and a new try from the failed step. A step that fails for a reason that may pass is tried up to three times. A message is sent once: when nobody knows whether it arrived, the run stops and asks.
+- **Approvals**: a step waits until its owner approves or rejects, and a page lists what is waiting.
+- **Connections** to a website with files, a PostgreSQL database, a Slack channel, a webhook and email, stored encrypted with `CREDENTIALS_KEYS`. The server connects to public addresses only.
+- **Triggers**: a schedule on the clocks of a time zone, a webhook that takes signed requests, and the upload of a dataset with a certain name. They are set up in the builder. A trigger whose last five runs failed switches itself off.
+- **Templates**: six workflows to start from, chosen when a workflow is created. Each runs on the sample dataset as it is and names what is left to set before it can be published. A test needs no connection for a message, because it sends nothing.
+- A time series can leave out a first or last period that the data covers only in part, so a condition on the last change compares whole periods. A later step can read the last row of a table that is longer than what a result keeps.
+- New API routes under `/api/v1/workflows`, `/runs`, `/approvals`, `/connections`, `/triggers` and `/hooks`. The routes of the analyst are unchanged.
+- `GET /ready` also reports `credentials_keys` while workflows are on: `ok`, `not_configured` when there is no key, or `failed` when an entry is not a key.
+
 ## [1.3.3] - 2026-12-31
 
 ### Fixed
@@ -252,7 +270,8 @@ First release: the command-line demo became a web application for several users.
 - A check of the figures in a report against the computations behind them, with links from the claims to their evidence.
 - Export as Markdown, PDF, Excel or CSV, accounts, follow-up questions, light and dark themes, and phone layouts.
 
-[Unreleased]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v1.3.3...HEAD
+[Unreleased]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v1.3.3...v2.0.0
 [1.3.3]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v1.3.2...v1.3.3
 [1.3.2]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v1.3.1...v1.3.2
 [1.3.1]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v1.3.0...v1.3.1

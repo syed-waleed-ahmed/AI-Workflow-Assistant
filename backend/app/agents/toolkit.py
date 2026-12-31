@@ -116,6 +116,9 @@ class TimeSeriesArgs(_Args):
     forecast_periods: int = 0
     filters: list[Filter] | None = None
     derived: list[Derived] | None = None
+    complete_periods_only: bool = Field(
+        default=False, description="Leave out a first or last period that the data covers only in part."
+    )
 
 
 class ComparePeriodsArgs(_Args):

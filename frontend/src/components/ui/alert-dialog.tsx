@@ -3,6 +3,7 @@
 import { AlertDialog as AlertDialogPrimitive } from "radix-ui";
 import type { ComponentProps } from "react";
 import { cn } from "@/lib/utils";
+import { useReturnFocus } from "./use-return-focus";
 
 const AlertDialog = AlertDialogPrimitive.Root;
 const AlertDialogCancel = AlertDialogPrimitive.Cancel;
@@ -10,8 +11,11 @@ const AlertDialogCancel = AlertDialogPrimitive.Cancel;
 function AlertDialogContent({
   className,
   children,
+  onOpenAutoFocus,
+  onCloseAutoFocus,
   ...props
 }: ComponentProps<typeof AlertDialogPrimitive.Content>) {
+  const focus = useReturnFocus({ onOpenAutoFocus, onCloseAutoFocus });
   return (
     <AlertDialogPrimitive.Portal>
       <AlertDialogPrimitive.Overlay className="fixed inset-0 z-50 animate-fade-in bg-black/50" />
@@ -21,6 +25,7 @@ function AlertDialogContent({
           className,
         )}
         {...props}
+        {...focus}
       >
         {children}
       </AlertDialogPrimitive.Content>
@@ -59,7 +64,7 @@ function AlertDialogDescription({
 }: ComponentProps<typeof AlertDialogPrimitive.Description>) {
   return (
     <AlertDialogPrimitive.Description
-      className={cn("text-sm leading-5 text-muted-foreground", className)}
+      className={cn("text-sm leading-5 wrap-break-word text-muted-foreground", className)}
       {...props}
     />
   );

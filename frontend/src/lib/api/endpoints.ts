@@ -4,15 +4,36 @@ import type {
   AnalysisEvents,
   AnalysisList,
   AnalysisSummary,
+  ApprovalList,
+  ConnectionDetails,
+  ConnectionList,
+  ConnectionTest,
+  CreatedTrigger,
   Dataset,
   DatasetList,
   DatasetPreview,
+  NewTrigger,
   Report,
   ReportList,
+  Run,
+  RunEvents,
+  RunList,
+  RunStatus,
+  SavedConnection,
   SuggestedQuestions,
+  TemplateList,
+  ToolList,
+  Trigger,
+  TriggerChanges,
+  TriggerList,
   UploadTicket,
   Usage,
   User,
+  Workflow,
+  WorkflowDefinition,
+  WorkflowList,
+  WorkflowVersionDetail,
+  WorkflowVersionList,
 } from "./types";
 
 export interface PageParams {
@@ -76,4 +97,91 @@ export const reportsApi = {
   list: (params: PageParams = {}) => apiFetch<ReportList>("/reports", { query: { ...params } }),
   get: (reportId: string) => apiFetch<Report>(`/reports/${id(reportId)}`),
   remove: (reportId: string) => apiFetch<void>(`/reports/${id(reportId)}`, { method: "DELETE" }),
+};
+
+export interface WorkflowChanges {
+  /** The revision the changes are based on. The API refuses them when there is a newer one. */
+  revision: number;
+  name?: string;
+  description?: string;
+  definition?: WorkflowDefinition;
+}
+
+export const workflowsApi = {
+  list: (params: PageParams = {}) => apiFetch<WorkflowList>("/workflows", { query: { ...params } }),
+  get: (workflowId: string) => apiFetch<Workflow>(`/workflows/${id(workflowId)}`),
+  create: (body: { name: string; description?: string; definition?: WorkflowDefinition }) =>
+    apiFetch<Workflow>("/workflows", { method: "POST", body }),
+  save: (workflowId: string, body: WorkflowChanges) =>
+    apiFetch<Workflow>(`/workflows/${id(workflowId)}`, { method: "PATCH", body }),
+  remove: (workflowId: string) =>
+    apiFetch<void>(`/workflows/${id(workflowId)}`, { method: "DELETE" }),
+  publish: (workflowId: string, revision: number) =>
+    apiFetch<Workflow>(`/workflows/${id(workflowId)}/publish`, {
+      method: "POST",
+      body: { revision },
+    }),
+  versions: (workflowId: string) =>
+    apiFetch<WorkflowVersionList>(`/workflows/${id(workflowId)}/versions`),
+  version: (workflowId: string, number: number) =>
+    apiFetch<WorkflowVersionDetail>(`/workflows/${id(workflowId)}/versions/${number}`),
+  tools: () => apiFetch<ToolList>("/workflows/tools"),
+  templates: () => apiFetch<TemplateList>("/workflows/templates"),
+  run: (workflowId: string) =>
+    apiFetch<Run>(`/workflows/${id(workflowId)}/runs`, { method: "POST" }),
+  /** With `until`, only that step and the steps before it run. */
+  test: (workflowId: string, body: { revision: number; until?: string }) =>
+    apiFetch<Run>(`/workflows/${id(workflowId)}/test`, { method: "POST", body }),
+};
+
+export interface RunParams extends PageParams {
+  workflow_id?: string;
+  status?: RunStatus;
+}
+
+export const runsApi = {
+  list: (params: RunParams = {}) => apiFetch<RunList>("/runs", { query: { ...params } }),
+  get: (runId: string) => apiFetch<Run>(`/runs/${id(runId)}`),
+  events: (runId: string, after: number, signal?: AbortSignal) =>
+    apiFetch<RunEvents>(`/runs/${id(runId)}/events`, { query: { after }, signal }),
+  cancel: (runId: string) => apiFetch<Run>(`/runs/${id(runId)}/cancel`, { method: "POST" }),
+  retry: (runId: string, sendAgain: boolean) =>
+    apiFetch<Run>(`/runs/${id(runId)}/retry`, { method: "POST", body: { send_again: sendAgain } }),
+  confirmDelivery: (runId: string, stepRunId: string) =>
+    apiFetch<Run>(`/runs/${id(runId)}/steps/${id(stepRunId)}/confirm-delivery`, { method: "POST" }),
+  remove: (runId: string) => apiFetch<void>(`/runs/${id(runId)}`, { method: "DELETE" }),
+};
+
+export const approvalsApi = {
+  list: (params: PageParams = {}) => apiFetch<ApprovalList>("/approvals", { query: { ...params } }),
+  decide: (approvalId: string, body: { decision: "approve" | "reject"; comment?: string }) =>
+    apiFetch<Run>(`/approvals/${id(approvalId)}`, { method: "POST", body }),
+};
+
+export const connectionsApi = {
+  list: (params: PageParams = {}) =>
+    apiFetch<ConnectionList>("/connections", { query: { ...params } }),
+  create: (body: { name: string; details: ConnectionDetails }) =>
+    apiFetch<SavedConnection>("/connections", { method: "POST", body }),
+  /** New details replace the old ones as a whole, so they need every secret again. */
+  change: (connectionId: string, body: { name?: string; details?: ConnectionDetails }) =>
+    apiFetch<SavedConnection>(`/connections/${id(connectionId)}`, { method: "PATCH", body }),
+  /** Tries the connection out. Nobody gets a message from it. */
+  test: (connectionId: string) =>
+    apiFetch<ConnectionTest>(`/connections/${id(connectionId)}/test`, { method: "POST" }),
+  remove: (connectionId: string) =>
+    apiFetch<void>(`/connections/${id(connectionId)}`, { method: "DELETE" }),
+};
+
+export const triggersApi = {
+  list: (workflowId: string) => apiFetch<TriggerList>(`/workflows/${id(workflowId)}/triggers`),
+  /** For a webhook the answer carries its address and its signing secret. No later answer does. */
+  create: (workflowId: string, body: NewTrigger) =>
+    apiFetch<CreatedTrigger>(`/workflows/${id(workflowId)}/triggers`, { method: "POST", body }),
+  change: (triggerId: string, body: TriggerChanges) =>
+    apiFetch<Trigger>(`/triggers/${id(triggerId)}`, { method: "PATCH", body }),
+  remove: (triggerId: string) => apiFetch<void>(`/triggers/${id(triggerId)}`, { method: "DELETE" }),
+  /** A new address and a new signing secret for a webhook. The old ones stop working at once. */
+  rotate: (triggerId: string) =>
+    apiFetch<CreatedTrigger>(`/triggers/${id(triggerId)}/rotate`, { method: "POST" }),
 };
