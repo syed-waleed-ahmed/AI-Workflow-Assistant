@@ -8,6 +8,12 @@ export const RUN_STATUSES: Record<RunStatus, string> = {
   cancelled: "Cancelled",
 };
 
+/** Which of its two forms a workflow names something in. Runs use the published one. */
+export function whereUsed(use: { in_draft: boolean; in_published: boolean }): string {
+  if (use.in_draft && use.in_published) return "its published version and its draft";
+  return use.in_published ? "its published version" : "its draft, which is not published";
+}
+
 export function isRunStatus(value: string | null): value is RunStatus {
   return value !== null && Object.hasOwn(RUN_STATUSES, value);
 }

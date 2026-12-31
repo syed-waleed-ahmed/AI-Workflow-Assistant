@@ -10,11 +10,46 @@ import { Button } from "@/components/ui/button";
 import { LoadingRegion, Skeleton } from "@/components/ui/skeleton";
 import { errorMessage } from "@/lib/api/client";
 import type { AnalystSetup } from "@/lib/api/types";
-import { useDeleteSetup, useSetupOptions, useSetups } from "@/lib/query/setup-hooks";
+import { useDeleteSetup, useSetupOptions, useSetups, useSetupUses } from "@/lib/query/setup-hooks";
 import { useWorkflowsEnabled } from "@/lib/query/workflow-hooks";
 import { limitsInWords } from "@/lib/setups/form";
 import { useVisitState } from "@/lib/use-visit-state";
+import { whereUsed } from "@/lib/workflows/labels";
 import { SetupDialog } from "./setup-dialog";
+
+const WITHOUT_NAMES =
+  "A workflow step that names it fails until you choose another set-up there, or none, and publish the workflow again.";
+
+/** What deleting a set-up means for workflows: the ones that name it, by name where the API says. */
+function WhatIsLost({ setup }: { setup: AnalystSetup }) {
+  const uses = useSetupUses(setup.id);
+  if (uses.isPending) return <p>Looking for the workflows that name it…</p>;
+  // Without the names the warning still holds.
+  if (uses.isError) return <p>{WITHOUT_NAMES}</p>;
+  const { workflows } = uses.data;
+  if (workflows.length === 0) return <p>No workflow names it.</p>;
+  const running = workflows.some((use) => use.in_published);
+  return (
+    <>
+      <p>
+        {workflows.length === 1 ? "One workflow names it" : `${workflows.length} workflows name it`}
+        :
+      </p>
+      <ul className="list-disc space-y-0.5 pl-5">
+        {workflows.map((use) => (
+          <li key={use.workflow_id}>
+            <span className="font-medium text-foreground">{use.name}</span>, in {whereUsed(use)}
+          </li>
+        ))}
+      </ul>
+      <p>
+        {running
+          ? "A run fails at the step with this set-up until you choose another one there, or none, and publish the workflow again."
+          : "A draft cannot be published until its step has another set-up, or none."}
+      </p>
+    </>
+  );
+}
 
 interface SetupRowProps {
   setup: AnalystSetup;
@@ -198,12 +233,7 @@ export function SetupsView() {
               permanently deleted. Analyses that were started with it keep the copy they took, and
               their reports go on saying what it was.
             </p>
-            {workflows ? (
-              <p>
-                A workflow step that names it fails until you choose another set-up there, or none,
-                and publish the workflow again.
-              </p>
-            ) : null}
+            {workflows && deleting ? <WhatIsLost setup={deleting} /> : null}
           </div>
         }
         confirmLabel="Delete set-up"

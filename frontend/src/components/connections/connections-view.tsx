@@ -19,6 +19,7 @@ import {
 } from "@/lib/query/connection-hooks";
 import { useNow } from "@/lib/use-now";
 import { useVisitState } from "@/lib/use-visit-state";
+import { whereUsed } from "@/lib/workflows/labels";
 import { ChangeConnectionDialog } from "./change-connection-dialog";
 import { ConnectionRow } from "./connection-row";
 import { NewConnectionDialog } from "./new-connection-dialog";
@@ -26,12 +27,6 @@ import { NotSetUpNotice } from "./notice";
 
 const WITHOUT_NAMES =
   "A workflow that uses this connection fails at that step until you choose another one there and publish the workflow again.";
-
-/** Which of its two forms a workflow has the connection in. Runs use the published one. */
-function whereUsed(use: { in_draft: boolean; in_published: boolean }): string {
-  if (use.in_draft && use.in_published) return "its published version and its draft";
-  return use.in_published ? "its published version" : "its draft, which is not published";
-}
 
 /** What deleting a connection means: the workflows that lose it, by name where the API says. */
 function WhatIsLost({ connection }: { connection: Connection }) {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { setupsApi } from "@/lib/api/endpoints";
 import type { AnalystSetup, SetupList, SetupRequest } from "@/lib/api/types";
 import { queryKeys } from "./keys";
@@ -16,6 +16,20 @@ export function useSetupOptions() {
     queryKey: queryKeys.setupOptions,
     queryFn: setupsApi.options,
     staleTime: 60 * 60 * 1000,
+  });
+}
+
+/**
+ * The workflows with a step that names a set-up. Asked for when somebody is about to delete it,
+ * and again every time, because a workflow may have been saved since.
+ */
+export function useSetupUses(setupId: string | null) {
+  return useQuery({
+    queryKey: queryKeys.setupUses(setupId ?? ""),
+    queryFn: setupId === null ? skipToken : () => setupsApi.uses(setupId),
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
   });
 }
 

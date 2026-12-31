@@ -266,9 +266,16 @@ describe("SetupsView", () => {
     ).toBeVisible();
   });
 
-  it("asks before it deletes, and says what stays and what breaks", async () => {
+  it("asks before it deletes, and names the workflows that lose it", async () => {
     const user = userEvent.setup();
     const { state, sent } = serve([setup()], {
+      "GET /api/v1/setups/setup-1/uses": {
+        workflows: [
+          { workflow_id: "w-1", name: "Monthly orders", in_draft: true, in_published: true },
+          { workflow_id: "w-2", name: "Stock check", in_draft: true, in_published: false },
+          { workflow_id: "w-3", name: "Weekly sales", in_draft: false, in_published: true },
+        ],
+      },
       "DELETE /api/v1/setups/setup-1": () => {
         state.items = [];
         return emptyResponse();
@@ -279,9 +286,22 @@ describe("SetupsView", () => {
     await user.click(within(row).getByRole("button", { name: "Delete set-up: Monthly review" }));
     const dialog = await screen.findByRole("alertdialog", { name: "Delete this set-up?" });
     expect(dialog).toHaveTextContent("Analyses that were started with it keep the copy they took");
+    expect(await within(dialog).findByText("3 workflows name it:")).toBeVisible();
+    expect(
+      within(dialog)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual([
+      "Monthly orders, in its published version and its draft",
+      "Stock check, in its draft, which is not published",
+      "Weekly sales, in its published version",
+    ]);
     expect(dialog).toHaveTextContent(
-      "A workflow step that names it fails until you choose another",
+      "A run fails at the step with this set-up until you choose another one there, or none",
     );
+    // The names are part of what a screen reader says when the question opens.
+    expect(dialog).toHaveAccessibleDescription(/Monthly orders/);
+    expect(await axe(dialog)).toHaveNoViolations();
     expect(sent("DELETE")).toHaveLength(0);
 
     await user.click(within(dialog).getByRole("button", { name: "Delete set-up" }));
@@ -289,14 +309,57 @@ describe("SetupsView", () => {
     expect(sent("DELETE")).toHaveLength(1);
   });
 
-  it("does not speak of workflows on a server without them", async () => {
+  it("says so when no workflow names the set-up, or only a draft does", async () => {
     const user = userEvent.setup();
-    serve([setup()], {}, false);
+    const uses = { workflows: [] as object[] };
+    serve([setup()], { "GET /api/v1/setups/setup-1/uses": () => jsonResponse(uses) });
+    show();
+    const row = await rowOf("Monthly review");
+    const button = within(row).getByRole("button", { name: "Delete set-up: Monthly review" });
+    await user.click(button);
+    let dialog = await screen.findByRole("alertdialog");
+    expect(await within(dialog).findByText("No workflow names it.")).toBeVisible();
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+
+    // Asked again every time: a workflow was saved with this set-up in the meantime.
+    uses.workflows = [
+      { workflow_id: "w-2", name: "Stock check", in_draft: true, in_published: false },
+    ];
+    await user.click(button);
+    dialog = await screen.findByRole("alertdialog");
+    expect(await within(dialog).findByText("One workflow names it:")).toBeVisible();
+    expect(dialog).toHaveTextContent("Stock check, in its draft, which is not published");
+    expect(dialog).toHaveTextContent(
+      "A draft cannot be published until its step has another set-up, or none.",
+    );
+  });
+
+  it("still warns when the workflows cannot be named", async () => {
+    const user = userEvent.setup();
+    serve([setup()], {
+      "GET /api/v1/setups/setup-1/uses": () =>
+        errorResponse(500, "internal_error", "Something went wrong."),
+    });
+    show();
+    const row = await rowOf("Monthly review");
+    await user.click(within(row).getByRole("button", { name: "Delete set-up: Monthly review" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(
+      await within(dialog).findByText(/A workflow step that names it fails until you choose/),
+    ).toBeVisible();
+    expect(within(dialog).getByRole("button", { name: "Delete set-up" })).toBeEnabled();
+  });
+
+  it("does not speak of workflows on a server without them, and does not ask for them", async () => {
+    const user = userEvent.setup();
+    const { api } = serve([setup()], {}, false);
     show();
     const row = await rowOf("Monthly review");
     await user.click(within(row).getByRole("button", { name: "Delete set-up: Monthly review" }));
     const dialog = await screen.findByRole("alertdialog");
     expect(dialog).toHaveTextContent("Analyses that were started with it keep the copy they took");
     expect(dialog).not.toHaveTextContent("workflow");
+    expect(api.calls.filter((call) => call.path.endsWith("/uses"))).toHaveLength(0);
   });
 });

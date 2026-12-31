@@ -9,6 +9,7 @@ All notable changes to this project are documented here. The format is based on
 ### Added
 
 - **The published versions of a workflow in the builder.** A dialog lists the versions and shows the steps of one in the order in which they run. It says how the draft differs from that version: which steps are different, which the draft no longer has, and which only the draft has. A version can be brought back as the draft, as one change that Undo takes back. Runs go on with the published version until the draft is published again, which stores a new version.
+- **The workflows that name a set-up, before it is deleted.** The question that deletes a set-up lists the workflows with a step that names it, and says for each whether that is the published version, the draft or both (`GET /api/v1/setups/{id}/uses`). On a server without workflows it does not ask.
 
 ## [2.2.0] - 2026-12-31
 

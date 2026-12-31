@@ -605,6 +605,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/setups/{setup_id}/uses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Setup Uses
+         * @description The workflows with a step that names this set-up, so that a person can see them before deleting it.
+         */
+        get: operations["setup_uses_api_v1_setups__setup_id__uses_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workflows": {
         parameters: {
             query?: never;
@@ -2935,6 +2955,31 @@ export interface components {
              */
             max_tool_calls?: number | null;
         };
+        /** SetupUse */
+        SetupUse: {
+            /**
+             * Workflow Id
+             * Format: uuid
+             */
+            workflow_id: string;
+            /** Name */
+            name: string;
+            /** In Draft */
+            in_draft: boolean;
+            /**
+             * In Published
+             * @description Whether the published version, which runs use, has a step with it.
+             */
+            in_published: boolean;
+        };
+        /** SetupUses */
+        SetupUses: {
+            /**
+             * Workflows
+             * @description The owner's workflows that have a step with this set-up.
+             */
+            workflows: components["schemas"]["SetupUse"][];
+        };
         /** SlackDelivery */
         SlackDelivery: {
             /** Connection Id */
@@ -4851,6 +4896,37 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    setup_uses_api_v1_setups__setup_id__uses_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                setup_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupUses"];
+                };
             };
             /** @description Validation Error */
             422: {

@@ -1570,6 +1570,50 @@
         }
       }
     },
+    "/api/v1/setups/{setup_id}/uses": {
+      "get": {
+        "tags": [
+          "setups"
+        ],
+        "summary": "Setup Uses",
+        "description": "The workflows with a step that names this set-up, so that a person can see them before deleting it.",
+        "operationId": "setup_uses_api_v1_setups__setup_id__uses_get",
+        "parameters": [
+          {
+            "name": "setup_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Setup Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupUses"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/workflows": {
       "get": {
         "tags": [
@@ -7830,6 +7874,53 @@
         ],
         "title": "SetupRequest",
         "description": "A set-up as a whole: creating one and changing one send the same fields."
+      },
+      "SetupUse": {
+        "properties": {
+          "workflow_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Workflow Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "in_draft": {
+            "type": "boolean",
+            "title": "In Draft"
+          },
+          "in_published": {
+            "type": "boolean",
+            "title": "In Published",
+            "description": "Whether the published version, which runs use, has a step with it."
+          }
+        },
+        "type": "object",
+        "required": [
+          "workflow_id",
+          "name",
+          "in_draft",
+          "in_published"
+        ],
+        "title": "SetupUse"
+      },
+      "SetupUses": {
+        "properties": {
+          "workflows": {
+            "items": {
+              "$ref": "#/components/schemas/SetupUse"
+            },
+            "type": "array",
+            "title": "Workflows",
+            "description": "The owner's workflows that have a step with this set-up."
+          }
+        },
+        "type": "object",
+        "required": [
+          "workflows"
+        ],
+        "title": "SetupUses"
       },
       "SlackDelivery": {
         "properties": {

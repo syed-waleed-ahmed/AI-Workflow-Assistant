@@ -34,6 +34,7 @@ export const queryKeys = {
   setups: ["setups"] as const,
   /** Not below `setups`: saving a set-up does not change what the server offers. */
   setupOptions: ["setup-options"] as const,
+  setupUses: (id: string) => ["setups", id, "uses"] as const,
   connections: ["connections"] as const,
   connectionUses: (id: string) => ["connections", id, "uses"] as const,
   /** Not below `connections`: reading the list again says nothing about it. */

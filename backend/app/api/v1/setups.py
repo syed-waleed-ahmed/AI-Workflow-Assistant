@@ -5,7 +5,7 @@ import uuid
 from fastapi import APIRouter, status
 
 from app.api.deps import CurrentUser, DbSession
-from app.schemas.setup import SetupList, SetupOptions, SetupOut, SetupRequest
+from app.schemas.setup import SetupList, SetupOptions, SetupOut, SetupRequest, SetupUse, SetupUses
 from app.services import setup_service
 
 router = APIRouter(prefix="/setups", tags=["setups"])
@@ -39,6 +39,23 @@ def change_setup(setup_id: uuid.UUID, payload: SetupRequest, user: CurrentUser, 
     """Replace a set-up as a whole. Analyses that were started with it keep the copy they took."""
     setup = setup_service.get_setup(db, user.id, setup_id)
     return SetupOut.model_validate(setup_service.change_setup(db, setup, payload))
+
+
+@router.get("/{setup_id}/uses", response_model=SetupUses)
+def setup_uses(setup_id: uuid.UUID, user: CurrentUser, db: DbSession) -> SetupUses:
+    """The workflows with a step that names this set-up, so that a person can see them before deleting it."""
+    uses = setup_service.workflows_using(db, setup_service.get_setup(db, user.id, setup_id))
+    return SetupUses(
+        workflows=[
+            SetupUse(
+                workflow_id=use.workflow.id,
+                name=use.workflow.name,
+                in_draft=use.in_draft,
+                in_published=use.in_published,
+            )
+            for use in uses
+        ]
+    )
 
 
 @router.delete("/{setup_id}", status_code=status.HTTP_204_NO_CONTENT)

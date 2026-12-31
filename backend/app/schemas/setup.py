@@ -95,6 +95,17 @@ class SetupList(BaseModel):
     total: int
 
 
+class SetupUse(BaseModel):
+    workflow_id: uuid.UUID
+    name: str
+    in_draft: bool
+    in_published: bool = Field(description="Whether the published version, which runs use, has a step with it.")
+
+
+class SetupUses(BaseModel):
+    workflows: list[SetupUse] = Field(description="The owner's workflows that have a step with this set-up.")
+
+
 class ToolChoice(BaseModel):
     name: str
     title: str
