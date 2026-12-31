@@ -1,23 +1,30 @@
 "use client";
 
+import { List, Waypoints } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { PageContainer } from "@/components/common/page-header";
 import { TriggersButton } from "@/components/workflows/triggers/triggers-button";
-import type { StepOutput, Workflow, WorkflowStep } from "@/lib/api/types";
+import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
+import type { StepNeed, StepOutput, Workflow, WorkflowStep } from "@/lib/api/types";
+import { pluralize } from "@/lib/format";
 import { useLastOutputs, useSourceColumns } from "@/lib/query/builder-hooks";
 import { useMediaQuery } from "@/lib/use-media-query";
+import { useStoredChoice } from "@/lib/use-stored-choice";
+import { cn } from "@/lib/utils";
 import { useVisitState } from "@/lib/use-visit-state";
 import type { SourceColumns } from "@/lib/workflows/columns";
 import { stepsIn, withStep, withSteps } from "@/lib/workflows/editing";
-import { inOrder, insertAfter, removeStep } from "@/lib/workflows/graph";
+import { connect, disconnect, inOrder, insertAfter, removeStep } from "@/lib/workflows/graph";
 import { countProblems, listProblems, type Listed } from "@/lib/workflows/problems";
 import { newStep, stepsOf } from "@/lib/workflows/steps";
 import { usersOf } from "@/lib/workflows/values";
 import { BuilderHeader, type Busy } from "./builder-header";
 import { ConflictDialog } from "./conflict-dialog";
 import { focusOn, type FocusTarget } from "./focus";
-import { FirstStep, Outline, type AddStep } from "./outline";
+import { AddButtons, FirstStep, Outline, type AddStep } from "./outline";
 import { ProblemList } from "./problem-list";
 import type { StepScope } from "./scope";
 import { StepSettings } from "./step-settings";
@@ -28,6 +35,48 @@ import { useUndoKeys } from "./use-undo-keys";
 
 /** From this width on, the settings of a step stand beside the list of steps. */
 const BESIDE = "(min-width: 768px)";
+const VIEWS = ["list", "canvas"] as const;
+type View = (typeof VIEWS)[number];
+
+/** Drawn in the browser only, and loaded when someone asks for it: most visits never do. */
+const WorkflowCanvas = dynamic(
+  () =>
+    import("@/components/workflows/canvas/workflow-canvas").then((module) => module.WorkflowCanvas),
+  { ssr: false, loading: () => <Skeleton className="h-full w-full" /> },
+);
+
+/** The two ways to see the steps. Both show the same workflow and change it. */
+function ViewSwitch({ view, onChange }: { view: View; onChange: (next: View) => void }) {
+  const choices = [
+    { value: "list", label: "List", icon: List },
+    { value: "canvas", label: "Canvas", icon: Waypoints },
+  ] as const;
+  return (
+    <div
+      role="group"
+      aria-label="How the steps are shown"
+      className="inline-flex self-end overflow-hidden rounded-md border border-border"
+    >
+      {choices.map(({ value, label, icon: Icon }) => (
+        <button
+          key={value}
+          type="button"
+          aria-pressed={view === value}
+          onClick={() => onChange(value)}
+          className={cn(
+            "flex h-8 items-center gap-1.5 px-3 text-sm font-medium transition-colors focus-visible:-outline-offset-2",
+            view === value
+              ? "bg-accent-soft text-accent-text"
+              : "text-muted-foreground hover:bg-muted hover:text-foreground",
+          )}
+        >
+          <Icon className="size-4" aria-hidden="true" />
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
 /** How long a place that is not there yet may take to appear and still get the focus. */
 const FOCUS_WAIT_MS = 5000;
 const NO_CONFLICT = { seen: false, open: false };
@@ -90,6 +139,9 @@ export function Builder({ workflow: read }: { workflow: Workflow }) {
   const { draft, saver, saveState, edit, select } = editor;
   const beside = useMediaQuery(BESIDE);
   const root = useRef<HTMLDivElement>(null);
+  const [view, setView] = useStoredChoice<View>("awa.builder.view", VIEWS, "list");
+  // On a narrow screen the list is the only view: a canvas needs room, and a pointer.
+  const canvas = beside && view === "canvas";
 
   const { definition } = draft;
   const steps = useMemo(() => stepsOf(definition), [definition]);
@@ -144,6 +196,28 @@ export function Builder({ workflow: read }: { workflow: Workflow }) {
       step.id,
     );
   };
+
+  const follow = useCallback(
+    (target: string, need: StepNeed) =>
+      edit((current) => withSteps(current, connect(stepsIn(current), target, need))),
+    [edit],
+  );
+  const unfollow = useCallback(
+    (target: string, source: string) =>
+      edit((current) => withSteps(current, disconnect(stepsIn(current), target, source))),
+    [edit],
+  );
+  const problemBadge = useCallback(
+    (step: WorkflowStep) => {
+      const count = counts.get(step.id);
+      if (count?.errors) return <Badge tone="danger">{pluralize(count.errors, "problem")}</Badge>;
+      if (count?.warnings) {
+        return <Badge tone="warning">{pluralize(count.warnings, "warning")}</Badge>;
+      }
+      return null;
+    },
+    [counts],
+  );
 
   const [removing, setRemoving] = useVisitState<string | null>(null);
   const afterRemoval = useRef<FocusTarget | null>(null);
@@ -256,35 +330,79 @@ export function Builder({ workflow: read }: { workflow: Workflow }) {
               onOpenChange={setProblemsOpen}
               onShow={show}
             />
-            <div className="grid gap-6 md:grid-cols-[minmax(0,19rem)_minmax(0,1fr)] md:items-start">
-              <div className="min-w-0 md:sticky md:top-18 md:max-h-[calc(100dvh-5.5rem)] md:overflow-y-auto">
-                <Outline
-                  steps={steps}
-                  ordered={ordered}
-                  selected={shown?.id ?? null}
-                  beside={beside}
-                  counts={counts}
-                  onSelect={(id) => {
-                    if (beside) show(id);
-                    // In the list itself, a second press closes the settings again.
-                    else select(editor.selected === id ? null : id);
-                  }}
-                  onAdd={add}
-                  onAdded={() => {
-                    if (added.current) focusOn(root.current, placeOf(added.current));
-                  }}
-                  settings={settings}
-                />
+            {beside ? <ViewSwitch view={view} onChange={setView} /> : null}
+            {canvas ? (
+              <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,27rem)] xl:items-start">
+                <div className="flex min-w-0 flex-col gap-2 xl:sticky xl:top-18">
+                  <div className="h-104 xl:h-[calc(100dvh-9rem)]">
+                    <WorkflowCanvas
+                      label={`Steps of ${draft.name}`}
+                      steps={steps}
+                      selected={shown?.id ?? null}
+                      onSelect={select}
+                      badge={problemBadge}
+                      onConnect={follow}
+                      onDisconnect={unfollow}
+                    >
+                      {shown ? (
+                        <div className="flex max-w-80 items-center gap-1 rounded-md border border-border bg-card py-0.5 pr-1 pl-2.5 text-xs text-muted-foreground">
+                          <span className="truncate">Add a step after “{shown.name}”</span>
+                          <AddButtons
+                            step={shown}
+                            onAdd={add}
+                            onAdded={() => {
+                              if (added.current) focusOn(root.current, placeOf(added.current));
+                            }}
+                          />
+                        </div>
+                      ) : null}
+                    </WorkflowCanvas>
+                  </div>
+                  <p className="text-xs leading-5 text-muted-foreground">
+                    A line means “runs after”. Drag from the dot under a step to another step to
+                    draw one, and choose a line to remove it. The places are set by themselves.
+                  </p>
+                </div>
+                {shown ? (
+                  <section
+                    aria-label="Settings of the step"
+                    className="min-w-0 rounded-lg border border-border bg-card p-5"
+                  >
+                    {settings(shown)}
+                  </section>
+                ) : null}
               </div>
-              {beside && shown ? (
-                <section
-                  aria-label="Settings of the step"
-                  className="min-w-0 rounded-lg border border-border bg-card p-5"
-                >
-                  {settings(shown)}
-                </section>
-              ) : null}
-            </div>
+            ) : (
+              <div className="grid gap-6 md:grid-cols-[minmax(0,19rem)_minmax(0,1fr)] md:items-start">
+                <div className="min-w-0 md:sticky md:top-18 md:max-h-[calc(100dvh-5.5rem)] md:overflow-y-auto">
+                  <Outline
+                    steps={steps}
+                    ordered={ordered}
+                    selected={shown?.id ?? null}
+                    beside={beside}
+                    counts={counts}
+                    onSelect={(id) => {
+                      if (beside) show(id);
+                      // In the list itself, a second press closes the settings again.
+                      else select(editor.selected === id ? null : id);
+                    }}
+                    onAdd={add}
+                    onAdded={() => {
+                      if (added.current) focusOn(root.current, placeOf(added.current));
+                    }}
+                    settings={settings}
+                  />
+                </div>
+                {beside && shown ? (
+                  <section
+                    aria-label="Settings of the step"
+                    className="min-w-0 rounded-lg border border-border bg-card p-5"
+                  >
+                    {settings(shown)}
+                  </section>
+                ) : null}
+              </div>
+            )}
           </>
         )}
       </div>

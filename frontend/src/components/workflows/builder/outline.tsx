@@ -26,7 +26,7 @@ interface AddButtonsProps {
 }
 
 /** "Add a step after this one". A condition has two ways on, so it has a button for each. */
-function AddButtons({ step, onAdd, onAdded }: AddButtonsProps) {
+export function AddButtons({ step, onAdd, onAdded }: AddButtonsProps) {
   if (step.type !== "condition") {
     return (
       <AddStepMenu
