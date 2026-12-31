@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-31
+
 ### Added: workflows
 
 Switched on with `WORKFLOWS_ENABLED`. While it is off, nothing below exists for a visitor, and the analyst works as before.
@@ -268,7 +270,8 @@ First release: the command-line demo became a web application for several users.
 - A check of the figures in a report against the computations behind them, with links from the claims to their evidence.
 - Export as Markdown, PDF, Excel or CSV, accounts, follow-up questions, light and dark themes, and phone layouts.
 
-[Unreleased]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v1.3.3...HEAD
+[Unreleased]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v1.3.3...v2.0.0
 [1.3.3]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v1.3.2...v1.3.3
 [1.3.2]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v1.3.1...v1.3.2
 [1.3.1]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v1.3.0...v1.3.1
