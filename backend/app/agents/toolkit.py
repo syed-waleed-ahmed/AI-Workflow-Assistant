@@ -7,7 +7,7 @@ one DataFrame the analysis was authorised for, so the model cannot reach any oth
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -277,8 +277,13 @@ class RunBatchArgs(BaseModel):
     calls: list[BatchCall]
 
 
-def catalog_text() -> str:
-    return "\n".join(f"- {spec.name}: {spec.catalog}" for spec in TOOLS.values())
+def usable_tools(allowed: Collection[str] | None = None) -> list[str]:
+    """The tools in the order of the catalogue: all of them, or those that a set-up allows."""
+    return [name for name in TOOLS if allowed is None or name in allowed]
+
+
+def catalog_text(allowed: Collection[str] | None = None) -> str:
+    return "\n".join(f"- {name}: {TOOLS[name].catalog}" for name in usable_tools(allowed))
 
 
 def _compact(node: Any) -> Any:

@@ -127,6 +127,16 @@ class Verification(BaseModel):
     notes: list[str] = Field(default_factory=list)
 
 
+class ReportSetup(BaseModel):
+    """The set-up an analysis ran with, kept in the report so that it says what the analyst was told."""
+
+    name: str
+    instructions: str = ""
+    tools: list[str] | None = None  # None: every tool
+    max_rounds: int | None = None  # None: the limit of the server
+    max_tool_calls: int | None = None
+
+
 class ReportContent(BaseModel):
     title: str
     question: str
@@ -144,6 +154,7 @@ class ReportContent(BaseModel):
     verification: Verification
     model: str
     generated_at: datetime
+    setup: ReportSetup | None = None
 
 
 class ReportSummary(BaseModel):

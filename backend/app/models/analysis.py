@@ -56,6 +56,14 @@ class Analysis(Base):
     heartbeat_at: Mapped[datetime | None] = mapped_column(UTCDateTime, default=None)
     # Names the claim of the worker that runs the turn. A worker that lost it can no longer write.
     claim_token: Mapped[uuid.UUID | None] = mapped_column(default=None)
+    setup_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("analyst_setups.id", ondelete="SET NULL", name="fk_analyses_setup_id_analyst_setups"),
+        index=True,
+        default=None,
+    )
+    # A copy of the set-up as it was when the analysis started. Every turn runs with this copy, so a
+    # conversation does not change its rules half-way, and it stays readable when the set-up is deleted.
+    setup: Mapped[dict[str, Any] | None] = mapped_column(default=None)
 
     messages: Mapped[list[AnalysisMessage]] = relationship(
         back_populates="analysis",
@@ -63,6 +71,10 @@ class Analysis(Base):
         passive_deletes=True,
         order_by="AnalysisMessage.created_at",
     )
+
+    @property
+    def setup_name(self) -> str | None:
+        return str(self.setup["name"]) if self.setup and self.setup.get("name") else None
 
 
 class AnalysisMessage(Base):

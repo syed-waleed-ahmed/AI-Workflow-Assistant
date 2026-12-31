@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from app.exports.wording import disagreements, figures_checked
+from app.exports.wording import disagreements, figures_checked, setup_limits
 from app.schemas.report import KeyMetric, ReportContent
 from app.tools.types import Scalar, Table
 from app.utils.dataframe_utils import plain_number
@@ -111,5 +111,12 @@ def report_to_markdown(report: ReportContent) -> str:
     ]
     if wrong := disagreements(verification):
         lines += ["", *(f"- {line}" for line in wrong)]
+    if setup := report.setup:
+        lines += ["", "## Set-up", "", f'This analysis ran with the set-up "{setup.name}".']
+        if setup.instructions:
+            quoted = [f"> {line}" if line else ">" for line in setup.instructions.splitlines()]
+            lines += ["", "Its instructions to the analyst:", "", *quoted]
+        if limits := setup_limits(setup):
+            lines += ["", limits]
     lines += ["", f"_Generated {report.generated_at:%Y-%m-%d %H:%M} UTC with {report.model}._", ""]
     return "\n".join(lines)

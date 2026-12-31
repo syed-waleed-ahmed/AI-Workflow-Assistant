@@ -24,7 +24,9 @@ router = APIRouter(prefix="/analyses", tags=["analyses"])
 @router.post("", response_model=AnalysisOut, status_code=status.HTTP_202_ACCEPTED)
 def create_analysis(payload: CreateAnalysisRequest, user: CurrentUser, db: DbSession) -> AnalysisOut:
     """Queue a new analysis of a dataset. Poll `/analyses/{id}/events` for progress."""
-    analysis = analysis_service.create_analysis(db, user.id, dataset_id=payload.dataset_id, question=payload.question)
+    analysis = analysis_service.create_analysis(
+        db, user.id, dataset_id=payload.dataset_id, question=payload.question, setup_id=payload.setup_id
+    )
     worker.notify()
     return AnalysisOut.model_validate(analysis)
 

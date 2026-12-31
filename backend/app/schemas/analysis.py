@@ -21,6 +21,7 @@ def _clean_question(value: str) -> str:
 class CreateAnalysisRequest(BaseModel):
     dataset_id: uuid.UUID
     question: str = Field(max_length=2000)
+    setup_id: uuid.UUID | None = Field(default=None, description="A saved set-up for the analyst to keep to.")
 
     _question = field_validator("question")(_clean_question)
 
@@ -44,6 +45,8 @@ class AnalysisSummary(BaseModel):
     created_at: datetime
     started_at: datetime | None
     finished_at: datetime | None
+    # The name of the set-up that the analysis keeps a copy of, if it was started with one.
+    setup_name: str | None = None
     # The report of the newest completed turn, so a list can export it without opening the
     # conversation. Filled in by the list endpoint only.
     latest_report_id: uuid.UUID | None = None

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from app.schemas.report import FigureCheck, Verification
+from app.schemas.report import FigureCheck, ReportSetup, Verification
 
 _SECTIONS = {
     "title": "title",
@@ -55,3 +55,17 @@ def disagreements(verification: Verification) -> list[str]:
     if not wrong and verification.unverified_numbers:
         return [f"Not matched: {', '.join(verification.unverified_numbers)}"]
     return [f"{figure.text} in {place_name(figure.place)}: {figure.reason}" for figure in wrong]
+
+
+def setup_limits(setup: ReportSetup) -> str:
+    """The tools and limits a set-up gave the analyst, as one sentence, or nothing when it gave none."""
+    parts = []
+    if setup.tools is not None:
+        parts.append(f"only these tools: {', '.join(setup.tools)}")
+    if setup.max_rounds is not None:
+        rounds = "1 round" if setup.max_rounds == 1 else f"{setup.max_rounds} rounds"
+        parts.append(f"at most {rounds} of computations")
+    if setup.max_tool_calls is not None:
+        calls = "1 computation" if setup.max_tool_calls == 1 else f"{setup.max_tool_calls} computations"
+        parts.append(f"at most {calls}")
+    return f"The analyst was allowed {'; '.join(parts)}." if parts else ""

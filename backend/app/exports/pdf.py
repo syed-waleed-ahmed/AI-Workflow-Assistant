@@ -10,7 +10,7 @@ from fpdf import FPDF
 from fpdf.enums import XPos, YPos
 from fpdf.fonts import FontFace
 
-from app.exports.wording import disagreements, figures_checked
+from app.exports.wording import disagreements, figures_checked, setup_limits
 from app.schemas.report import ReportContent
 from app.tools.types import Chart, ChartSeries, Scalar, Table
 from app.utils.dataframe_utils import plain_number
@@ -336,6 +336,14 @@ def _write_verification(pdf: ReportPDF, content: ReportContent) -> None:
     pdf.paragraph(figures_checked(verification))
     for line in disagreements(verification):
         pdf.note(line)
+    if setup := content.setup:
+        pdf.heading("Set-up")
+        pdf.paragraph(f'This analysis ran with the set-up "{setup.name}".')
+        if setup.instructions:
+            pdf.paragraph("Its instructions to the analyst:")
+            pdf.note(setup.instructions)
+        if limits := setup_limits(setup):
+            pdf.paragraph(limits)
     pdf.paragraph(f"Model: {content.model}", size=8, colour=_MUTED)
 
 

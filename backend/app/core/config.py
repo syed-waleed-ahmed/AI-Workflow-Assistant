@@ -95,6 +95,7 @@ class Settings(BaseSettings):
     credentials_keys: str = ""
     max_workflows_per_user: int = 50
     max_connections_per_user: int = 20
+    max_setups_per_user: int = 20
     max_active_runs_per_user: int = 3
     daily_run_limit: int = 100
     # Older runs that have ended are deleted with their tables.
