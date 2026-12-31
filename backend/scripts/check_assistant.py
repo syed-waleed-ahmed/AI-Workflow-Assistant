@@ -378,7 +378,8 @@ def record(cases: Sequence[Case], pause: float, path: Path = REPLIES) -> int:
             "recorded": date.today().isoformat(),
             "replies": gateway.replies,
         }
-        path.write_text(json.dumps({"requests": recorded}, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        text = json.dumps({"requests": recorded}, indent=2, ensure_ascii=False) + "\n"
+        path.write_text(text, encoding="utf-8", newline="\n")
     return 1 if failed else 0
 
 

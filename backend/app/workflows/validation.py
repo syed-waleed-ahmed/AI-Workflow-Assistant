@@ -158,7 +158,7 @@ class _Validator:
         repeated = {name for name in ids if ids.count(name) > 1}
         self.unordered = self.stuck | {name for name, above in self.above.items() if (above | {name}) & repeated}
         self.conditions = [step.id for step in self.steps.values() if isinstance(step, ConditionStep)]
-        self.always = 2 ** (2 ** len(self.conditions)) - 1
+        self.always = (1 << (1 << len(self.conditions))) - 1
         self.yes = self._yes()
         self.runs = self._combinations()
 
@@ -189,7 +189,7 @@ class _Validator:
 
     def _yes(self) -> dict[str, int]:
         """For every condition, the combinations of outcomes in which it says yes."""
-        size = 2 ** len(self.conditions)
+        size = 1 << len(self.conditions)
         return {name: sum(1 << i for i in range(size) if i >> bit & 1) for bit, name in enumerate(self.conditions)}
 
     def _taken(self, need: Need) -> int:
@@ -603,7 +603,7 @@ class _Validator:
                         without |= self.runs[other.step] & self._taken(other)
                 yes = self.yes[need.step]
                 # The same combinations with the other outcome of this condition are this many bits lower.
-                lower = 2 ** self.conditions.index(need.step)
+                lower = 1 << self.conditions.index(need.step)
                 if runs == without and (runs & yes) >> lower == runs & ~yes:
                     self.result.warnings.append(
                         Problem(
