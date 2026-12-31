@@ -52,6 +52,7 @@ def certificate() -> tuple[ssl.SSLContext, ssl.SSLContext]:
         serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
     )
     server = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    server.minimum_version = ssl.TLSVersion.TLSv1_2  # as a real server: no TLS 1.0 or 1.1
     with TemporaryDirectory() as folder:
         path = Path(folder, "both.pem")
         path.write_bytes(private + public)
