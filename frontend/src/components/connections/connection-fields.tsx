@@ -7,6 +7,7 @@ import { Input, NativeSelect, Textarea } from "@/components/ui/input";
 import type { ConnectionKind } from "@/lib/api/types";
 import {
   addressesOf,
+  isAllowedPort,
   isPort,
   type ConnectionField,
   type ConnectionValues,
@@ -120,7 +121,12 @@ function ServerAndPort({ form, id, hint, example, usualPort, autoFocus }: Server
         name="port"
         label="Port"
         inputMode="numeric"
-        check={(value) => isPort(value) || `Enter the port as a number, such as ${usualPort}.`}
+        check={(value) =>
+          !isPort(value)
+            ? `Enter the port as a number, such as ${usualPort}.`
+            : isAllowedPort(value) ||
+              "This port cannot be used. Allowed are 80, 443 and all from 1024."
+        }
       />
     </div>
   );

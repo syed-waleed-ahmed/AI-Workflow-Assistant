@@ -69,6 +69,17 @@ class Deadline:
         return left if at_most is None else min(left, at_most)
 
 
+def port_problem(port: int) -> str | None:
+    """Why a port cannot be used, or None when it can.
+
+    The low ports belong to other services, such as mail, which could be made to act on the text
+    of a request.
+    """
+    if port in (80, 443) or 1024 <= port <= 65535:
+        return None
+    return f"Port {port} cannot be used. Allowed are 80, 443 and all from 1024."
+
+
 def is_public(address: str) -> bool:
     try:
         parsed = ipaddress.ip_address(address)
@@ -122,10 +133,8 @@ class Network:
 
     def find(self, host: str, port: int, deadline: Deadline) -> list[tuple[str, int]]:
         """The checked addresses of a host, to connect to instead of the name."""
-        if not (port in (80, 443) or 1024 <= port <= 65535):
-            # The low ports belong to other services, such as mail, which could be made to act on
-            # the text of a request.
-            raise StepError(f"Port {port} cannot be used. Allowed are 80, 443 and all from 1024.")
+        if problem := port_problem(port):
+            raise StepError(problem)
         addresses = list(dict.fromkeys(self._addresses(host, port, deadline)))
         if not addresses or not all(is_public(address) for address in addresses):
             raise _no_public_server(host)

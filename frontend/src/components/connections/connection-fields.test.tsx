@@ -25,9 +25,9 @@ describe("the details of a PostgreSQL database", () => {
     expect(dialog).toHaveAccessibleDescription(/A query can only read/);
     const account = within(dialog).getByLabelText("User");
     expect(account).toHaveAccessibleDescription(
-      "Best a user that can only read: one with SELECT on the tables that you need and nothing else. A workflow can read whatever this user can.",
+      "A user that can only read is best: one with SELECT on the tables that you need and nothing else. A workflow can read whatever this user can.",
     );
-    expect(within(dialog).getByText(/Best a user that can only read/)).toBeVisible();
+    expect(within(dialog).getByText(/A user that can only read is best/)).toBeVisible();
   });
 
   it("warns when the encryption is off, and only then", async () => {

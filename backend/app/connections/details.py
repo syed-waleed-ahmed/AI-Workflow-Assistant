@@ -25,7 +25,7 @@ from pydantic import (
 )
 
 from app.connections.http_client import host_of, parse_url, port_of
-from app.connections.network import is_host
+from app.connections.network import is_host, port_problem
 from app.utils.plain_text import without_control_characters
 
 MAX_TARGET = 200  # the size of the columns that hold it
@@ -70,6 +70,13 @@ def _host(value: str) -> str:
     if not is_host(host):
         raise ValueError("Type only the name of the server, such as data.example.com.")
     return host
+
+
+def _port(value: int) -> int:
+    """Said when the connection is saved, and not only by the step that would use it."""
+    if problem := port_problem(value):
+        raise ValueError(problem)
+    return value
 
 
 def _one_line(value: str, what: str) -> str:
@@ -155,6 +162,7 @@ class HttpDetails(Details):
     login: BearerLogin | BasicLogin | HeaderLogin = Field(discriminator="type")
 
     _host = field_validator("host")(_host)
+    _port = field_validator("port")(_port)
 
     @property
     def target(self) -> str:
@@ -181,6 +189,7 @@ class PostgresDetails(Details):
     tls: Literal["verified", "encrypted", "off"] = "encrypted"
 
     _host = field_validator("host")(_host)
+    _port = field_validator("port")(_port)
 
     @field_validator("database", "user")
     @classmethod
@@ -250,6 +259,8 @@ class WebhookDetails(Details):
         url = parse_url(value.get_secret_value())
         if url.scheme != "https":
             raise ValueError("The address has to start with https://.")
+        if problem := port_problem(port_of(url)):
+            raise ValueError(problem)
         return SecretStr(str(url))
 
     @field_validator("signing_secret")

@@ -80,6 +80,12 @@ export function isPort(text: string): boolean {
   return /^\d{1,5}$/.test(port) && Number(port) >= 1 && Number(port) <= 65535;
 }
 
+/** Whether the server connects to the port: the low ones belong to other services, such as mail. */
+export function isAllowedPort(text: string): boolean {
+  const port = Number(text.trim());
+  return isPort(text) && (port === 80 || port === 443 || port >= 1024);
+}
+
 /** Addresses typed one per line, or with commas, semicolons or spaces between them. */
 export function addressesOf(text: string): string[] {
   return text.split(/[\s,;]+/).filter(Boolean);

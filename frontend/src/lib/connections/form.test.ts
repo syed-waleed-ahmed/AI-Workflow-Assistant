@@ -6,6 +6,7 @@ import {
   emptyValues,
   fieldOf,
   fieldsOf,
+  isAllowedPort,
   isPort,
   refusalOf,
   type ConnectionValues,
@@ -123,6 +124,15 @@ describe("addressesOf", () => {
       ["a@example.com", "b@example.com", "c@example.com", "d@example.com"],
     );
     expect(addressesOf("  \n ")).toEqual([]);
+  });
+});
+
+describe("isAllowedPort", () => {
+  it("takes 80, 443 and the ports from 1024, and none of the low ones", () => {
+    for (const port of ["80", "443", "1024", " 5432 ", "65535"])
+      expect(isAllowedPort(port)).toBe(true);
+    for (const port of ["1", "22", "25", "81", "1023", "70000", "", "x"])
+      expect(isAllowedPort(port)).toBe(false);
   });
 });
 
