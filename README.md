@@ -290,7 +290,7 @@ one mistake at a time:
 | Figure altered by 2, 10 or 25% | 1,602 | 99.5% | 0.2% | 0.2% |
 | Invented whole percentage | 824 | 97.8% | 1.6% | 0.6% |
 | Amount written as a percentage | 157 | 100% | 0% | 0% |
-| Opposite direction or rank | 46 | 100% | 0% | 0% |
+| Opposite direction or rank | 47 | 100% | 0% | 0% |
 | Figure kept, another group named | 50 | 100% | 0% | 0% |
 | Figure kept, another period named | 18 | 77.8% | 22.2% | 0% |
 | Value of another group | 439 | 90.2% | 7.7% | 2.1% |
@@ -300,6 +300,13 @@ one mistake at a time:
 
 The rules were developed on these reports, so expect somewhat weaker results on others: on the last
 three, before they were used for that, 3 of about 86 right figures were flagged by mistake.
+
+A third group reads the wordings of a rank. `python -m scripts.check_rank_wordings` takes 1,118
+sentences that were written by hand to break the rules, such as "East grew the most (3.05%)" beside
+a region that grew by 50%. Of the 742 that are right for their data, 22 are flagged. Of the 348 that
+give a wrong rank, 18 pass. The other 28 are right on one reading only. With `--verbose` it lists
+the sentences that are read wrongly and the reason for each. They are not a sample of what a model
+writes, so the counts say which wordings the rules read, not how often a report is right.
 
 Two further tests call the real Groq API and run only on request:
 `LIVE_GROQ_API_KEY=... pytest -m live`.
@@ -357,8 +364,10 @@ limits those tiers impose, and the upgrade path.
 - **The figure check does not judge conclusions.** It compares figures in the title, summary,
   data-quality notes, key metrics, findings and anomalies. Recommendations, limitations and numbers
   written as words are not checked. A right figure given for the wrong measure of the same group is
-  missed in about a third of the cases (see [Tests](#tests)). Each claim links to its evidence, so
-  you can check it.
+  missed in about a third of the cases (see [Tests](#tests)). A rank such as "the highest growth"
+  is compared with the other groups or periods only in the wordings the rules read, and a whole
+  number up to 12 is never reported as a mismatch; [SECURITY.md](SECURITY.md#limits-of-verification) lists
+  these gaps. Each claim links to its evidence, so you can check it.
 - **Some files do not say how they are written.** `05/03/2026` alone can be March or May, and
   `1.250` can be 1250 or 1.25. The import notes name the columns where the app had to assume. A
   point in a comma-separated file is not among them: it is read as the decimal mark (see

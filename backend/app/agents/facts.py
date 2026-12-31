@@ -115,6 +115,16 @@ class Fact:
     listed: bool = False  # a row of the file itself, of which a sentence rarely repeats every column
 
 
+def statistic(fact: Fact) -> str:
+    """What was computed, without the group it was computed for: `change_pct` of `change_pct[Europe]`.
+
+    The two sides of a comparison are one statistic of two groups: `mean` of `mean_a` and `mean_b`.
+    """
+    match = _IN_BRACKETS.match(fact.name)
+    name = match.group("name") if match else fact.name
+    return name[:-2] if fact.groups and name.endswith(("_a", "_b")) else name
+
+
 def parse_period(label: Any, freq: str | None = None) -> Span | None:
     """The days that a period label of the tools stands for."""
     text = str(label).strip()

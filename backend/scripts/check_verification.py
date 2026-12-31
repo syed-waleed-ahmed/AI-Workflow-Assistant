@@ -119,7 +119,11 @@ _OPPOSITE = {
 }  # fmt: skip
 _OPPOSITE |= {after: before for before, after in _OPPOSITE.items()} | {"dropping": "rising", "drop": "rise"}
 _OPPOSITE |= {"decreased": "increased", "declined": "grew", "increasing": "decreasing", "declines": "gains"}
-_RANKS = {"highest": "lowest", "lowest": "highest", "largest": "smallest", "longest": "shortest", "most": "least"}
+_RANKS = {
+    "highest": "lowest", "lowest": "highest", "largest": "smallest", "smallest": "largest", "biggest": "smallest",
+    "longest": "shortest", "most": "least", "strongest": "weakest", "weakest": "strongest", "fastest": "slowest",
+    "slowest": "fastest",
+}  # fmt: skip
 _NEXT_PERIOD = {
     "2024Q1": "2024Q3", "2025Q2": "2025Q1", "Q4-2025": "Q3-2025", "Q1-2024": "Q2-2024", "January": "March",
     "December": "October", "2025-04-09": "2025-05-09", "2025-04-08": "2025-05-08", "2025-09-01": "2025-10-01",

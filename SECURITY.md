@@ -212,13 +212,82 @@ The check reads sentences with fixed rules, not with a model, and it has gaps:
 
 - A right value given for another measure of the same group, such as revenue for profit, is missed
   in about a third of the cases measured.
+- A rank is read only in the wordings the rules know, with the rank word in front of its figure or
+  right behind it: "the highest revenue (4,600)", "the largest decline", "the fastest-growing
+  region", "growth was strongest in Europe", "a 74% increase, the largest of any region", "the
+  largest region by revenue". The figure is then compared with the same figure of the other groups
+  or periods of its result, an amount with the amounts and a percentage with the percentages, and it
+  passes when no group or no period is ahead of it. Two values that look the same at the precision
+  shown share a rank. "The lowest growth" is compared with the groups that grew, "the lowest growth
+  of all regions" with all of them, and "the largest change" passes when it is the highest or the
+  largest in size. A figure agrees when one result that has it has none ahead of it: where two
+  groups were compared with each other, "the highest" passes for the higher of the two, although a
+  third group may be higher still. The rank is left out, and the figure is judged on the rest of its
+  sentence, when the sentence
+  - gives another place or denies the rank: "second-highest", "one of the highest", "nearly the
+    highest", "not the highest", "once the highest";
+  - compares within some of the groups, in wording known to name a part of them: "among the smaller
+    regions", "excluding North", "behind North". Any other wording is read as a comparison of all
+    groups;
+  - compares within some of the time: "since January", "in four months", "in years", "on record". A
+    period that is named is used: "in the first quarter, the largest monthly increase" is compared
+    within that quarter. After a limit such as "before May", periods are not compared with each
+    other. "So far", "to date" and "of the year" leave the rank out for the value of one period
+    and for a change, which may be the highest of their own past. A total or a mean of all the
+    time has no such past, so "East has the highest total so far" is compared with the other
+    groups. "In days" is read as the unit of the figure, and so is "in years" where the file has a
+    column of years or the sentence says "measured in years";
+  - gives the rank to several figures ("the largest increases", "the highest growth (20.85% and
+    21.1%)"), to another group ("North had the highest growth, East grew 3.05%", "North posted the
+    highest growth, with a 3.05% rise in East") or to the group's own history ("its highest
+    growth");
+  - sets the figure against the one that is ranked: "compared with the highest growth, East's 3.05%
+    is modest", "East's 3.05% is well short of the highest growth";
+  - puts the rank in front of its group: "revenue was highest in Europe, at 3.27 million", "Highest
+    total: East (3,305)", "the largest region by revenue, East, made 3,305";
+  - moves on to another thing after the rank. Behind a comma, a colon, a dash or "with", the figure
+    keeps the rank whatever words lead to it ("the highest total, standing at 1,650") unless they
+    name another group, another time, a comparison or another place ("well above East's 3,305",
+    "with the second-highest at 3,305"), or another column or way of summing up ("with a mean unit
+    price of 250.22"). After "and" the figure is that of the next thing: "has the highest revenue
+    and a win rate of 73.25%". "The highest revenue, with a mean of 4,990.78" passes when the total
+    or the mean is the highest, and "the highest total, with a mean of 826.25" when the total is;
+  - puts other words than a unit or the time of the figure between the figure and the rank that
+    follows it: "grew 3.05% from January to April, the highest of the three regions". "Reached
+    1,300 in June 2025, the highest monthly figure" is read;
+  - ranks the group without saying by what: "East, the largest region, made 3,305";
+  - or words the rank freely: "led all regions in growth", "more than any other region", "the top
+    performer".
+- Which group a rank belongs to is not worked out from the grammar. A figure that has a group of
+  its own behind the rank is left out of it ("North posted the highest growth, East grew 3.05%"),
+  and a figure in front of its group takes that group's rank only from a phrase that leads up to
+  it ("At 3.05%, East posted the lowest growth"). Where two groups and their two figures are set
+  against each other, the rank is that of the figure it fits: "East beat North to post the highest
+  growth (3.05% against 50%)" passes, because both figures are right and 50% is the highest of
+  all. Only a group that the sentence rules out is never given the rank: "not North but East".
+  A rank outside the brackets of two such figures is given to the one that stands nearest to it,
+  so "North grew faster than East (50% against 3.05%), the highest growth of the three regions" is
+  flagged although it is right. Of two ranks with their two figures in one pair of brackets, "the
+  highest total and the highest growth (3,305 and 3.05%)", only the first figure gets its rank.
+- A figure with no group in its own part of the sentence is taken for the group named last in
+  front of it, also where that group stands in an aside: "North, ahead of East, made 4,600" is
+  flagged. A group that is only described is not known: in "North has the highest total, with the
+  runner-up at 3,305" the figure is taken for that of North.
+- A mean that a sentence gives without calling it one is flagged where the sentence speaks of a
+  total: "has the highest total, with a unit price of 250.22". So is a figure that tells something
+  else about the group behind a comma, which is read as going on about what is ranked: "has the
+  highest revenue, winning 73.25% of its deals".
+- A whole number up to 12 that is not a percentage, and a number that repeats one from the
+  question, are never a mismatch: when no cited result has the value, the figure is *not checked*.
 - Numbers written as words, recommendations and limitations are not checked.
 - It does not judge conclusions. A sentence can draw the wrong lesson from the right figure.
 - A file that was read wrongly gives wrong computed values, and the report then agrees with them.
-  Import notes name every column where the app had to assume a notation.
+  Import notes name the columns where the app had to assume a notation. A point in a
+  comma-separated file gets no note: it is read as the decimal mark, so `1.250` is 1.25 there.
 
-`python -m scripts.check_verification` measures what gets through; the results are in the
-[README](README.md#tests).
+`python -m scripts.check_verification` measures what gets through, and
+`python -m scripts.check_rank_wordings --verbose` lists the sentences about a rank that are known to be
+read wrongly. The results of both are in the [README](README.md#tests).
 
 ### Export safety
 

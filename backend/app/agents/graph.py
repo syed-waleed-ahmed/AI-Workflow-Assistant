@@ -1,12 +1,12 @@
 """The analysis workflow as a LangGraph state machine.
 
-    START → plan → agent ⇄ tools → verify → report → ground → END
-                     ▲               │        ▲         │
-                     └── evidence ───┘        └─ fix ───┘
-                         missing                figures that do not match
+    START → plan → agent ───→ verify ───→ report ───→ ground → END
+                   │  ▲ ▲         │          ▲           │
+                   ▼  │ └─────────┘          └───────────┘
+                  tools   evidence missing     figures that do not match
 
-The `agent ⇄ tools` cycle is a ReAct loop: the model asks for computations and reads their
-results until it has enough. The stages around it are:
+The cycle of `agent` and `tools` is a ReAct loop: the model asks for computations and reads their
+results until it has enough, and then the agent hands over to `verify`. The stages around it are:
 
 - plan: the model states its steps and picks the tools it needs (fewer bound tools means
   smaller requests, which matters under tight provider token limits).
