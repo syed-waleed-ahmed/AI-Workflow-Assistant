@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pandas as pd
 import pytest
 
@@ -143,6 +145,97 @@ def test_a_quarter_with_one_of_three_months_is_still_incomplete():
     dates = pd.date_range("2025-01-01", periods=10, freq="MS")
     result = time_series.time_series(pd.DataFrame({"d": dates, "v": 1}), "d", "v", freq="Q")
     assert any("2025Q4" in note and "data ends on 2025-10-01" in note for note in result.notes)
+
+
+# ---------------------------------------------------------------- an unfinished period is not an unusual one
+
+NOT_JUDGED = "It is not judged: part of a week cannot be compared with whole weeks."
+
+
+def daily_sales(first: str, last: str, product: str = "a", busy_week: str | None = None) -> pd.DataFrame:
+    """One row a day. The weeks differ a little, so there is a usual spread to judge by."""
+    days = pd.date_range(first, last, freq="D")
+    week = days.to_period("W").start_time
+    values = 100 + 3 * (week.isocalendar().week.to_numpy() % 4)
+    if busy_week:
+        values = values * (1 + 2 * (week == pd.Timestamp(busy_week)))
+    return pd.DataFrame({"d": days, "v": values, "product": product})
+
+
+def test_an_unfinished_last_week_is_not_unusual():
+    # Ten weeks from Monday to Sunday, and the Monday of the eleventh.
+    result = time_series.time_anomalies(daily_sales("2025-01-06", "2025-03-17"), "d", "v", freq="W")
+    assert (result.scalars["periods"], result.scalars["anomalies"]) == (10, 0)
+    assert result.table is None
+    assert result.notes == [f"The last week (2025-03-17) is incomplete: data ends on 2025-03-17. {NOT_JUDGED}"]
+    assert "2025-03-17" not in [point["period"] for point in result.chart.data]
+
+
+def test_an_unfinished_first_week_is_not_unusual():
+    # The data starts on a Saturday.
+    result = time_series.time_anomalies(daily_sales("2025-01-04", "2025-03-16"), "d", "v", freq="W")
+    assert (result.scalars["periods"], result.scalars["anomalies"]) == (10, 0)
+    assert result.notes == [f"The first week (2024-12-30) is incomplete: data starts on 2025-01-04. {NOT_JUDGED}"]
+
+
+def test_a_whole_week_that_stands_out_is_still_found_between_unfinished_ends():
+    frame = daily_sales("2025-01-04", "2025-03-17", busy_week="2025-02-10")
+    result = time_series.time_anomalies(frame, "d", "v", freq="W")
+    assert (result.scalars["periods"], result.scalars["anomalies"]) == (10, 1)
+    assert [(row[0], row[5]) for row in result.table.rows] == [("2025-02-10", "high")]
+    assert result.summary.startswith("1 anomalous week out of 10 ")
+    assert len(result.notes) == 2
+
+
+def test_a_group_that_stops_early_had_a_real_last_week():
+    # "b" was last sold on a Tuesday. The data goes on for weeks, so that week is whole, and it is low.
+    frame = pd.concat([daily_sales("2025-01-06", "2025-03-30"), daily_sales("2025-01-06", "2025-03-04", "b")])
+    only_b = [Filter(column="product", op="eq", value="b")]
+    result = time_series.time_anomalies(frame, "d", "v", freq="W", filters=only_b)
+    assert (result.scalars["periods"], result.scalars["anomalies"]) == (9, 1)
+    assert [(row[0], row[5]) for row in result.table.rows] == [("2025-03-03", "low")]
+    assert result.notes == []
+    series = time_series.time_series(frame, "d", "v", freq="W", filters=only_b)
+    assert not any("incomplete" in note for note in series.notes)
+
+
+def test_a_condition_on_the_date_decides_what_is_covered():
+    frame = daily_sales("2025-01-06", "2025-03-30")
+    from_thursday = [Filter(column="d", op="gte", value="2025-01-09")]
+    result = time_series.time_anomalies(frame, "d", "v", freq="W", filters=from_thursday)
+    assert result.scalars["periods"] == 11
+    assert result.notes == [f"The first week (2025-01-06) is incomplete: data starts on 2025-01-09. {NOT_JUDGED}"]
+    series = time_series.time_series(frame, "d", "v", freq="W", filters=from_thursday)
+    assert [note for note in series.notes if "incomplete" in note] == [
+        "The first week (2025-01-06) is incomplete: data starts on 2025-01-09. Its value understates a full period."
+    ]
+
+
+def test_one_date_per_month_is_a_whole_month_when_unusual_months_are_sought():
+    frame = pd.DataFrame({"d": pd.date_range("2025-01-01", periods=12, freq="MS"), "v": [10, 12, 11, 13] * 3})
+    result = time_series.time_anomalies(frame, "d", "v", freq="M")
+    assert result.scalars["periods"] == 12
+    assert result.notes == []
+
+
+def test_the_note_stays_when_too_few_whole_periods_are_left():
+    # Seven whole weeks and one day: without that day's week there are too few to judge.
+    result = time_series.time_anomalies(daily_sales("2025-01-06", "2025-02-24"), "d", "v", freq="W")
+    assert result.scalars == {"periods": 7, "anomalies": 0}
+    assert result.notes == [
+        f"The last week (2025-02-24) is incomplete: data ends on 2025-02-24. {NOT_JUDGED}",
+        "Anomaly detection needs at least 8 periods.",
+    ]
+
+
+def test_the_sample_sales_have_one_unusual_week():
+    """Their last day is a Monday. That week was reported as 86% below the usual level."""
+    sample = Path(__file__).resolve().parents[2] / "data" / "sample_sales.csv"
+    frame = pd.read_csv(sample, parse_dates=["order_date"])
+    result = time_series.time_anomalies(frame, "order_date", "revenue", freq="W")
+    assert (result.scalars["periods"], result.scalars["anomalies"]) == (78, 1)
+    assert [(row[0], row[5]) for row in result.table.rows] == [("2024-06-17", "high")]
+    assert result.notes == [f"The last week (2025-06-30) is incomplete: data ends on 2025-06-30. {NOT_JUDGED}"]
 
 
 # ---------------------------------------------------------------- tools that failed on ordinary questions
