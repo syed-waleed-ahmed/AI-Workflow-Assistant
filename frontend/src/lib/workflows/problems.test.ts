@@ -157,7 +157,7 @@ describe("problems", () => {
       ["config.name"],
       ["config.url", "config.connection_id"],
       ["config.connection_id", "config.sql"],
-      ["config.input", "config.question"],
+      ["config.input", "config.question", "config.setup_id"],
       ["config.step"],
       ["config.path", "config.value"],
       ["config.message"],

@@ -85,7 +85,7 @@ export function placesOf(step: WorkflowStep, tool?: ToolForm): string[] {
       return places;
     }
     case "analyse":
-      return [...places, "config.input", "config.question"];
+      return [...places, "config.input", "config.question", "config.setup_id"];
     case "condition":
       return step.config.check === "value"
         ? [...places, "config.path", "config.value"]

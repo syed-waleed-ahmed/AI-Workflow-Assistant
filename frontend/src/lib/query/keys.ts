@@ -31,6 +31,9 @@ export const queryKeys = {
   run: (id: string) => ["runs", "detail", id] as const,
   runEvents: (id: string) => ["runs", "events", id] as const,
   approvals: ["approvals"] as const,
+  setups: ["setups"] as const,
+  /** Not below `setups`: saving a set-up does not change what the server offers. */
+  setupOptions: ["setup-options"] as const,
   connections: ["connections"] as const,
   connectionUses: (id: string) => ["connections", id, "uses"] as const,
   /** Not below `connections`: reading the list again says nothing about it. */

@@ -132,6 +132,7 @@ export function serveBuilder(first: Workflow = workflow(), overrides: Record<str
     "GET /api/v1/connections": () =>
       jsonResponse({ items: state.connections, total: state.connections.length }),
     "GET /api/v1/datasets": { items: [datasetSummary], total: 1 },
+    "GET /api/v1/setups": { items: [], total: 0 },
     [`GET /api/v1/datasets/${datasetSummary.id}`]: dataset,
     "GET /api/v1/workflows/tools": tools,
     "GET /api/v1/runs": () =>

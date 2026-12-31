@@ -57,6 +57,23 @@ describe("AnalysisWorkspace", () => {
       screen.queryByRole("button", { name: "Which regions are underperforming?" }),
     ).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Cancel analysis" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Set-up:")).not.toBeInTheDocument();
+  });
+
+  it("names the set-up that the analysis was started with", async () => {
+    mockWorkspace({
+      [`GET /api/v1/analyses/${ID}`]: analysis({ setup_name: "Monthly review" }),
+      [`GET /api/v1/analyses/${ID}/events`]: {
+        status: "completed",
+        turn: 1,
+        error: null,
+        events: [],
+      },
+      [`GET /api/v1/reports/${REPORT_ID}`]: report,
+    });
+    renderWithClient(<AnalysisWorkspace analysisId={ID} />);
+    await screen.findByRole("heading", { level: 1, name: "Which regions are underperforming?" });
+    expect(screen.getByText("Set-up:").parentElement).toHaveTextContent("Set-up:Monthly review");
   });
 
   it("shows why a run failed and retries by asking the same question again", async () => {

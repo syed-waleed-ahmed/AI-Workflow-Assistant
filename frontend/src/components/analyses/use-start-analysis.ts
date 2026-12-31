@@ -17,9 +17,13 @@ export function useStartAnalysis() {
   const create = useCreateAnalysis();
   const shown = useShown();
 
-  const start = async (datasetId: string, question: string) => {
+  const start = async (datasetId: string, question: string, setupId: string | null = null) => {
     try {
-      const analysis = await create.mutateAsync({ dataset_id: datasetId, question });
+      const analysis = await create.mutateAsync({
+        dataset_id: datasetId,
+        question,
+        ...(setupId ? { setup_id: setupId } : null),
+      });
       const open = () => router.push(`/app/analyses/${analysis.id}`);
       if (shown.current) open();
       else toast.success("Your analysis has started", { action: { label: "Open", onClick: open } });
