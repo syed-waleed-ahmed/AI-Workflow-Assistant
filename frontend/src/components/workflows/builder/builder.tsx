@@ -3,6 +3,7 @@
 import { List, Waypoints } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { PageContainer } from "@/components/common/page-header";
 import { TriggersButton } from "@/components/workflows/triggers/triggers-button";
@@ -32,6 +33,7 @@ import { useBuilderActions, type Action } from "./use-builder-actions";
 import { useDraft, type DraftEditor } from "./use-draft";
 import { useLeaveGuard } from "./use-leave-guard";
 import { useUndoKeys } from "./use-undo-keys";
+import { VersionsButton } from "./versions-button";
 
 /** From this width on, the settings of a step stand beside the list of steps. */
 const BESIDE = "(min-width: 768px)";
@@ -300,6 +302,25 @@ export function Builder({ workflow: read }: { workflow: Workflow }) {
               published={workflow.published_version !== null}
               datasetNames={datasetNames}
             />
+          }
+          versions={
+            workflow.published_version === null ? null : (
+              <VersionsButton
+                workflowId={workflow.id}
+                published={workflow.published_version}
+                draft={steps}
+                onRestore={(definition, number) => {
+                  edit(
+                    (current) => ({ ...current, definition }),
+                    null,
+                    inOrder(stepsOf(definition))[0]?.id ?? null,
+                  );
+                  toast.message(`The draft has the steps of version ${number} now.`, {
+                    description: "Undo brings back the steps it had before.",
+                  });
+                }}
+              />
+            )
           }
           onName={(name) => edit((current) => ({ ...current, name }), "name")}
           onDescription={(description) =>
