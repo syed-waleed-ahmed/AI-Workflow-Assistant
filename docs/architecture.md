@@ -482,8 +482,8 @@ addresses with files, PostgreSQL databases, Slack, webhooks, and email through R
   connection and of its owner are inside the encrypted text and are compared when it is read, so
   somebody who can write to the database but has no key cannot put one user's details into another
   user's connection. The API returns a summary (a host, a channel, the recipients) and never the
-  details. Without a key no connection can be stored, and workflows work with uploaded datasets
-  only.
+  details. Without a key no connection can be stored, and workflows read uploaded datasets and
+  files from a public web address only.
 - **Which addresses the server connects to** (`network.py`). A name typed by a user can lead
   anywhere: to this machine, to the private network of the host, or to the address that hands out
   the host's own passwords. So the name is looked up once, every address it leads to must be a

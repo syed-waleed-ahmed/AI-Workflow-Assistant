@@ -155,7 +155,7 @@ new data before it is used" on the sample dataset, on a server that the check st
 
 | Works as soon as workflows are on | Needs a key or a service | Not built |
 | --- | --- | --- |
-| Building, testing, publishing and running workflows on uploaded datasets, with conditions and approvals. A trigger for an upload. A webhook trigger that takes unsigned requests. | Connections and signed webhooks need `CREDENTIALS_KEYS` on the server. Slack needs the address of an incoming webhook, and email a [Resend](https://resend.com) key. A database is best given a user that can only read. A schedule runs on time only on a server that never sleeps. The assistant asks the AI model, so it needs the key of the analyst (`GROQ_API_KEY`). | An explanation of a failed run by the assistant, loops, steps that run code, cron expressions, and the body of a webhook request as input of a run. |
+| Building, testing, publishing and running workflows on uploaded datasets and on files from a public web address, with conditions and approvals. A trigger for an upload. A webhook trigger that takes unsigned requests. | Connections and signed webhooks need `CREDENTIALS_KEYS` on the server. Slack needs the address of an incoming webhook, and email a [Resend](https://resend.com) key. A database is best given a user that can only read. A schedule runs on time only on a server that never sleeps. The assistant asks the AI model, so it needs the key of the analyst (`GROQ_API_KEY`). | An explanation of a failed run by the assistant, loops, steps that run code, cron expressions, and the body of a webhook request as input of a run. |
 
 An account can have 50 workflows of up to 50 steps each, 20 connections, 20 triggers (5 for one
 workflow), 3 runs at a time and 100 starts in 24 hours.
