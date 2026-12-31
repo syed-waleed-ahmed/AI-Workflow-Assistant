@@ -1358,6 +1358,218 @@
         }
       }
     },
+    "/api/v1/setups": {
+      "get": {
+        "tags": [
+          "setups"
+        ],
+        "summary": "List Setups",
+        "operationId": "list_setups_api_v1_setups_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupList"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "setups"
+        ],
+        "summary": "Create Setup",
+        "description": "Save what the analyst should keep to: instructions, the tools it may use, and limits below the server's.",
+        "operationId": "create_setup_api_v1_setups_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/setups/options": {
+      "get": {
+        "tags": [
+          "setups"
+        ],
+        "summary": "Setup Options",
+        "description": "The tools and the limits of this server, for a form.",
+        "operationId": "setup_options_api_v1_setups_options_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupOptions"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/setups/{setup_id}": {
+      "get": {
+        "tags": [
+          "setups"
+        ],
+        "summary": "Get Setup",
+        "operationId": "get_setup_api_v1_setups__setup_id__get",
+        "parameters": [
+          {
+            "name": "setup_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Setup Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "setups"
+        ],
+        "summary": "Change Setup",
+        "description": "Replace a set-up as a whole. Analyses that were started with it keep the copy they took.",
+        "operationId": "change_setup_api_v1_setups__setup_id__put",
+        "parameters": [
+          {
+            "name": "setup_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Setup Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "setups"
+        ],
+        "summary": "Delete Setup",
+        "operationId": "delete_setup_api_v1_setups__setup_id__delete",
+        "parameters": [
+          {
+            "name": "setup_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Setup Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/workflows": {
       "get": {
         "tags": [
@@ -3031,6 +3243,18 @@
             "maxLength": 2000,
             "title": "Question",
             "default": ""
+          },
+          "setup_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Setup Id"
           }
         },
         "additionalProperties": false,
@@ -3227,6 +3451,17 @@
             ],
             "title": "Finished At"
           },
+          "setup_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Setup Name"
+          },
           "latest_report_id": {
             "anyOf": [
               {
@@ -3344,6 +3579,17 @@
               }
             ],
             "title": "Finished At"
+          },
+          "setup_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Setup Name"
           },
           "latest_report_id": {
             "anyOf": [
@@ -4392,6 +4638,19 @@
             "type": "string",
             "maxLength": 2000,
             "title": "Question"
+          },
+          "setup_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Setup Id",
+            "description": "A saved set-up for the analyst to keep to."
           }
         },
         "type": "object",
@@ -6201,6 +6460,7 @@
               "missing_setting",
               "missing_connection",
               "wrong_connection",
+              "missing_setup",
               "invalid_url",
               "invalid_operation",
               "invalid_expression",
@@ -6509,6 +6769,16 @@
             "type": "string",
             "format": "date-time",
             "title": "Generated At"
+          },
+          "setup": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportSetup"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -6605,6 +6875,61 @@
           "content"
         ],
         "title": "ReportOut"
+      },
+      "ReportSetup": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "instructions": {
+            "type": "string",
+            "title": "Instructions",
+            "default": ""
+          },
+          "tools": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tools"
+          },
+          "max_rounds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Rounds"
+          },
+          "max_tool_calls": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Tool Calls"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "ReportSetup",
+        "description": "The set-up an analysis ran with, kept in the report so that it says what the analyst was told."
       },
       "ReportSummary": {
         "properties": {
@@ -7308,6 +7633,204 @@
         "title": "SelectColumns",
         "description": "Keep these columns, in this order."
       },
+      "SetupList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SetupOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "SetupList"
+      },
+      "SetupOptions": {
+        "properties": {
+          "tools": {
+            "items": {
+              "$ref": "#/components/schemas/ToolChoice"
+            },
+            "type": "array",
+            "title": "Tools"
+          },
+          "max_rounds": {
+            "type": "integer",
+            "title": "Max Rounds"
+          },
+          "max_tool_calls": {
+            "type": "integer",
+            "title": "Max Tool Calls"
+          },
+          "instructions_max": {
+            "type": "integer",
+            "title": "Instructions Max"
+          },
+          "max_setups": {
+            "type": "integer",
+            "title": "Max Setups"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tools",
+          "max_rounds",
+          "max_tool_calls",
+          "instructions_max",
+          "max_setups"
+        ],
+        "title": "SetupOptions",
+        "description": "What a form for a set-up may offer on this server."
+      },
+      "SetupOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "instructions": {
+            "type": "string",
+            "title": "Instructions"
+          },
+          "tools": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tools"
+          },
+          "max_rounds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Rounds"
+          },
+          "max_tool_calls": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Tool Calls"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "instructions",
+          "tools",
+          "max_rounds",
+          "max_tool_calls",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "SetupOut"
+      },
+      "SetupRequest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "instructions": {
+            "type": "string",
+            "maxLength": 1200,
+            "title": "Instructions",
+            "default": ""
+          },
+          "tools": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "maxItems": 64
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tools",
+            "description": "None allows every tool."
+          },
+          "max_rounds": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Rounds",
+            "description": "None means the limit of the server."
+          },
+          "max_tool_calls": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Tool Calls",
+            "description": "None means the limit of the server."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "SetupRequest",
+        "description": "A set-up as a whole: creating one and changing one send the same fields."
+      },
       "SlackDelivery": {
         "properties": {
           "connection_id": {
@@ -7906,6 +8429,29 @@
           "revision"
         ],
         "title": "TestRequest"
+      },
+      "ToolChoice": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "title",
+          "description"
+        ],
+        "title": "ToolChoice"
       },
       "ToolField": {
         "properties": {

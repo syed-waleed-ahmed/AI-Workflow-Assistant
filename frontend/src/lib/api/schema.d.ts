@@ -542,6 +542,69 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/setups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Setups */
+        get: operations["list_setups_api_v1_setups_get"];
+        put?: never;
+        /**
+         * Create Setup
+         * @description Save what the analyst should keep to: instructions, the tools it may use, and limits below the server's.
+         */
+        post: operations["create_setup_api_v1_setups_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/setups/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Setup Options
+         * @description The tools and the limits of this server, for a form.
+         */
+        get: operations["setup_options_api_v1_setups_options_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/setups/{setup_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Setup */
+        get: operations["get_setup_api_v1_setups__setup_id__get"];
+        /**
+         * Change Setup
+         * @description Replace a set-up as a whole. Analyses that were started with it keep the copy they took.
+         */
+        put: operations["change_setup_api_v1_setups__setup_id__put"];
+        post?: never;
+        /** Delete Setup */
+        delete: operations["delete_setup_api_v1_setups__setup_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workflows": {
         parameters: {
             query?: never;
@@ -1069,6 +1132,8 @@ export interface components {
              * @default
              */
             question: string;
+            /** Setup Id */
+            setup_id?: string | null;
         };
         /** AnalyseStep */
         AnalyseStep: {
@@ -1144,6 +1209,8 @@ export interface components {
             started_at: string | null;
             /** Finished At */
             finished_at: string | null;
+            /** Setup Name */
+            setup_name?: string | null;
             /** Latest Report Id */
             latest_report_id?: string | null;
             /** Messages */
@@ -1180,6 +1247,8 @@ export interface components {
             started_at: string | null;
             /** Finished At */
             finished_at: string | null;
+            /** Setup Name */
+            setup_name?: string | null;
             /** Latest Report Id */
             latest_report_id?: string | null;
         };
@@ -1591,6 +1660,11 @@ export interface components {
             dataset_id: string;
             /** Question */
             question: string;
+            /**
+             * Setup Id
+             * @description A saved set-up for the analyst to keep to.
+             */
+            setup_id?: string | null;
         };
         /** CreateConnectionRequest */
         CreateConnectionRequest: {
@@ -2311,7 +2385,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "no_steps" | "duplicate_step" | "unknown_step" | "duplicate_need" | "loop" | "never_runs" | "missing_branch" | "branch_without_condition" | "may_not_have_run" | "wrong_kind" | "unknown_value" | "invalid_path" | "unclosed_placeholder" | "value_not_allowed" | "missing_setting" | "missing_connection" | "wrong_connection" | "invalid_url" | "invalid_operation" | "invalid_expression" | "invalid_arguments" | "invalid_comparison" | "unreviewed_outside_data";
+            code: "no_steps" | "duplicate_step" | "unknown_step" | "duplicate_need" | "loop" | "never_runs" | "missing_branch" | "branch_without_condition" | "may_not_have_run" | "wrong_kind" | "unknown_value" | "invalid_path" | "unclosed_placeholder" | "value_not_allowed" | "missing_setting" | "missing_connection" | "wrong_connection" | "missing_setup" | "invalid_url" | "invalid_operation" | "invalid_expression" | "invalid_arguments" | "invalid_comparison" | "unreviewed_outside_data";
             /** Step */
             step?: string | null;
             /**
@@ -2421,6 +2495,7 @@ export interface components {
              * Format: date-time
              */
             generated_at: string;
+            setup?: components["schemas"]["ReportSetup"] | null;
         };
         /** ReportList */
         ReportList: {
@@ -2451,6 +2526,25 @@ export interface components {
              */
             created_at: string;
             content: components["schemas"]["ReportContent"];
+        };
+        /**
+         * ReportSetup
+         * @description The set-up an analysis ran with, kept in the report so that it says what the analyst was told.
+         */
+        ReportSetup: {
+            /** Name */
+            name: string;
+            /**
+             * Instructions
+             * @default
+             */
+            instructions: string;
+            /** Tools */
+            tools?: string[] | null;
+            /** Max Rounds */
+            max_rounds?: number | null;
+            /** Max Tool Calls */
+            max_tool_calls?: number | null;
         };
         /** ReportSummary */
         ReportSummary: {
@@ -2762,6 +2856,85 @@ export interface components {
             /** Columns */
             columns?: string[];
         };
+        /** SetupList */
+        SetupList: {
+            /** Items */
+            items: components["schemas"]["SetupOut"][];
+            /** Total */
+            total: number;
+        };
+        /**
+         * SetupOptions
+         * @description What a form for a set-up may offer on this server.
+         */
+        SetupOptions: {
+            /** Tools */
+            tools: components["schemas"]["ToolChoice"][];
+            /** Max Rounds */
+            max_rounds: number;
+            /** Max Tool Calls */
+            max_tool_calls: number;
+            /** Instructions Max */
+            instructions_max: number;
+            /** Max Setups */
+            max_setups: number;
+        };
+        /** SetupOut */
+        SetupOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Instructions */
+            instructions: string;
+            /** Tools */
+            tools: string[] | null;
+            /** Max Rounds */
+            max_rounds: number | null;
+            /** Max Tool Calls */
+            max_tool_calls: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * SetupRequest
+         * @description A set-up as a whole: creating one and changing one send the same fields.
+         */
+        SetupRequest: {
+            /** Name */
+            name: string;
+            /**
+             * Instructions
+             * @default
+             */
+            instructions: string;
+            /**
+             * Tools
+             * @description None allows every tool.
+             */
+            tools?: string[] | null;
+            /**
+             * Max Rounds
+             * @description None means the limit of the server.
+             */
+            max_rounds?: number | null;
+            /**
+             * Max Tool Calls
+             * @description None means the limit of the server.
+             */
+            max_tool_calls?: number | null;
+        };
         /** SlackDelivery */
         SlackDelivery: {
             /** Connection Id */
@@ -2979,6 +3152,15 @@ export interface components {
              * @description Run only this step and those before it. The steps after it may be unfinished.
              */
             until?: string | null;
+        };
+        /** ToolChoice */
+        ToolChoice: {
+            /** Name */
+            name: string;
+            /** Title */
+            title: string;
+            /** Description */
+            description: string;
         };
         /** ToolField */
         ToolField: {
@@ -4501,6 +4683,174 @@ export interface operations {
                     "application/json": unknown;
                     "application/octet-stream": unknown;
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_setups_api_v1_setups_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupList"];
+                };
+            };
+        };
+    };
+    create_setup_api_v1_setups_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetupRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    setup_options_api_v1_setups_options_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupOptions"];
+                };
+            };
+        };
+    };
+    get_setup_api_v1_setups__setup_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                setup_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_setup_api_v1_setups__setup_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                setup_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetupRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_setup_api_v1_setups__setup_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                setup_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
