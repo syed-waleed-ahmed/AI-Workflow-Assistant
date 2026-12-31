@@ -13,7 +13,9 @@ from app.core.db import session_scope, utcnow
 from app.models import RunEvent, RunStart, StepRun, Workflow, WorkflowRun, WorkflowVersion
 from app.services import workflow_service
 from app.workers.workflow_worker import HEAVY_STEPS, LIGHT_STEPS, WorkflowWorker
+from app.workflows.templates import SAMPLE_DATASET, templates
 from tests.conftest import PASSWORD
+from tests.sample_figures import SAMPLE
 from tests.workflow_examples import approval, condition, step
 
 
@@ -271,7 +273,7 @@ def test_a_definition_that_makes_no_sense_is_refused(alice):
 
 def test_without_workflows_the_routes_do_not_exist(alice, created, settings):
     settings.workflows_enabled = False
-    for path in ("/workflows", f"/workflows/{created['id']}", "/runs", "/approvals"):
+    for path in ("/workflows", f"/workflows/{created['id']}", "/workflows/templates", "/runs", "/approvals"):
         assert alice.get(path).status_code == 404
 
 
@@ -298,3 +300,60 @@ def test_a_test_can_stop_at_a_step_while_the_rest_is_unfinished(alice, definitio
     assert steps(result) == {"sales": "succeeded", "enough": "succeeded"}
     assert alice.post(route, json={"revision": 1, "until": "nowhere"}).status_code == 404
     assert alice.post(route, json={"revision": 1, "until": "unfinished"}).json()["error"]["code"] == "workflow_invalid"
+
+
+# ---------------------------------------------------------------- templates
+
+
+def test_templates_are_listed_with_what_each_still_needs(alice, anon):
+    assert anon.get("/workflows/templates").status_code == 401
+    listed = alice.get("/workflows/templates").json()["items"]
+    assert [item["id"] for item in listed] == [template.id for template in templates()]
+    needs = {item["id"]: [problem["message"] for problem in item["problems"]["errors"]] for item in listed}
+    assert needs["quality_gate"] == []
+    assert needs["revenue_drop_alert"] == ["Choose the Slack connection of 'Send the alert'."]
+    assert all(item["problems"]["warnings"] == [] for item in listed)
+
+
+@pytest.mark.parametrize("template", templates(), ids=lambda template: template.id)
+def test_a_workflow_made_from_a_template_is_that_template(alice, template):
+    listed = next(item for item in alice.get("/workflows/templates").json()["items"] if item["id"] == template.id)
+    body = {key: listed[key] for key in ("name", "description", "definition")}
+    created = alice.post("/workflows", json=body)
+    assert created.status_code == 201, created.text
+    workflow = created.json()
+    assert (workflow["name"], workflow["description"]) == (template.name, template.description)
+    assert workflow["definition"] == listed["definition"] and workflow["problems"] == listed["problems"]
+
+
+def test_from_a_template_to_a_finished_run(alice):
+    """The one that sends nothing, so it can be published as it is: load the sample, create, publish, run, answer."""
+    assert alice.upload(SAMPLE.read_bytes(), filename="sample_sales.csv").json()["name"] == SAMPLE_DATASET
+    listed = next(item for item in alice.get("/workflows/templates").json()["items"] if item["id"] == "quality_gate")
+    workflow = alice.post("/workflows", json={key: listed[key] for key in ("name", "definition")}).json()
+    assert workflow["problems"] == {"errors": [], "warnings": []}
+
+    waiting = run(alice, publish(alice, workflow))
+    assert (waiting["status"], steps(waiting)["decide"], steps(waiting)["by_region"]) == (
+        "waiting",
+        "waiting",
+        "pending",
+    )
+    asked = alice.get("/approvals").json()["items"][0]
+    assert asked["message"] == "Rows with a missing value: 70 of 2400 (2.92%). Repeated rows: 0. Use the data anyway?"
+    assert alice.post(f"/approvals/{asked['id']}", json={"decision": "approve", "comment": ""}).status_code == 200
+    work()
+    finished = alice.get(f"/runs/{waiting['id']}").json()
+    assert finished["status"] == "succeeded" and set(steps(finished).values()) == {"succeeded"}
+    by_region = next(item for item in finished["steps"] if item["step_id"] == "by_region")
+    assert by_region["output"]["table"]["rows"][0][0] == "North America"
+
+
+def test_a_template_without_the_sample_says_which_dataset_is_missing(alice):
+    listed = next(item for item in alice.get("/workflows/templates").json()["items"] if item["id"] == "quality_gate")
+    workflow = alice.post("/workflows", json={key: listed[key] for key in ("name", "definition")}).json()
+    failed = run(alice, publish(alice, workflow))
+    assert failed["status"] == "failed"
+    first = failed["steps"][0]
+    assert (first["step_id"], first["status"]) == ("sales", "failed")
+    assert first["error"] == "There is no dataset with the name 'sample_sales'."

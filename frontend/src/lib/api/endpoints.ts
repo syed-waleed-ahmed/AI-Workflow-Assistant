@@ -21,6 +21,7 @@ import type {
   RunStatus,
   SavedConnection,
   SuggestedQuestions,
+  TemplateList,
   ToolList,
   Trigger,
   TriggerChanges,
@@ -125,6 +126,7 @@ export const workflowsApi = {
   version: (workflowId: string, number: number) =>
     apiFetch<WorkflowVersionDetail>(`/workflows/${id(workflowId)}/versions/${number}`),
   tools: () => apiFetch<ToolList>("/workflows/tools"),
+  templates: () => apiFetch<TemplateList>("/workflows/templates"),
   run: (workflowId: string) =>
     apiFetch<Run>(`/workflows/${id(workflowId)}/runs`, { method: "POST" }),
   /** With `until`, only that step and the steps before it run. */

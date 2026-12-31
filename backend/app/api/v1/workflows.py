@@ -10,6 +10,7 @@ from app.schemas.workflow import (
     RevisionRequest,
     RunOut,
     SaveWorkflowRequest,
+    TemplateList,
     TestRequest,
     ToolList,
     VersionDetail,
@@ -20,6 +21,7 @@ from app.schemas.workflow import (
 )
 from app.services import workflow_service
 from app.workers.workflow_worker import workflow_worker
+from app.workflows.templates import templates
 from app.workflows.tool_forms import tool_forms
 
 router = APIRouter(prefix="/workflows", tags=["workflows"], dependencies=[Depends(workflows_on)])
@@ -44,6 +46,15 @@ def create_workflow(payload: CreateWorkflowRequest, user: CurrentUser, db: DbSes
 def list_tools(user: CurrentUser) -> ToolList:
     """The calculations of a compute step, with the fields to fill in for each."""
     return ToolList(items=list(tool_forms()))
+
+
+@router.get("/templates", response_model=TemplateList)
+def list_templates(user: CurrentUser) -> TemplateList:
+    """Workflows to start from. Create one by sending a template's definition to `POST /workflows`.
+
+    Each runs on the sample sales, and `problems` names what is left to set: where its message goes.
+    """
+    return TemplateList(items=list(templates()))
 
 
 @router.get("/{workflow_id}", response_model=WorkflowOut)

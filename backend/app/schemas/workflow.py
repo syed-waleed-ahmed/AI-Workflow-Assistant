@@ -9,6 +9,7 @@ from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstr
 from app.utils.plain_text import without_control_characters
 from app.workflows.definition import StepId, StepType, WorkflowDefinition
 from app.workflows.planning import RunState, SkipReason
+from app.workflows.templates import Template
 from app.workflows.tool_forms import ToolForm
 from app.workflows.validation import ValidationResult
 from app.workflows.values import StepOutput
@@ -87,6 +88,10 @@ class WorkflowOut(WorkflowSummary):
 
 class ToolList(BaseModel):
     items: list[ToolForm]
+
+
+class TemplateList(BaseModel):
+    items: list[Template]
 
 
 class WorkflowList(BaseModel):

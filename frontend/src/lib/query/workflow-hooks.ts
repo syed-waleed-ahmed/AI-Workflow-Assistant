@@ -83,6 +83,16 @@ export function useWorkflowTools() {
   });
 }
 
+/** The workflows to start from, asked for when they are shown. They change only with a new release. */
+export function useWorkflowTemplates(shown: boolean) {
+  return useQuery({
+    queryKey: queryKeys.workflowTemplates,
+    queryFn: workflowsApi.templates,
+    enabled: shown,
+    staleTime: Infinity,
+  });
+}
+
 function storeWorkflow(queryClient: QueryClient, workflow: Workflow) {
   queryClient.setQueryData<Workflow>(queryKeys.workflow(workflow.id), workflow);
   void queryClient.invalidateQueries({ queryKey: queryKeys.workflowsLists });

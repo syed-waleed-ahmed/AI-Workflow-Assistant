@@ -9,6 +9,7 @@ from collections.abc import Callable, Iterator
 from datetime import datetime, timedelta
 from typing import Any
 
+import pandas as pd
 import pytest
 from sqlalchemy import event, select, update
 from sqlalchemy.orm import Session
@@ -35,7 +36,11 @@ from app.workers.workflow_worker import HEAVY_STEPS, LIGHT_STEPS, WorkflowWorker
 from app.workflows import engine, runners
 from app.workflows.definition import WorkflowDefinition
 from app.workflows.errors import OutcomeUnknown, StepError, TransientError
+from app.workflows.templates import SAMPLE_DATASET, templates
 from app.workflows.values import StepOutput
+from tests.conftest import simple_draft
+from tests.sample_figures import SAMPLE
+from tests.test_workflow_templates import run as run_without_the_engine
 from tests.workflow_examples import approval, condition, step, workflow
 
 
@@ -921,3 +926,80 @@ def test_only_the_newest_runs_of_an_account_are_kept(owner, settings):
         assert len(db.scalars(select(RunStart)).all()) == 1
         with pytest.raises(NotFoundError):
             engine.cancel_run(db, runs[0])
+
+
+# ----------------------------------------------------------------------------- templates
+
+
+def from_template(template_id: str) -> WorkflowDefinition:
+    """The template as it is published: with a connection where it sends a message."""
+    template = next(item for item in templates() if item.id == template_id)
+    data = template.definition.model_dump(mode="json")
+    for item in data["steps"]:
+        if item["type"] == "deliver":
+            item["config"]["connection_id"] = str(uuid.uuid4())
+    return WorkflowDefinition.model_validate(data)
+
+
+@pytest.mark.parametrize("template_id", ["revenue_drop_alert", "totals_per_group", "rule_check", "unusual_weeks"])
+def test_a_template_says_through_the_engine_what_it_says_on_the_sample(owner, post, alice, template_id):
+    """The texts themselves are compared with figures of the file in `test_workflow_templates`."""
+    assert alice.upload(SAMPLE.read_bytes(), filename="sample_sales.csv").json()["name"] == SAMPLE_DATASET
+    definition = from_template(template_id)
+    expected = run_without_the_engine(definition, pd.read_csv(SAMPLE, parse_dates=["order_date"])).messages
+    run_id = start(owner, definition)
+    work()
+    for asking in (item.id for item in definition.steps if item.type == "approval"):
+        assert state(run_id)[0] == "waiting" and post.sent == []
+        assert StepOutput.model_validate(step_row(run_id, asking).output).message == expected[asking]
+        answer(run_id, asking)
+        work()
+    status, steps = state(run_id)
+    assert status == "succeeded" and set(steps.values()) == {"succeeded"}
+    sending = [item.id for item in definition.steps if item.type == "deliver"]
+    assert [message.text for message in post.sent] == [expected[name] for name in sending] != []
+
+
+def test_the_template_for_new_data_needs_no_connection(owner, alice):
+    alice.upload(SAMPLE.read_bytes(), filename="sample_sales.csv")
+    run_id = start(owner, from_template("quality_gate"))
+    work()
+    asked = StepOutput.model_validate(step_row(run_id, "decide").output).message
+    assert asked == "Rows with a missing value: 70 of 2400 (2.92%). Repeated rows: 0. Use the data anyway?"
+    answer(run_id, "decide")
+    work()
+    status, steps = state(run_id)
+    assert status == "succeeded" and set(steps.values()) == {"succeeded"}
+    table = StepOutput.model_validate(step_row(run_id, "by_region").output).table
+    assert table is not None and table.rows[0][0] == "North America"
+
+
+def test_the_report_template_sends_a_checked_report_by_itself(owner, post, alice, scripted, sales_csv):
+    """The analysis is a real one, by the scripted model, on the small table of the other tests."""
+    alice.upload(sales_csv, filename="sample_sales.csv")
+    scripted()
+    run_id = start(owner, from_template("checked_report"))
+    worker = work()
+    assert analysis_worker.process_next()
+    work(worker)
+    status, steps = state(run_id)
+    assert (status, steps["review"], steps["send"]) == ("succeeded", "skipped", "succeeded")
+    assert [message.text for message in post.sent] == ["Regional revenue: NA leads on revenue."]
+
+
+def test_the_report_template_holds_back_a_report_with_a_wrong_figure(owner, post, alice, scripted, sales_csv):
+    alice.upload(sales_csv, filename="sample_sales.csv")
+    wrong = simple_draft().findings[0].model_copy(update={"detail": "NA has revenue of 9100."})
+    scripted(drafts=[simple_draft(findings=[wrong])])
+    run_id = start(owner, from_template("checked_report"))
+    worker = work()
+    assert analysis_worker.process_next()
+    work(worker)
+    assert state(run_id)[0] == "waiting" and post.sent == []
+    asked = StepOutput.model_validate(step_row(run_id, "review").output).message
+    assert asked is not None and asked.startswith("Not every figure of the report 'Regional revenue' is confirmed.")
+    assert "Do not agree with the computed results: 1." in asked
+    answer(run_id, "review", approve=False)
+    work()
+    status, steps = state(run_id)
+    assert (status, steps["send"], post.sent) == ("cancelled", "skipped", [])

@@ -296,6 +296,8 @@ lets the model read data from outside and sends a message after it, with no appr
 
 **Values and messages** (`values.py`). A later step reads an earlier result by a path, such as
 `revenue.values.total` or `revenue.table[last].change_pct`, and a message contains `{{ path }}`.
+A result keeps the first rows of a long table and its last one, so `table[last]` of a long series is
+still its newest period. A row in between that was not kept is refused, not guessed.
 There is no expression language: no operators, no functions, no filters. A language would need a
 sandbox, and a sandbox is one more thing that can be escaped; a path can only ever be a key that is
 looked up. Values come from files, web addresses, databases and the model, so they are filled in as

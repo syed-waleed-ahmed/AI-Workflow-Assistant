@@ -32,6 +32,7 @@ function serve(first: WorkflowSummary[], overrides: Record<string, Route> = {}) 
     "GET /api/v1/auth/me": account,
     "GET /api/v1/approvals": { items: [], total: 0 },
     "GET /api/v1/workflows": () => jsonResponse({ items: state.items, total: state.items.length }),
+    "GET /api/v1/workflows/templates": { items: [] },
     ...overrides,
   });
   const sent = (method: string) => api.calls.filter((call) => call.method === method);

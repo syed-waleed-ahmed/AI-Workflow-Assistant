@@ -23,6 +23,7 @@ export const queryKeys = {
   workflowVersions: (id: string) => ["workflows", "versions", id] as const,
   workflowVersion: (id: string, number: number) => ["workflows", "versions", id, number] as const,
   workflowTools: ["workflow-tools"] as const,
+  workflowTemplates: ["workflow-templates"] as const,
   triggers: (workflowId: string) => ["workflows", "triggers", workflowId] as const,
   runsLists: ["runs", "list"] as const,
   runs: (params: RunParams) => ["runs", "list", params] as const,

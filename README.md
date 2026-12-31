@@ -92,6 +92,11 @@ and use none of the model requests of the site.
 - **A report goes out only when its figures are checked.** Put the condition "every figure is
   checked" between Analyse and Deliver, and a report with a mismatch or an unchecked figure takes
   the No branch, for example to an approval.
+- **Templates** are six workflows to start from: an alert when monthly revenue drops, a report
+  that is sent only when its figures are checked, a check of new data before it is used, the totals
+  per region, the orders that break a rule, and the search for unusual weeks. Each runs on the
+  sample dataset as it is. Five of them send a message and say that its connection is still to be
+  chosen; the sixth sends nothing and can be published at once.
 - **The builder** lists the steps in their order, with the settings of one of them beside the list.
   It saves by itself and has undo and redo. Before a workflow can be published, every problem is
   named at the field it belongs to: a step that can never run, a value that does not exist, a
@@ -102,6 +107,9 @@ and use none of the model requests of the site.
 - **A run** shows each step as it happens, with its result. A step that fails for a reason that may
   pass is tried up to three times. A failed run can be tried again from the failed step for as long
   as its tables are kept (14 days), and a run can be cancelled.
+- **A month that has only begun raises no alarm.** A time series can leave out a first or last
+  period that the data covers only in part, so a condition on the last change compares whole
+  periods. The search for unusual periods judges whole periods only.
 - **A message is sent once.** When the connection breaks after a message has left, nobody knows
   whether it arrived. The run then stops and asks you, instead of sending a second time.
 - **Triggers** start the published version without you: a schedule (every hour, day, week or month,
@@ -314,7 +322,7 @@ Interactive documentation: `/docs` on the backend. The OpenAPI schema is committ
 | `POST /api/v1/datasets`, `POST /datasets/upload-ticket`, `GET /datasets`, `GET /datasets/{id}`, `GET /datasets/{id}/preview`, `GET /datasets/{id}/suggestions`, `PATCH` / `DELETE /datasets/{id}` | Datasets |
 | `POST` / `GET /api/v1/analyses`, `POST /analyses/{id}/messages`, `GET /analyses/{id}/events`, `POST /analyses/{id}/cancel`, `GET` / `DELETE /analyses/{id}` | Analyses and follow-ups |
 | `GET /api/v1/reports`, `GET /reports/{id}`, `GET /reports/{id}/export?format=md\|pdf\|xlsx\|csv`, `DELETE /reports/{id}` | Reports and exports |
-| `POST` / `GET /api/v1/workflows`, `GET` / `PATCH` / `DELETE /workflows/{id}`, `POST /workflows/{id}/test` · `publish` · `runs`, `GET /workflows/{id}/versions` | Workflows: draft, test, versions, start of a run |
+| `POST` / `GET /api/v1/workflows`, `GET` / `PATCH` / `DELETE /workflows/{id}`, `POST /workflows/{id}/test` · `publish` · `runs`, `GET /workflows/{id}/versions`, `GET /workflows/tools` · `templates` | Workflows: draft, test, versions, start of a run. The calculations that a compute step offers, and the templates to start from |
 | `GET /api/v1/runs`, `GET /runs/{id}`, `GET /runs/{id}/events`, `POST /runs/{id}/cancel` · `retry`, `POST /runs/{id}/steps/{step}/confirm-delivery`, `DELETE /runs/{id}` | Runs and their steps, and the answer to a message that may not have arrived |
 | `GET /api/v1/approvals`, `POST /approvals/{id}` | Approvals that wait for an answer |
 | `GET` / `POST /api/v1/connections`, `PATCH` / `DELETE /connections/{id}`, `POST /connections/{id}/test` | Connections |

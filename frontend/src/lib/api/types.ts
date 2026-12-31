@@ -54,6 +54,8 @@ export type WorkflowVersionList = Schemas["VersionList"];
 export type ToolForm = Schemas["ToolForm"];
 export type ToolField = Schemas["ToolField"];
 export type ToolList = Schemas["ToolList"];
+export type WorkflowTemplate = Schemas["Template"];
+export type TemplateList = Schemas["TemplateList"];
 
 export type RunSummary = Schemas["RunSummary"];
 export type Run = Schemas["RunOut"];
