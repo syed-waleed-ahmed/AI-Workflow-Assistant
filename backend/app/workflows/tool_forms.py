@@ -67,6 +67,10 @@ _FIELDS = {
     "bins": _Text("Number of bars", help="Empty: chosen from the data."),
     "column": _Text("Column", "column"),
     "columns": _Text("Columns", "columns"),
+    "complete_periods_only": _Text(
+        "Leave out unfinished periods",
+        help="A first or last period that the data covers only in part. Its value is low because it is short.",
+    ),
     "date_column": _Text("Date column", "column"),
     "denominator_column": _Text("Divide by", "column", "Empty: the share of rows with the value below."),
     "derived": _Text("Calculated columns", "calculations", "Added before the calculation."),

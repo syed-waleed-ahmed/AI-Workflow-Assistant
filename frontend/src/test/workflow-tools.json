@@ -155,6 +155,15 @@
           "help": "Added before the calculation.",
           "options": [],
           "default": null
+        },
+        {
+          "name": "complete_periods_only",
+          "label": "Leave out unfinished periods",
+          "kind": "switch",
+          "required": false,
+          "help": "A first or last period that the data covers only in part. Its value is low because it is short.",
+          "options": [],
+          "default": false
         }
       ]
     },

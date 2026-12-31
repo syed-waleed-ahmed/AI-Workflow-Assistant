@@ -152,6 +152,18 @@ def _whole_periods(series: pd.Series, covered: pd.Series, freq: Freq) -> tuple[p
     return series.iloc[int(starts is not None) : len(series) - int(ends is not None)], notes
 
 
+def _whole_part(index: pd.PeriodIndex, covered: pd.Series, freq: Freq) -> tuple[slice, list[str]]:
+    """Where the whole periods are, and a note for each unfinished end that is left out."""
+    starts, ends = unfinished = _unfinished_ends(covered, index, freq)
+    whole = slice(int(starts is not None), len(index) - int(ends is not None))
+    if starts is not None and ends is not None and whole.start >= whole.stop:
+        raise ToolInputError(
+            f"There is no whole {FREQ_NAMES[freq]} in the data: it starts on {starts:%Y-%m-%d} and ends on "
+            f"{ends:%Y-%m-%d}. Choose a shorter period, or include the unfinished ones."
+        )
+    return whole, _unfinished_notes(unfinished, index, freq, "It is left out.")
+
+
 class _Trend(NamedTuple):
     """A least-squares line through a series."""
 
@@ -233,6 +245,7 @@ def time_series(
     forecast_periods: int = 0,
     filters: list[Filter] | None = None,
     derived: list[Derived] | None = None,
+    complete_periods_only: bool = False,
 ) -> ToolResult:
     """Aggregate a metric over time and describe its trend.
 
@@ -240,16 +253,24 @@ def time_series(
     average, overall growth and a fitted linear trend. A linear forecast is produced only when
     the history is long and regular enough to justify one.
     With `group_by`: one column per group (largest groups first) plus growth per group.
+
+    A first or last period that the data covers only in part is kept and named in a note. With
+    `complete_periods_only` it is left out: every figure then compares whole periods, which is what a
+    step that acts on the last change needs.
     """
     data = prepare(df, filters, derived)
     require_columns(data, [date_column, value_column])
     if group_by:
-        return _grouped_series(df, data, date_column, value_column, agg, freq, group_by, filters)
+        return _grouped_series(df, data, date_column, value_column, agg, freq, group_by, filters, complete_periods_only)
 
     period_name = FREQ_NAMES[freq]
     metric = f"{agg}_{value_column}"
     metric_label = metric.replace("_", " ")
     series = _resample(data, date_column, value_column, agg, freq)
+    left_out: list[str] = []
+    if complete_periods_only:
+        whole, left_out = _whole_part(pd.PeriodIndex(series.index), _covered(df, date_column, filters), freq)
+        series = series.iloc[whole]
     values = series.to_numpy()
     observed = int((~np.isnan(values)).sum())
     labels = [_period_label(period, freq) for period in series.index]
@@ -314,7 +335,7 @@ def time_series(
                 for record in frame.to_dict("records")
             ],
         ),
-        notes=notes,
+        notes=[*left_out, *notes],
     )
 
 
@@ -327,6 +348,7 @@ def _grouped_series(
     freq: Freq,
     group_by: str,
     filters: list[Filter] | None,
+    complete_periods_only: bool,
 ) -> ToolResult:
     require_columns(data, [group_by])
     if agg not in COUNT_AGGS:
@@ -347,6 +369,10 @@ def _grouped_series(
     wide = pd.DataFrame(columns)
     full_index = pd.period_range(wide.index.min(), wide.index.max(), freq=freq)
     wide = wide.reindex(full_index)
+    left_out: list[str] = []
+    if complete_periods_only:
+        whole, left_out = _whole_part(full_index, _covered(df, date_column, filters), freq)
+        wide, full_index = wide.iloc[whole], full_index[whole]
     if agg in ZERO_WHEN_EMPTY:
         # A group that starts late or stops early had no sales in the other periods. Taking its own
         # first and last period instead would report a discontinued product as growing.
@@ -402,7 +428,7 @@ def _grouped_series(
             series=[ChartSeries(key=name, label=name) for name in columns],
             data=[{key: to_scalar(value) for key, value in record.items()} for record in frame.to_dict("records")],
         ),
-        notes=notes,
+        notes=[*left_out, *notes],
     )
 
 

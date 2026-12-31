@@ -238,6 +238,84 @@ def test_the_sample_sales_have_one_unusual_week():
     assert result.notes == [f"The last week (2025-06-30) is incomplete: data ends on 2025-06-30. {NOT_JUDGED}"]
 
 
+# ---------------------------------------------------------------- only whole periods, when that is asked for
+
+
+def one_a_day(first: str, last: str, **more: object) -> pd.DataFrame:
+    return pd.DataFrame({"d": pd.date_range(first, last, freq="D"), "v": 1, **more})
+
+
+def test_an_unfinished_last_month_can_be_left_out():
+    frame = one_a_day("2025-01-01", "2025-03-10")
+    kept = time_series.time_series(frame, "d", "v", freq="M")
+    assert [row[:2] for row in kept.table.rows] == [["2025-01", 31], ["2025-02", 28], ["2025-03", 10]]
+    assert kept.table.rows[-1][2] == -64.29  # ten days against a month: a drop that never happened
+
+    result = time_series.time_series(frame, "d", "v", freq="M", complete_periods_only=True)
+    assert result.table.rows == [["2025-01", 31, None], ["2025-02", 28, -9.68]]
+    assert (result.scalars["periods"], result.scalars["last_period"], result.scalars["last_value"]) == (
+        2,
+        "2025-02",
+        28,
+    )
+    assert result.scalars["lowest_period"] == "2025-02"
+    assert [point["period"] for point in result.chart.data] == ["2025-01", "2025-02"]
+    assert result.notes[0] == "The last month (2025-03) is incomplete: data ends on 2025-03-10. It is left out."
+    assert not any("understates" in note for note in result.notes)
+
+
+def test_both_ends_can_be_unfinished():
+    result = time_series.time_series(
+        one_a_day("2025-01-20", "2025-04-10"), "d", "v", freq="M", complete_periods_only=True
+    )
+    assert [row[0] for row in result.table.rows] == ["2025-02", "2025-03"]
+    assert result.notes[:2] == [
+        "The first month (2025-01) is incomplete: data starts on 2025-01-20. It is left out.",
+        "The last month (2025-04) is incomplete: data ends on 2025-04-10. It is left out.",
+    ]
+
+
+def test_whole_periods_stay_as_they_are():
+    frame = one_a_day("2025-01-01", "2025-03-31")
+    usual = time_series.time_series(frame, "d", "v", freq="M")
+    whole = time_series.time_series(frame, "d", "v", freq="M", complete_periods_only=True)
+    assert (whole.table, whole.scalars, whole.notes) == (usual.table, usual.scalars, usual.notes)
+
+
+def test_data_without_a_whole_period_is_refused():
+    frame = one_a_day("2025-01-20", "2025-02-10")
+    with pytest.raises(
+        ToolInputError, match="no whole month in the data: it starts on 2025-01-20 and ends on 2025-02-10"
+    ):
+        time_series.time_series(frame, "d", "v", freq="M", complete_periods_only=True)
+
+
+def test_a_month_without_rows_before_the_unfinished_one_stays():
+    # Nothing was sold in February. Leaving out the rows of March must not end the series in January.
+    frame = pd.concat([one_a_day("2025-01-01", "2025-01-31"), one_a_day("2025-03-01", "2025-03-10")])
+    result = time_series.time_series(frame, "d", "v", freq="M", complete_periods_only=True)
+    assert result.table.rows == [["2025-01", 31, None], ["2025-02", 0, -100.0]]
+
+
+def test_one_series_per_group_leaves_out_the_same_period():
+    frame = pd.concat(
+        [one_a_day("2025-01-01", "2025-03-10", shop="a"), one_a_day("2025-01-01", "2025-03-10", shop="b")]
+    )
+    result = time_series.time_series(frame, "d", "v", freq="M", group_by="shop", complete_periods_only=True)
+    assert result.table.rows == [["2025-01", 31, 31], ["2025-02", 28, 28]]
+    assert (result.scalars["periods"], result.scalars["last_period"]) == (2, "2025-02")
+    assert result.scalars["change_pct_first_to_last_period[a]"] == -9.68
+    assert result.notes[0] == "The last month (2025-03) is incomplete: data ends on 2025-03-10. It is left out."
+
+
+def test_the_model_and_a_compute_step_can_ask_for_whole_periods():
+    frame = one_a_day("2025-01-01", "2025-03-10")
+    arguments = {"date_column": "d", "value_column": "v"}
+    usual = toolkit.execute(toolkit.parse_call("time_series", arguments), frame)
+    whole = toolkit.execute(toolkit.parse_call("time_series", {**arguments, "complete_periods_only": True}), frame)
+    assert (usual.scalars["last_period"], whole.scalars["last_period"]) == ("2025-03", "2025-02")
+
+
 # ---------------------------------------------------------------- tools that failed on ordinary questions
 
 
