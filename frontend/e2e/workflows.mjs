@@ -264,6 +264,28 @@ async function lookAtTheAssistant(session, workflow) {
   await fadedIn(session, dialog);
   await session.screenshot("w02c-assistant", { fullPage: false });
 
+  // Only the size changes: a viewport that also becomes a touch screen would load the page again.
+  await session.page.setViewport({ ...DESKTOP, width: PHONE.width, height: PHONE.height });
+  const phone = await session.page.$eval(dialog, (panel) => {
+    const { left: start, right: end } = panel.getBoundingClientRect();
+    const wide = [...panel.querySelectorAll("*")]
+      .filter((part) => !part.closest(".sr-only"))
+      .filter((part) => part.getBoundingClientRect().right > end + 1);
+    const ask = panel.querySelector("button[type=submit]").getBoundingClientRect();
+    return {
+      fits: start >= 0 && end <= window.innerWidth + 1 && wide.length === 0,
+      reachable: ask.bottom <= window.innerHeight,
+      detail: `${Math.round(end - start)}px of ${window.innerWidth}px, ${wide.length} parts too wide`,
+    };
+  });
+  check(
+    "the assistant fits a phone, with Ask in view",
+    phone.fits && phone.reachable,
+    phone.detail,
+  );
+  await session.screenshot("w02e-assistant-phone", { fullPage: false });
+  await session.page.setViewport(DESKTOP);
+
   if (await hasAModel()) {
     console.log("  NOTE  the server has a model, so no request is sent to the assistant");
   } else {
