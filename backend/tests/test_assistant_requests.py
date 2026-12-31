@@ -1,7 +1,7 @@
 """The written requests for the assistant, and the code that says whether a proposal for one works.
 
-No reply of a real model is in the repository yet. Until one is recorded, these tests cover the requests and
-the checks themselves, with replies written by hand. They say nothing about the model.
+These tests cover the requests and the checks themselves, mostly with replies written by hand. The replies in
+`assistant_replies.json` come from a real model; what they are worth is for `scripts.check_assistant` to say.
 """
 
 from __future__ import annotations
@@ -9,13 +9,23 @@ from __future__ import annotations
 import json
 from typing import Any, get_args
 
-import pytest
-
 from app.assistant.dry_run import dry_run
 from app.assistant.edits import Reply
 from app.workflows.definition import StepType
-from scripts.check_assistant import REPLIES, Case, Replayed, check, context, measure, read_cases, record, start_draft
+from scripts.check_assistant import (
+    Case,
+    Replayed,
+    check,
+    context,
+    measure,
+    missed,
+    read_cases,
+    record,
+    start_draft,
+)
 from tests.assistant_examples import edit, reply
+
+KEYS = {"has", "one_of", "lacks", "set", "mentions", "reads_more", "asks_about", "approved_first", "no_proposal"}
 
 
 def case(name: str) -> Case:
@@ -38,11 +48,22 @@ def test_there_are_thirty_requests_and_each_names_a_draft_and_steps_that_exist()
     cases = read_cases()
     assert len(cases) == 30 and len({entry.id for entry in cases}) == 30
     for entry in cases:
-        assert entry.request.strip() and set(entry.expect) <= {"has", "one_of", "lacks", "set", "no_proposal"}
-        kinds = [*entry.expect.get("has", []), *entry.expect.get("one_of", []), *entry.expect.get("lacks", [])]
+        assert entry.request.strip() and entry.expect and set(entry.expect) <= KEYS
+        kinds = [
+            kind
+            for key in ("has", "one_of", "lacks", "reads_more", "approved_first")
+            for kind in entry.expect.get(key, [])
+        ]
+        kinds += [kind for named in entry.expect.get("mentions", {}).values() for kind in named]
         assert set(kinds) <= set(get_args(StepType)), entry.id
         steps = {step.id for step in start_draft(entry.start).steps}
         assert {step for step, _key, _value in entry.expect.get("set", [])} <= steps, entry.id
+
+
+def test_no_draft_meets_an_expectation_before_anything_was_asked():
+    for entry in read_cases():
+        before = start_draft(entry.start)
+        assert entry.expect.get("no_proposal") or missed(entry.expect, before, before), entry.id
 
 
 def test_every_draft_to_start_from_runs_on_the_sample_sales():
@@ -96,6 +117,55 @@ def test_what_the_request_names_is_counted_apart_from_whether_the_proposal_works
     assert gone.missed == ["still a step of the type approval"]
 
 
+def test_a_proposal_that_says_it_asks_and_does_not_is_found():
+    """The answer of openai/gpt-oss-120b on 2026-12-31, word for word. It says that the approval waits for the new
+    condition, and `decide` still waits for the old one only: with repeated rows and no gaps, nobody is asked."""
+    path = "quality.values.duplicate_rows"
+    told = (
+        "Rows with a missing value: {{ quality.values.rows_with_missing }} of {{ quality.values.rows }} "
+        "({{ quality.values.rows_with_missing_pct }}%). Repeated rows: {{ quality.values.duplicate_rows }}. "
+        "Use the data anyway?"
+    )
+    wrong = reply(
+        "Added a condition to check for duplicate rows and linked it to the approval step so you are asked when "
+        "repeated rows exist.",
+        edit("add", "has_duplicates", "condition", "quality", name="Repeated rows present?", check="value", path=path, operator="gt", value=0),
+        edit("change", "decide", message=told),
+        edit("change", "by_region", None, "has_gaps:no", "has_duplicates:no", "decide"),
+    )  # fmt: skip
+    kept = check(case("gate-repeated-rows"), said(wrong, wrong, wrong))
+    assert kept.calls == 3 and not kept.works
+    assert kept.wrong[0].startswith("'Revenue per region' runs whatever 'Repeated rows present?' decides.")
+    assert kept.missed == ["no approval waits for a condition on duplicate_rows"]
+
+    right = reply(
+        "You are asked when rows are repeated as well.",
+        edit("add", "has_duplicates", "condition", "has_gaps:no", check="value", path=path, operator="gt", value=0),
+        edit("change", "decide", None, "has_gaps:yes", "has_duplicates:yes"),
+        edit("change", "by_region", None, "has_duplicates:no", "decide"),
+    )
+    repaired = check(case("gate-repeated-rows"), said(wrong, right))
+    assert repaired.works and repaired.missed == [] and repaired.calls == 2
+
+
+def test_what_a_message_reads_and_who_is_asked_first_are_read_from_the_draft():
+    renamed = edit("change", "send", name="Send it")
+    left = check(case("totals-ask-first"), said(reply("Renamed.", renamed)))
+    assert left.missed == ["a step of the type deliver can run without an approval"]
+
+    units = check(case("totals-with-units"), said(reply("Renamed.", renamed)))
+    assert units.missed == [
+        "no step of the type compute or transform names 'units'",
+        "the message of the deliver step has no value that was not there before",
+    ]
+
+    asked = [edit("add", "ask", "approval", "by_region", message="Send it?"), edit("change", "send", None, "ask")]
+    assert check(case("totals-ask-first"), said(reply("It asks first.", *asked))).missed == []
+    beside = [asked[0], edit("change", "send", None, "ask", "by_region")]
+    passed_by = check(case("totals-ask-first"), said(reply("It asks first.", *beside)))
+    assert passed_by.missed == ["a step of the type deliver can run without an approval"]
+
+
 def test_a_question_wants_an_answer_and_no_proposal():
     answered = check(case("question-what-a-step-does"), said(reply("It asks whether revenue fell by more than 10%.")))
     assert answered.works and answered.missed == [] and answered.calls == 1
@@ -126,6 +196,7 @@ def test_recording_keeps_what_the_model_answered(tmp_path, monkeypatch):
     assert list(json.loads(path.read_text(encoding="utf-8"))["requests"]) == ["data-only-europe"]
 
 
-@pytest.mark.skipif(not REPLIES.exists(), reason="no reply of the real model is recorded yet")
 def test_the_recorded_replies_are_replayed_to_their_end():
-    assert measure().ended_early == []
+    """Fails when the code asks for another repair than on the day of the recording: record that request again."""
+    measured = measure()
+    assert measured.results and measured.ended_early == []

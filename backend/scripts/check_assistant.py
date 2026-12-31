@@ -7,8 +7,11 @@
 `tests/data/assistant_requests.json` holds thirty requests as a person would write them. Each is for a draft
 that runs on the bundled sample sales: `empty`, `data` (one step that loads the sales) or the id of a template.
 `expect` says what code can tell about a proposal that does what was asked: the types of steps it has (`has`,
-`one_of`) or no longer has (`lacks`), a setting of a step (`set`: step, setting, value), or `no_proposal` for
-a question and for what these steps cannot do.
+`one_of`) or no longer has (`lacks`), a setting of a step (`set`: step, setting, value), a word in the settings
+of a step (`mentions`: word, types), a value in a message that was not there before (`reads_more`), an approval
+that waits for a condition on a value (`asks_about`), a step that no run reaches without an approval
+(`approved_first`), or `no_proposal` for a question and for what these steps cannot do. The draft to start from
+never meets `expect` as it is.
 
 The replies of the model go through the code of the app (`app.assistant.propose`): the edits are applied, what
 the model must not choose is taken out, the draft is validated and tried on the data, and what the edits caused
@@ -53,7 +56,9 @@ from app.tools.dataset_overview import profile_dataframe
 from app.utils.file_validation import parse_upload
 from app.workflows.definition import NewestDataset, SavedDataset, WorkflowDefinition
 from app.workflows.errors import StepError
+from app.workflows.graph import ancestors, parents
 from app.workflows.templates import SAMPLE_DATASET, templates
+from app.workflows.values import placeholders
 
 BACKEND = Path(__file__).resolve().parents[1]
 REQUESTS = BACKEND / "tests" / "data" / "assistant_requests.json"
@@ -203,12 +208,43 @@ def unconnected(definition: WorkflowDefinition) -> list[str]:
 def _setting(config: Any, key: str) -> Any:
     value: Any = config.model_dump(mode="json")
     for part in key.split("."):
-        value = value.get(part) if isinstance(value, dict) else None
+        if isinstance(value, list):
+            value = value[int(part)] if part.isdigit() and int(part) < len(value) else None
+        else:
+            value = value.get(part) if isinstance(value, dict) else None
     return value
 
 
-def missed(expect: Mapping[str, Any], definition: WorkflowDefinition) -> list[str]:
-    """What `expect` names and the proposed draft does not have."""
+def _read(definition: WorkflowDefinition, kind: str) -> set[str]:
+    """The values that the messages of the steps of a type name."""
+    texts = [getattr(step.config, "message", "") for step in definition.steps if step.type == kind]
+    return {path for text in texts for path in placeholders(text).paths}
+
+
+def _asks_about(definition: WorkflowDefinition, value: str) -> bool:
+    """Whether an approval comes after a condition on this value."""
+    conditions = {
+        step.id
+        for step in definition.steps
+        if step.type == "condition" and getattr(step.config, "path", "").endswith(f".{value}")
+    }
+    above = ancestors(parents(definition.steps))
+    return any(step.type == "approval" and above[step.id] & conditions for step in definition.steps)
+
+
+def _approved_first(definition: WorkflowDefinition, kind: str) -> bool:
+    """Whether every way to a step of this type goes through an approval. One way is enough for a step to run."""
+    by_id = {step.id: step for step in definition.steps}
+
+    def approved(name: str) -> bool:
+        needs = by_id[name].needs
+        return bool(needs) and all(by_id[need.step].type == "approval" or approved(need.step) for need in needs)
+
+    return all(approved(step.id) for step in definition.steps if step.type == kind)
+
+
+def missed(expect: Mapping[str, Any], definition: WorkflowDefinition, before: WorkflowDefinition) -> list[str]:
+    """What `expect` names and the proposed draft does not have. `before` is the draft that the request was for."""
     types = {step.type for step in definition.steps}
     lacking = [f"no step of the type {kind}" for kind in expect.get("has", []) if kind not in types]
     if (options := expect.get("one_of")) and not types & set(options):
@@ -219,6 +255,25 @@ def missed(expect: Mapping[str, Any], definition: WorkflowDefinition) -> list[st
         found = _setting(by_id[step_id].config, key) if step_id in by_id else None
         if found != value:
             lacking.append(f"{step_id}: {key} is {found!r}, not {value!r}")
+    for word, kinds in expect.get("mentions", {}).items():
+        settings = [step.config.model_dump_json().lower() for step in definition.steps if step.type in kinds]
+        if not any(word.lower() in text for text in settings):
+            lacking.append(f"no step of the type {' or '.join(kinds)} names '{word}'")
+    lacking += [
+        f"the message of the {kind} step has no value that was not there before"
+        for kind in expect.get("reads_more", [])
+        if not _read(definition, kind) - _read(before, kind)
+    ]
+    lacking += [
+        f"no approval waits for a condition on {value}"
+        for value in expect.get("asks_about", [])
+        if not _asks_about(definition, value)
+    ]
+    lacking += [
+        f"a step of the type {kind} can run without an approval"
+        for kind in expect.get("approved_first", [])
+        if not _approved_first(definition, kind)
+    ]
     return lacking
 
 
@@ -226,10 +281,9 @@ def check(case: Case, gateway: ModelGateway) -> Result:
     """Send one written request through the assistant and say what became of it."""
     result = Result(case)
     control = RunControl(deadline=time.monotonic() + SECONDS_PER_REQUEST)
+    before = start_draft(case.start)
     try:
-        proposal = propose(
-            case.request, start_draft(case.start), context(), gateway, control, token_budget=TOKEN_BUDGET
-        )
+        proposal = propose(case.request, before, context(), gateway, control, token_budget=TOKEN_BUDGET)
     except AssistantFailed as exc:
         result.wrong = [str(exc)]
         return result
@@ -249,7 +303,7 @@ def check(case: Case, gateway: ModelGateway) -> Result:
     if case.expect.get("no_proposal"):
         result.missed = ["a proposal came where an answer in words was expected"]
     else:
-        result.missed = missed(case.expect, proposed)
+        result.missed = missed(case.expect, proposed, before)
     return result
 
 
@@ -353,7 +407,8 @@ def main() -> int:
     if replayed:
         models = sorted({str(entry["model"]) for entry in read_recorded().values()})
         days = sorted({str(entry["recorded"]) for entry in read_recorded().values()})
-        print(f"Recorded from {', '.join(models)} between {days[0]} and {days[-1]}.")
+        when = f"on {days[0]}" if len(days) == 1 else f"between {days[0]} and {days[-1]}"
+        print(f"Recorded from {', '.join(models)} {when}.")
         print(f"The proposal works for {len(working)} of {len(replayed)}.")
         print(f"Of those, {sum(1 for result in working if not result.missed)} have what the request names.")
         print(f"Requests to the model: {sum(result.calls for result in replayed)}.")

@@ -326,8 +326,10 @@ sentence for a person who does not program. Errors stop a workflow from being pu
 not. Whether a value is certain to exist when a step reads it is decided exactly, not guessed from
 the shape of the graph: the outcomes of the conditions are the only thing left open, so every step
 gets the set of outcome combinations under which it runs, and a value may be used when its step runs
-under every combination under which the reader runs. One warning concerns trust: a workflow that
-lets the model read data from outside and sends a message after it, with no approval in between.
+under every combination under which the reader runs. The same sets give a warning for a condition
+without effect: a step that waits for a branch and runs whatever the condition decides, because
+another step it waits for leads to it in every case. The other warning concerns trust: a workflow
+that lets the model read data from outside and sends a message after it, with no approval in between.
 
 **Values and messages** (`values.py`). A later step reads an earlier result by a path, such as
 `revenue.values.total` or `revenue.table[last].change_pct`, and a message contains `{{ path }}`.
@@ -528,9 +530,10 @@ the assistant exists while workflows and `ASSISTANT_ENABLED` are on.
   validated like any draft. Then its steps are tried on the saved data of the account: the ones
   that need nothing but a saved dataset are carried out, without a model, a person or a message,
   and both sides of a condition are tried. Validation knows the shape of a workflow. The dry run
-  finds what it cannot: a column the table does not have, a value a tool does not return. A problem
-  the draft had before is not held against the edits, and one that only the person can settle is
-  named to the person.
+  finds what it cannot: a column the table does not have, a value a tool does not return. A
+  condition without effect counts as a problem here, though it does not stop a person from
+  publishing: it means that an edit does not do what it is for. A problem the draft had before is
+  not held against the edits, and one that only the person can settle is named to the person.
 - **At most two repairs.** What the edits caused goes back to the model in words, and its next
   reply replaces the last. After the third reply the person gets the proposal together with what
   is still wrong in it. A draft that does not fit into one request to the model, with its data and
@@ -559,9 +562,10 @@ the assistant exists while workflows and `ASSISTANT_ENABLED` are on.
 
 The tests put prepared replies in place of the model. They cover what the code guarantees: how an
 edit is applied, what is protected, what goes back for a repair, the limits and the recovery of a
-job. How good the proposals of the real model are is not measured, and the assistant does not
-explain a failed run. `scripts/check_assistant.py` is the measurement: thirty written requests whose
-proposals are checked by code, on replies recorded from the real model. No reply is recorded yet.
+job. How good the proposals of the real model are is a question for `scripts/check_assistant.py`:
+thirty written requests whose proposals are checked by code, on replies recorded from the real
+model. Five are recorded, with their result in the README. A request without a recording counts as
+not measured. The assistant does not explain a failed run.
 
 ## Reports and exports
 

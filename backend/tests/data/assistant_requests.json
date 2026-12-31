@@ -4,7 +4,7 @@
       "id": "empty-totals-per-region",
       "start": "empty",
       "request": "Add up the revenue per region of my sample sales.",
-      "expect": { "has": ["get_data"], "one_of": ["compute", "transform"] }
+      "expect": { "has": ["get_data"], "one_of": ["compute", "transform"], "mentions": { "region": ["compute", "transform"] } }
     },
     {
       "id": "empty-monthly-revenue",
@@ -22,7 +22,7 @@
       "id": "empty-report-with-approval",
       "start": "empty",
       "request": "Let the analyst write a report about revenue per channel, and ask me before it goes out by email.",
-      "expect": { "has": ["get_data", "analyse", "approval", "deliver"] }
+      "expect": { "has": ["get_data", "analyse", "approval", "deliver"], "approved_first": ["deliver"] }
     },
     {
       "id": "empty-missing-values",
@@ -34,13 +34,13 @@
       "id": "empty-top-products",
       "start": "empty",
       "request": "Add steps that find the five products with the most units sold.",
-      "expect": { "has": ["get_data"], "one_of": ["compute", "transform"] }
+      "expect": { "has": ["get_data"], "mentions": { "units": ["compute", "transform"], "product": ["compute", "transform"] } }
     },
     {
       "id": "data-only-europe",
       "start": "data",
       "request": "Keep only the orders from Europe.",
-      "expect": { "one_of": ["transform", "compute"] }
+      "expect": { "mentions": { "Europe": ["transform", "compute"] } }
     },
     {
       "id": "data-price-after-discount",
@@ -52,7 +52,7 @@
       "id": "data-won-revenue",
       "start": "data",
       "request": "Add up the revenue of the orders with the status won.",
-      "expect": { "one_of": ["compute", "transform"] }
+      "expect": { "mentions": { "won": ["compute", "transform"], "revenue": ["compute", "transform"] } }
     },
     {
       "id": "data-unusual-orders",
@@ -106,13 +106,13 @@
       "id": "alert-with-total",
       "start": "revenue_drop_alert",
       "request": "Also say in the alert how much revenue all months together had.",
-      "expect": { "has": ["condition", "approval", "deliver"] }
+      "expect": { "has": ["condition"], "approved_first": ["deliver"], "reads_more": ["deliver"] }
     },
     {
       "id": "gate-repeated-rows",
       "start": "quality_gate",
       "request": "Also ask me when the data has repeated rows.",
-      "expect": { "has": ["condition", "approval"] }
+      "expect": { "has": ["condition"], "asks_about": ["rows_with_missing", "duplicate_rows"] }
     },
     {
       "id": "gate-per-channel",
@@ -130,31 +130,31 @@
       "id": "totals-ask-first",
       "start": "totals_per_group",
       "request": "Ask me for approval before the message is sent.",
-      "expect": { "has": ["approval", "deliver"] }
+      "expect": { "has": ["deliver"], "approved_first": ["deliver"] }
     },
     {
       "id": "totals-with-units",
       "start": "totals_per_group",
       "request": "Add the number of units per region to the totals and to the message.",
-      "expect": { "has": ["compute", "deliver"] }
+      "expect": { "mentions": { "units": ["compute", "transform"] }, "reads_more": ["deliver"] }
     },
     {
       "id": "report-about-discounts",
       "start": "checked_report",
       "request": "The report should be about discounts per product, not about revenue.",
-      "expect": { "has": ["analyse", "condition", "deliver"] }
+      "expect": { "has": ["condition", "deliver"], "mentions": { "discount": ["analyse"] } }
     },
     {
       "id": "report-always-ask",
       "start": "checked_report",
       "request": "Ask me before every report is sent, also when all of its figures are checked.",
-      "expect": { "has": ["analyse", "approval", "deliver"] }
+      "expect": { "has": ["analyse", "deliver"], "approved_first": ["deliver"] }
     },
     {
       "id": "rule-thirty-percent",
       "start": "rule_check",
       "request": "The rule is a discount of 30% or more.",
-      "expect": { "has": ["transform", "condition", "deliver"] }
+      "expect": { "has": ["condition", "deliver"], "set": [["high_discounts", "operations.0.filters.0.value", 30]] }
     },
     {
       "id": "weeks-to-months",

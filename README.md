@@ -124,8 +124,8 @@ new data before it is used" on the sample dataset, on a server that the check st
   drawn by dragging from one step to another, and the boxes place themselves.
   It saves by itself and has undo and redo. Before a workflow can be published, every problem is
   named at the field it belongs to: a step that can never run, a value that does not exist, a
-  missing connection. A value of an earlier step is chosen from a list that shows what the last run
-  gave, not typed from memory.
+  missing connection. It warns when a step runs whatever the condition before it decides. A value
+  of an earlier step is chosen from a list that shows what the last run gave, not typed from memory.
 - **The assistant** is a panel in the builder. You say what the workflow should do, and it answers
   with a proposal: the steps it would add, change and remove, shown against your draft. Nothing
   changes until you take the proposal, and Undo takes that back. Before you see it, the server has
@@ -345,12 +345,17 @@ writes, so the counts say which wordings the rules read, not how often a report 
 The assistant of the builder is tested with prepared replies in place of the model: that its edits
 are applied to the draft, that an address, a query, a connection and a set-up it wrote are thrown
 away, that a proposal is validated and tried on saved data before it is shown, and that its limits
-hold. No request of these tests went to the real model, so they say nothing about how good its
-proposals are. The measurement for that is prepared: `python -m scripts.check_assistant` has thirty
-written requests for drafts on the sample sales, sends the replies of the model through the code of
-the app, and counts the proposals that are valid, connected and pass the trial on the data. It
-replays replies that were recorded from the real model, and none is recorded yet, so it reports 0
-of 30. Recording them takes one request to the model per written request and one per repair.
+hold. No request of these tests goes to the real model, so they say nothing about how good its
+proposals are. `python -m scripts.check_assistant` measures that. It has thirty written requests for
+drafts on the sample sales, sends replies recorded from the real model through the code of the app,
+and counts the proposals that are valid, connected and pass the trial on the data, and apart from
+that those that have what the request names. Five of the thirty are recorded, from
+`openai/gpt-oss-120b` on 31 December 2026: four proposals that work and have what was asked, and an
+answer to a question, each after one request to the model. Five are too few for a rate, and one of
+them is not independent. In a first round its proposal said that a new condition leads to an
+approval, and it did not. The text for the model, the check of a proposal and this measurement were
+corrected for that, and all five were asked again. Recording takes one request to the model per
+written request and one per repair.
 
 Two further tests call the real Groq API and run only on request:
 `LIVE_GROQ_API_KEY=... pytest -m live`.
@@ -424,11 +429,12 @@ limits those tiers impose, and the upgrade path.
   server, and the analyst keeps no notes from one analysis to the next: what it should know every
   time belongs in the instructions. How closely the model follows instructions is not measured. The
   figure check does not depend on it.
-- **The proposals of the assistant are not measured.** Its tests use prepared replies in place of
-  the model, and no request of them went to the real one. What the server guarantees does not depend
-  on the model: a proposal is checked and tried before you see it, nothing changes until you take
-  it, and an address, a query, a connection and a set-up never come from the model. The assistant
-  does not explain a failed run, and it sees the names of your tables and columns but no rows.
+- **The proposals of the assistant are measured on five requests only** (see [Tests](#tests)). A
+  proposal can be valid, run on your data and still not be what you asked for, so read the steps, not
+  only the message above them. What the server guarantees does not depend on the model: a proposal is
+  checked and tried before you see it, nothing changes until you take it, and an address, a query, a
+  connection and a set-up never come from the model. The assistant does not explain a failed run,
+  and it sees the names of your tables and columns but no rows.
 - **No password reset or email verification.** There is no email provider.
 - **One dataset per analysis.** Joining datasets is not supported.
 - **Schedules wait for a sleeping server.** The free instance stops when nobody uses it, and
