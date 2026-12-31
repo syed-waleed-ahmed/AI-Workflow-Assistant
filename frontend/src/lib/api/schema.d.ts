@@ -222,6 +222,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/me/usage/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Usage History Of Account
+         * @description What the account did in the last days, counted from stored rows. Days are days in UTC.
+         */
+        get: operations["usage_history_of_account_api_v1_users_me_usage_history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/me/usage/history/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Usage History
+         * @description The days of the usage history as a CSV file.
+         */
+        get: operations["export_usage_history_api_v1_users_me_usage_history_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/me/delete": {
         parameters: {
             query?: never;
@@ -1025,6 +1065,27 @@ export interface components {
             type: "analyse";
             config: components["schemas"]["AnalyseConfig"];
         };
+        /**
+         * AnalysesUsed
+         * @description Analysis turns that ended in the period, whether a person or a workflow started them.
+         */
+        AnalysesUsed: {
+            /** Total */
+            total: number;
+            /** Completed */
+            completed: number;
+            /** Failed */
+            failed: number;
+            /** Cancelled */
+            cancelled: number;
+            /** Tool Calls */
+            tool_calls: number;
+            /**
+             * Median Duration Ms
+             * @description Of the completed turns; null without one.
+             */
+            median_duration_ms: number | null;
+        };
         /** AnalysisList */
         AnalysisList: {
             /** Items */
@@ -1462,6 +1523,20 @@ export interface components {
             message: string;
             connection: components["schemas"]["ConnectionOut"];
         };
+        /**
+         * CostEstimate
+         * @description Tokens times the prices that the operator configured. Not a bill.
+         */
+        CostEstimate: {
+            /** Amount */
+            amount: number;
+            /** Input Per Million */
+            input_per_million: number;
+            /** Cached Input Per Million */
+            cached_input_per_million: number;
+            /** Output Per Million */
+            output_per_million: number;
+        };
         /** CreateAnalysisRequest */
         CreateAnalysisRequest: {
             /**
@@ -1633,6 +1708,35 @@ export interface components {
              * @description A run starts when a dataset with exactly this name is uploaded.
              */
             dataset_name: string;
+        };
+        /**
+         * DayUsed
+         * @description One day in UTC. A day without activity is listed with zeros.
+         */
+        DayUsed: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Analyses */
+            analyses: number;
+            /** Analyses Failed */
+            analyses_failed: number;
+            /** Runs */
+            runs: number;
+            /** Runs Failed */
+            runs_failed: number;
+            /** Model Calls */
+            model_calls: number;
+            /** Model Calls Failed */
+            model_calls_failed: number;
+            /** Prompt Tokens */
+            prompt_tokens: number;
+            /** Cached Tokens */
+            cached_tokens: number;
+            /** Completion Tokens */
+            completion_tokens: number;
         };
         /** DecisionRequest */
         DecisionRequest: {
@@ -2053,6 +2157,32 @@ export interface components {
             created_at: string;
         };
         /**
+         * ModelUsed
+         * @description Requests to one AI model.
+         */
+        ModelUsed: {
+            /** Model */
+            model: string;
+            /** Calls */
+            calls: number;
+            /** Failed */
+            failed: number;
+            /**
+             * Prompt Tokens
+             * @description All tokens sent, the cached ones included.
+             */
+            prompt_tokens: number;
+            /** Cached Tokens */
+            cached_tokens: number;
+            /** Completion Tokens */
+            completion_tokens: number;
+            /**
+             * Median Duration Ms
+             * @description Of the requests that were answered; null without one.
+             */
+            median_duration_ms: number | null;
+        };
+        /**
          * Need
          * @description A step to wait for. After a condition, `branch` says on which outcome this step follows.
          */
@@ -2435,6 +2565,36 @@ export interface components {
             finished_at: string | null;
         };
         /**
+         * RunsUsed
+         * @description Workflow runs started in the period that are still stored.
+         */
+        RunsUsed: {
+            /** Total */
+            total: number;
+            /** Succeeded */
+            succeeded: number;
+            /** Failed */
+            failed: number;
+            /** Cancelled */
+            cancelled: number;
+            /** In Progress */
+            in_progress: number;
+            /**
+             * By Trigger
+             * @description Runs by what started them: manual, schedule, webhook or dataset.
+             */
+            by_trigger: {
+                [key: string]: number;
+            };
+            /**
+             * Complete
+             * @description False when the account has reached the number of runs that are kept, so that older runs of the period may have been deleted.
+             */
+            complete: boolean;
+            /** Runs Kept */
+            runs_kept: number;
+        };
+        /**
          * SaveWorkflowRequest
          * @description What is left out stays as it is.
          */
@@ -2698,6 +2858,28 @@ export interface components {
              * @description When the table that the step made is deleted. Known once the run has ended.
              */
             data_until?: string | null;
+        };
+        /**
+         * StepsUsed
+         * @description Steps of one kind that succeeded or failed in the runs of the period.
+         */
+        StepsUsed: {
+            /** Type */
+            type: string;
+            /** Ended */
+            ended: number;
+            /** Failed */
+            failed: number;
+            /**
+             * Further Attempts
+             * @description Attempts after the first one, over all these steps.
+             */
+            further_attempts: number;
+            /**
+             * Median Duration Ms
+             * @description From start to end, the time a step waited included.
+             */
+            median_duration_ms: number | null;
         };
         /** SuggestedQuestions */
         SuggestedQuestions: {
@@ -2978,6 +3160,34 @@ export interface components {
              */
             sheet: string;
         };
+        /** UsageHistoryOut */
+        UsageHistoryOut: {
+            /** Days */
+            days: number;
+            /**
+             * First Day
+             * Format: date
+             */
+            first_day: string;
+            /**
+             * Last Day
+             * Format: date
+             */
+            last_day: string;
+            analyses: components["schemas"]["AnalysesUsed"];
+            /** Models */
+            models: components["schemas"]["ModelUsed"][];
+            /** @description Null while this server has no workflows. */
+            runs: components["schemas"]["RunsUsed"] | null;
+            /** Steps */
+            steps: components["schemas"]["StepsUsed"][];
+            /** Workflows */
+            workflows: components["schemas"]["WorkflowUsed"][];
+            /** Daily */
+            daily: components["schemas"]["DayUsed"][];
+            /** @description Null unless the operator configured the prices of the model. */
+            cost: components["schemas"]["CostEstimate"] | null;
+        };
         /** UsageOut */
         UsageOut: {
             /** Analyses Available */
@@ -3247,6 +3457,34 @@ export interface components {
              */
             updated_at: string;
             last_run?: components["schemas"]["LastRun"] | null;
+        };
+        /** WorkflowUsed */
+        WorkflowUsed: {
+            /**
+             * Workflow Id
+             * Format: uuid
+             */
+            workflow_id: string;
+            /**
+             * Name
+             * @description As it was at the newest run of the period.
+             */
+            name: string;
+            /** Runs */
+            runs: number;
+            /** Succeeded */
+            succeeded: number;
+            /** Failed */
+            failed: number;
+            /** Cancelled */
+            cancelled: number;
+            /** In Progress */
+            in_progress: number;
+            /**
+             * Median Duration Ms
+             * @description Of the runs that succeeded, from start to end.
+             */
+            median_duration_ms: number | null;
         };
     };
     responses: never;
@@ -3521,6 +3759,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UsageOut"];
+                };
+            };
+        };
+    };
+    usage_history_of_account_api_v1_users_me_usage_history_get: {
+        parameters: {
+            query?: {
+                /** @description How many days back, today included. */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageHistoryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_usage_history_api_v1_users_me_usage_history_export_get: {
+        parameters: {
+            query?: {
+                /** @description How many days back, today included. */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One line for each day. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                    "text/csv": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

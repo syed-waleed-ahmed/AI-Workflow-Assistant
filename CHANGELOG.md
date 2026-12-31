@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- **A usage page.** What an account did in the last 7, 30 or 90 days: analyses by how they ended, workflow runs, and requests to the AI model with the tokens sent, taken from the cache and written. With workflows on, it also lists the runs of each workflow and the steps of each kind with their typical time. Everything is counted from stored rows: a period without activity shows no zeros, and the page says when older runs may no longer be counted. The days can be downloaded as a CSV file. The routes are `GET /api/v1/users/me/usage/history` and `/users/me/usage/history/export`.
+- An estimate of what the requests to the model cost, shown on the usage page when the operator sets `MODEL_PRICE_INPUT_PER_MILLION`, `MODEL_PRICE_CACHED_INPUT_PER_MILLION` and `MODEL_PRICE_OUTPUT_PER_MILLION`. Without all three there is no estimate.
+
 ## [2.0.0] - 2026-12-31
 
 ### Added: workflows

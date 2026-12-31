@@ -1,5 +1,6 @@
 import {
   Cable,
+  ChartColumn,
   CircleCheckBig,
   Database,
   LayoutDashboard,
@@ -32,6 +33,8 @@ const DATA: readonly NavItem[] = [
   { href: "/app/datasets", label: "Datasets", icon: Database },
   { href: "/app/analyses", label: "Analyses", icon: MessagesSquare, also: ["/app/reports"] },
 ];
+/** What the account did day by day. The limits of the account are on the settings page. */
+const USAGE: NavItem = { href: "/app/usage", label: "Usage", icon: ChartColumn };
 const SETTINGS: NavItem = { href: "/app/settings", label: "Settings", icon: Settings };
 const AUTOMATION: readonly NavItem[] = [
   { href: "/app/workflows", label: "Workflows", icon: Workflow },
@@ -45,8 +48,8 @@ const CONNECTIONS: NavItem = { href: "/app/connections", label: "Connections", i
 /** The sections of the app, in the groups and the order in which the navigation lists them. */
 export function navGroups(workflows: boolean): readonly (readonly NavItem[])[] {
   return workflows
-    ? [[DASHBOARD], AUTOMATION, DATA, [CONNECTIONS], [SETTINGS]]
-    : [[DASHBOARD, ...DATA, SETTINGS]];
+    ? [[DASHBOARD], AUTOMATION, DATA, [CONNECTIONS], [USAGE, SETTINGS]]
+    : [[DASHBOARD, ...DATA, USAGE, SETTINGS]];
 }
 
 /** Whether the page at `pathname` belongs to this section. */

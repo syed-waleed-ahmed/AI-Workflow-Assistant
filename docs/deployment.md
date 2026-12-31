@@ -224,6 +224,7 @@ The ones that matter in production:
 | `MAX_UPLOAD_MB`, `MAX_ROWS`, `FRAME_CACHE_MB`, `WORKER_CONCURRENCY` | Sized to the instance. |
 | `DAILY_ANALYSIS_LIMIT` | Per-user analyses per 24 hours. |
 | `DAILY_MODEL_CALL_LIMIT` | Requests to the model per 24 hours for all users together; 0 for no limit. |
+| `MODEL_PRICE_INPUT_PER_MILLION`, `MODEL_PRICE_CACHED_INPUT_PER_MILLION`, `MODEL_PRICE_OUTPUT_PER_MILLION` | What the provider charges for a million tokens, in US dollars. With all three set, the usage page shows an estimate of the cost; without them it shows none. |
 | `WORKFLOWS_ENABLED` | `true` switches workflows, connections and triggers on. Off by default. |
 | `CREDENTIALS_KEYS` | Fernet keys, separated by commas, for the sign-in details of connections and the signing secrets of webhook triggers. The first encrypts, all decrypt. |
 | `SCHEDULES_EXACT` | `true` on an instance that never sleeps. It only changes what the page of a trigger says. |

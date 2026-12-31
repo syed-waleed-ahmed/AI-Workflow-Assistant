@@ -312,6 +312,101 @@
         }
       }
     },
+    "/api/v1/users/me/usage/history": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Usage History Of Account",
+        "description": "What the account did in the last days, counted from stored rows. Days are days in UTC.",
+        "operationId": "usage_history_of_account_api_v1_users_me_usage_history_get",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 90,
+              "minimum": 1,
+              "description": "How many days back, today included.",
+              "default": 30,
+              "title": "Days"
+            },
+            "description": "How many days back, today included."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageHistoryOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users/me/usage/history/export": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Export Usage History",
+        "description": "The days of the usage history as a CSV file.",
+        "operationId": "export_usage_history_api_v1_users_me_usage_history_export_get",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 90,
+              "minimum": 1,
+              "description": "How many days back, today included.",
+              "default": 30,
+              "title": "Days"
+            },
+            "description": "How many days back, today included."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One line for each day.",
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "text/csv": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/users/me/delete": {
       "post": {
         "tags": [
@@ -2938,6 +3033,53 @@
         ],
         "title": "AnalyseStep"
       },
+      "AnalysesUsed": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "completed": {
+            "type": "integer",
+            "title": "Completed"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          },
+          "cancelled": {
+            "type": "integer",
+            "title": "Cancelled"
+          },
+          "tool_calls": {
+            "type": "integer",
+            "title": "Tool Calls"
+          },
+          "median_duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Duration Ms",
+            "description": "Of the completed turns; null without one."
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "completed",
+          "failed",
+          "cancelled",
+          "tool_calls",
+          "median_duration_ms"
+        ],
+        "title": "AnalysesUsed",
+        "description": "Analysis turns that ended in the period, whether a person or a workflow started them."
+      },
       "AnalysisList": {
         "properties": {
           "items": {
@@ -4119,6 +4261,35 @@
         ],
         "title": "ConnectionTest"
       },
+      "CostEstimate": {
+        "properties": {
+          "amount": {
+            "type": "number",
+            "title": "Amount"
+          },
+          "input_per_million": {
+            "type": "number",
+            "title": "Input Per Million"
+          },
+          "cached_input_per_million": {
+            "type": "number",
+            "title": "Cached Input Per Million"
+          },
+          "output_per_million": {
+            "type": "number",
+            "title": "Output Per Million"
+          }
+        },
+        "type": "object",
+        "required": [
+          "amount",
+          "input_per_million",
+          "cached_input_per_million",
+          "output_per_million"
+        ],
+        "title": "CostEstimate",
+        "description": "Tokens times the prices that the operator configured. Not a bill."
+      },
       "CreateAnalysisRequest": {
         "properties": {
           "dataset_id": {
@@ -4586,6 +4757,66 @@
           "dataset_name"
         ],
         "title": "DatasetTrigger"
+      },
+      "DayUsed": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "analyses": {
+            "type": "integer",
+            "title": "Analyses"
+          },
+          "analyses_failed": {
+            "type": "integer",
+            "title": "Analyses Failed"
+          },
+          "runs": {
+            "type": "integer",
+            "title": "Runs"
+          },
+          "runs_failed": {
+            "type": "integer",
+            "title": "Runs Failed"
+          },
+          "model_calls": {
+            "type": "integer",
+            "title": "Model Calls"
+          },
+          "model_calls_failed": {
+            "type": "integer",
+            "title": "Model Calls Failed"
+          },
+          "prompt_tokens": {
+            "type": "integer",
+            "title": "Prompt Tokens"
+          },
+          "cached_tokens": {
+            "type": "integer",
+            "title": "Cached Tokens"
+          },
+          "completion_tokens": {
+            "type": "integer",
+            "title": "Completion Tokens"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "analyses",
+          "analyses_failed",
+          "runs",
+          "runs_failed",
+          "model_calls",
+          "model_calls_failed",
+          "prompt_tokens",
+          "cached_tokens",
+          "completion_tokens"
+        ],
+        "title": "DayUsed",
+        "description": "One day in UTC. A day without activity is listed with zeros."
       },
       "DecisionRequest": {
         "properties": {
@@ -5655,6 +5886,59 @@
         ],
         "title": "MessageOut"
       },
+      "ModelUsed": {
+        "properties": {
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "calls": {
+            "type": "integer",
+            "title": "Calls"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          },
+          "prompt_tokens": {
+            "type": "integer",
+            "title": "Prompt Tokens",
+            "description": "All tokens sent, the cached ones included."
+          },
+          "cached_tokens": {
+            "type": "integer",
+            "title": "Cached Tokens"
+          },
+          "completion_tokens": {
+            "type": "integer",
+            "title": "Completion Tokens"
+          },
+          "median_duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Duration Ms",
+            "description": "Of the requests that were answered; null without one."
+          }
+        },
+        "type": "object",
+        "required": [
+          "model",
+          "calls",
+          "failed",
+          "prompt_tokens",
+          "cached_tokens",
+          "completion_tokens",
+          "median_duration_ms"
+        ],
+        "title": "ModelUsed",
+        "description": "Requests to one AI model."
+      },
       "Need": {
         "properties": {
           "step": {
@@ -6593,6 +6877,60 @@
         ],
         "title": "RunSummary"
       },
+      "RunsUsed": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "succeeded": {
+            "type": "integer",
+            "title": "Succeeded"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          },
+          "cancelled": {
+            "type": "integer",
+            "title": "Cancelled"
+          },
+          "in_progress": {
+            "type": "integer",
+            "title": "In Progress"
+          },
+          "by_trigger": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "By Trigger",
+            "description": "Runs by what started them: manual, schedule, webhook or dataset."
+          },
+          "complete": {
+            "type": "boolean",
+            "title": "Complete",
+            "description": "False when the account has reached the number of runs that are kept, so that older runs of the period may have been deleted."
+          },
+          "runs_kept": {
+            "type": "integer",
+            "title": "Runs Kept"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "succeeded",
+          "failed",
+          "cancelled",
+          "in_progress",
+          "by_trigger",
+          "complete",
+          "runs_kept"
+        ],
+        "title": "RunsUsed",
+        "description": "Workflow runs started in the period that are still stored."
+      },
       "SaveWorkflowRequest": {
         "properties": {
           "revision": {
@@ -7259,6 +7597,49 @@
           "output"
         ],
         "title": "StepRunOut"
+      },
+      "StepsUsed": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "ended": {
+            "type": "integer",
+            "title": "Ended"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          },
+          "further_attempts": {
+            "type": "integer",
+            "title": "Further Attempts",
+            "description": "Attempts after the first one, over all these steps."
+          },
+          "median_duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Duration Ms",
+            "description": "From start to end, the time a step waited included."
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "ended",
+          "failed",
+          "further_attempts",
+          "median_duration_ms"
+        ],
+        "title": "StepsUsed",
+        "description": "Steps of one kind that succeeded or failed in the runs of the period."
       },
       "SuggestedQuestions": {
         "properties": {
@@ -8037,6 +8418,91 @@
         "title": "UrlData",
         "description": "A CSV or Excel file on the web. Sign-in details belong in the connection, never in the address."
       },
+      "UsageHistoryOut": {
+        "properties": {
+          "days": {
+            "type": "integer",
+            "title": "Days"
+          },
+          "first_day": {
+            "type": "string",
+            "format": "date",
+            "title": "First Day"
+          },
+          "last_day": {
+            "type": "string",
+            "format": "date",
+            "title": "Last Day"
+          },
+          "analyses": {
+            "$ref": "#/components/schemas/AnalysesUsed"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/ModelUsed"
+            },
+            "type": "array",
+            "title": "Models"
+          },
+          "runs": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunsUsed"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null while this server has no workflows."
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/StepsUsed"
+            },
+            "type": "array",
+            "title": "Steps"
+          },
+          "workflows": {
+            "items": {
+              "$ref": "#/components/schemas/WorkflowUsed"
+            },
+            "type": "array",
+            "title": "Workflows"
+          },
+          "daily": {
+            "items": {
+              "$ref": "#/components/schemas/DayUsed"
+            },
+            "type": "array",
+            "title": "Daily"
+          },
+          "cost": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CostEstimate"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null unless the operator configured the prices of the model."
+          }
+        },
+        "type": "object",
+        "required": [
+          "days",
+          "first_day",
+          "last_day",
+          "analyses",
+          "models",
+          "runs",
+          "steps",
+          "workflows",
+          "daily",
+          "cost"
+        ],
+        "title": "UsageHistoryOut"
+      },
       "UsageOut": {
         "properties": {
           "analyses_available": {
@@ -8648,6 +9114,64 @@
           "updated_at"
         ],
         "title": "WorkflowSummary"
+      },
+      "WorkflowUsed": {
+        "properties": {
+          "workflow_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Workflow Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "As it was at the newest run of the period."
+          },
+          "runs": {
+            "type": "integer",
+            "title": "Runs"
+          },
+          "succeeded": {
+            "type": "integer",
+            "title": "Succeeded"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          },
+          "cancelled": {
+            "type": "integer",
+            "title": "Cancelled"
+          },
+          "in_progress": {
+            "type": "integer",
+            "title": "In Progress"
+          },
+          "median_duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Duration Ms",
+            "description": "Of the runs that succeeded, from start to end."
+          }
+        },
+        "type": "object",
+        "required": [
+          "workflow_id",
+          "name",
+          "runs",
+          "succeeded",
+          "failed",
+          "cancelled",
+          "in_progress",
+          "median_duration_ms"
+        ],
+        "title": "WorkflowUsed"
       }
     }
   }

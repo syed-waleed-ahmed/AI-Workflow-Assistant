@@ -31,3 +31,13 @@ export async function downloadReportExport(
   saveBlob(blob, name);
   return name;
 }
+
+/** Downloads the days of the usage history as a CSV file. */
+export async function downloadUsageHistory(days: number): Promise<string> {
+  const { blob, filename } = await apiFetchBlob("/users/me/usage/history/export", {
+    query: { days },
+  });
+  const name = filename ?? "usage.csv";
+  saveBlob(blob, name);
+  return name;
+}

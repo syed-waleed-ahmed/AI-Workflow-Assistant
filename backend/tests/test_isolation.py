@@ -136,6 +136,8 @@ def test_anonymous_requests_get_401_on_every_resource_route(alice_resources, ano
         "/approvals",
         "/connections",
         "/users/me/usage",
+        "/users/me/usage/history",
+        "/users/me/usage/history/export",
         "/auth/me",
     ):
         assert anon.get(path).status_code == 401

@@ -36,6 +36,15 @@ export function useUsage() {
   });
 }
 
+/** What the account did in the last `days` days. The figures of the period before stay while the next load. */
+export function useUsageHistory(days: number) {
+  return useQuery({
+    queryKey: queryKeys.usageHistory(days),
+    queryFn: () => usersApi.usageHistory(days),
+    placeholderData: keepPreviousData,
+  });
+}
+
 /** Starts a session with an empty cache, so nothing of an earlier account shows. */
 function useSessionStart<Credentials>(request: (credentials: Credentials) => Promise<User>) {
   const queryClient = useQueryClient();

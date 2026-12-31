@@ -480,6 +480,11 @@ and CSV (one evidence table).
   and tokens.
 - `usage_records` holds the same per-turn metrics for quotas and for answering "how long do
   analyses take, and how often do they fail?" with a SQL query. `model_calls` does so per request.
+- The usage page reads the same rows for one account (`services/usage_history.py`): turns from
+  `usage_records`, requests and tokens from `model_calls`, runs and steps from `workflow_runs` and
+  `step_runs`. It adds nothing up in advance and stores nothing, so its figures cannot drift from
+  the rows. A day is a day in UTC. Runs are deleted beyond the newest 500 of an account, and the
+  page says when that limit is reached.
 - `GET /health` (liveness) and `GET /ready` (database, storage, model key and, with workflows
   switched on, the keys for stored sign-in details), also under `/api/v1`.
 - Sentry is initialised when `SENTRY_DSN` is set. HTTP bodies, local variables, LLM prompts and

@@ -5,7 +5,7 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import field_validator, model_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _DEV_SECRET = "dev-only-secret-change-me"  # noqa: S105 - rejected outside development
@@ -52,6 +52,11 @@ class Settings(BaseSettings):
     # rejects any single request above its tokens-per-minute limit, so prompts are sized to fit.
     llm_request_token_budget: int = 7600
     llm_max_rate_limit_wait_seconds: int = 90
+    # What the provider charges for a million tokens, in US dollars. With all three set, the usage
+    # page shows an estimate of what the requests of an account cost; without them it shows none.
+    model_price_input_per_million: float | None = Field(default=None, ge=0)
+    model_price_cached_input_per_million: float | None = Field(default=None, ge=0)
+    model_price_output_per_million: float | None = Field(default=None, ge=0)
 
     # --- sessions ---
     session_ttl_hours: int = 24 * 7
@@ -108,6 +113,17 @@ class Settings(BaseSettings):
     rate_limit_auth_per_minute: int = 10
     rate_limit_api_per_minute: int = 240
     rate_limit_upload_per_minute: int = 10
+
+    @field_validator(
+        "model_price_input_per_million",
+        "model_price_cached_input_per_million",
+        "model_price_output_per_million",
+        mode="before",
+    )
+    @classmethod
+    def _no_price(cls, value: object) -> object:
+        # A variable that is set but left empty means that there is no price, not a start that fails.
+        return None if isinstance(value, str) and not value.strip() else value
 
     @field_validator("database_url")
     @classmethod

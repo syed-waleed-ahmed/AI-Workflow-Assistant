@@ -43,6 +43,10 @@ export function SettingsView() {
       >
         <UsageMeters />
         <UsageTotals />
+        <p className="mt-4 text-sm leading-6 text-muted-foreground">
+          <TextLink href="/app/usage">See what you used day by day</TextLink>: analyses, requests to
+          the AI model and tokens.
+        </p>
       </SettingsSection>
 
       <SettingsSection

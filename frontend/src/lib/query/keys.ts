@@ -3,6 +3,7 @@ import type { PageParams, RunParams } from "@/lib/api/endpoints";
 export const queryKeys = {
   me: ["me"] as const,
   usage: ["usage"] as const,
+  usageHistory: (days: number) => ["usage", "history", days] as const,
   datasetsAll: ["datasets"] as const,
   datasets: (params: PageParams) => ["datasets", "list", params] as const,
   dataset: (id: string) => ["datasets", "detail", id] as const,

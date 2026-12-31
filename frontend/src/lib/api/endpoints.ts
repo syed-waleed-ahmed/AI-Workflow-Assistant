@@ -28,6 +28,7 @@ import type {
   TriggerList,
   UploadTicket,
   Usage,
+  UsageHistory,
   User,
   Workflow,
   WorkflowDefinition,
@@ -57,6 +58,8 @@ export const usersApi = {
   changePassword: (body: { current_password: string; new_password: string }) =>
     apiFetch<void>("/users/me/password", { method: "POST", body }),
   usage: () => apiFetch<Usage>("/users/me/usage"),
+  usageHistory: (days: number) =>
+    apiFetch<UsageHistory>("/users/me/usage/history", { query: { days } }),
   deleteAccount: (body: { password: string }) =>
     apiFetch<void>("/users/me/delete", { method: "POST", body }),
 };

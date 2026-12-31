@@ -4,6 +4,7 @@ type Schemas = components["schemas"];
 
 export type User = Schemas["UserOut"];
 export type Usage = Schemas["UsageOut"];
+export type UsageHistory = Schemas["UsageHistoryOut"];
 
 export type DatasetSummary = Schemas["DatasetSummary"];
 export type Dataset = Schemas["DatasetOut"];

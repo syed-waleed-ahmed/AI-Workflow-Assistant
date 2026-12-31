@@ -54,6 +54,9 @@ sentence names. Figures that do not agree are listed in the report with the reas
 - **Reports.** Saved with the analysis that produced them; export as Markdown, PDF, Excel or CSV.
 - **Workflows.** Steps that get data, compute or analyse it, decide, wait for your approval and
   send a message. A schedule, a webhook or an upload can start them. See [Workflows](#workflows).
+- **Usage.** What your account did in the last 7, 30 or 90 days: analyses, workflow runs, requests
+  to the AI model and their tokens, by day and as totals, with a CSV file of the days. The figures
+  are counted from what is stored, so a period without activity shows none.
 - **Accounts.** Each user's datasets, analyses and reports are private to them.
 
 ### Analytical tools
@@ -342,7 +345,7 @@ Interactive documentation: `/docs` on the backend. The OpenAPI schema is committ
 | Method and path | Purpose |
 | --- | --- |
 | `POST /api/v1/auth/register` · `login` · `logout`, `GET /auth/me` | Accounts and sessions |
-| `PATCH /api/v1/users/me`, `POST /users/me/password`, `GET /users/me/usage`, `POST /users/me/delete` | Profile, usage, account deletion |
+| `PATCH /api/v1/users/me`, `POST /users/me/password`, `GET /users/me/usage`, `GET /users/me/usage/history`, `GET /users/me/usage/history/export`, `POST /users/me/delete` | Profile, limits, usage by day, account deletion |
 | `POST /api/v1/datasets`, `POST /datasets/upload-ticket`, `GET /datasets`, `GET /datasets/{id}`, `GET /datasets/{id}/preview`, `GET /datasets/{id}/suggestions`, `PATCH` / `DELETE /datasets/{id}` | Datasets |
 | `POST` / `GET /api/v1/analyses`, `POST /analyses/{id}/messages`, `GET /analyses/{id}/events`, `POST /analyses/{id}/cancel`, `GET` / `DELETE /analyses/{id}` | Analyses and follow-ups |
 | `GET /api/v1/reports`, `GET /reports/{id}`, `GET /reports/{id}/export?format=md\|pdf\|xlsx\|csv`, `DELETE /reports/{id}` | Reports and exports |
