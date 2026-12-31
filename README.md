@@ -304,13 +304,18 @@ three, before they were used for that, 3 of about 86 right figures were flagged 
 Two further tests call the real Groq API and run only on request:
 `LIVE_GROQ_API_KEY=... pytest -m live`.
 
-Three scripts check a running deployment. Each makes throwaway accounts and deletes them
+Four scripts check a running deployment. Each makes throwaway accounts and deletes them
 afterwards:
 
 - `backend/scripts/smoke_test.py --base-url <url>` walks the API journey.
 - `frontend/e2e/journey.mjs`, run as `BASE_URL=<url> npm run e2e`, drives the real UI in
   Chrome or Edge. It covers upload, a real analysis, the report, exports, both
   themes, phone-width layout and sign-out/sign-in, and saves screenshots.
+- `frontend/e2e/workflows.mjs`, run as `BASE_URL=<url> npm run e2e:workflows`, does the same for
+  the workflows, on an app that has them switched on. It makes a workflow from a template,
+  publishes and runs it, answers its approval, tests a draft that cannot be published yet, and
+  lets an upload start a run. It calls no model and sends no message, so CI runs it on every
+  pull request against the app built from source and keeps the screenshots.
 - `python -m scripts.check_memory --base-url <url>` (in `backend/`) sends oversized bodies, a file
   with 60,000 columns, 40 sign-ins and six large uploads at once. CI runs it against the container
   image with 512 MB of memory. It needs raised rate limits, so it is not for the live site.
