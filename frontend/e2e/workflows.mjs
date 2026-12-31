@@ -3,11 +3,12 @@
 //   BASE_URL=http://localhost:3000 BROWSER_PATH=/path/to/chrome npm run e2e:workflows
 //
 // Registers a throwaway account, loads the sample dataset, makes a workflow from a template,
-// looks at it as a canvas, publishes it, looks at its versions, runs it, answers its approval,
-// looks at the diagram of the run, tests a draft that cannot be published yet, lets an upload
-// start a run, and saves a set-up for the analyst. No step calls the model and no message is
-// sent, so the app needs no key for it. Screenshots go to e2e/output/. Exits non-zero if any
-// check fails.
+// looks at it as a canvas, publishes it, looks at its versions, opens the assistant, runs it,
+// answers its approval, looks at the diagram of the run, tests a draft that cannot be published
+// yet, lets an upload start a run, and saves a set-up for the analyst. No step calls the model
+// and no message is sent, so the app needs no key for it. The assistant is asked only on a
+// server without a model, to see how the page says that. Screenshots go to e2e/output/. Exits
+// non-zero if any check fails.
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DESKTOP, findBrowser, PHONE, Results, Session, sleep } from "./support.mjs";
@@ -19,6 +20,7 @@ const SAMPLE_NAME = "sample_sales";
 const QUALITY_GATE = "Check new data before it is used";
 const REVENUE_ALERT = "Alert when monthly revenue drops";
 const SETUP = "Monthly review";
+const REQUEST = "Stop the run when the data has no rows.";
 const ENDED = ["succeeded", "failed", "cancelled"];
 const AT_REST = ["waiting", ...ENDED];
 
@@ -200,6 +202,88 @@ async function lookAtTheVersions(session, workflow) {
   );
 }
 
+/** Whether the server has a model. Asked from here: without one the page would see a 503. */
+async function hasAModel() {
+  try {
+    const response = await fetch(`${BASE_URL}/api/v1/ready`);
+    return (await response.json())?.checks?.llm !== "not_configured";
+  } catch {
+    return true; // Not known, so nothing is asked.
+  }
+}
+
+/**
+ * The panel of the assistant: what it says before a request, and an example that is written into
+ * the field. On a server without a model one request is sent, and the page has to say in words
+ * why no answer came.
+ */
+async function lookAtTheAssistant(session, workflow) {
+  const dialog = '[role="dialog"]';
+  const route = `/workflows/${workflow.id}/assistant`;
+  const panelHas = (text, timeout = 15_000) =>
+    session.page.waitForFunction(
+      (selector, part) => document.querySelector(selector)?.textContent.includes(part),
+      { timeout },
+      dialog,
+      text,
+    );
+  const panelText = () => session.page.$eval(dialog, (element) => element.textContent);
+  const left = (text) => Number(/(\d+) of \d+ requests left in 24 hours\./.exec(text)?.[1] ?? NaN);
+
+  await session.page.locator(named("button", "Assistant")).click();
+  await session.page.waitForSelector(`${dialog} textarea`, { visible: true, timeout: 15_000 });
+  await panelHas("requests left in 24 hours.");
+  const opened = await panelText();
+  check(
+    "the assistant says how many requests are left and what goes to the model",
+    left(opened) > 0 && opened.includes("Rows of your data are not sent."),
+    `${left(opened)} left`,
+  );
+
+  await session.clickText(REQUEST, `${dialog} button`);
+  const written = await session.page.$eval(`${dialog} textarea`, (field) => field.value);
+  const sent = (await session.api(route)).body;
+  check(
+    "an example is written into the field and not sent",
+    written === REQUEST && sent?.items?.length === 0,
+    `${sent?.items?.length} requests`,
+  );
+  await session.screenshot("w02c-assistant", { fullPage: false });
+
+  if (await hasAModel()) {
+    console.log("  NOTE  the server has a model, so no request is sent to the assistant");
+  } else {
+    await session.clickText("Ask", `${dialog} button[type=submit]`);
+    const asked = await until(session, route, (body) => body.items?.[0]?.status === "failed");
+    await panelHas("Remove this request");
+    const failed = await panelText();
+    check(
+      "without a model the request fails with a sentence for a person",
+      asked?.items?.[0]?.error?.startsWith("The AI model is not set up on this server") &&
+        failed.includes(asked.items[0].error) &&
+        !failed.includes("GROQ"),
+      asked?.items?.[0]?.error ?? asked?.items?.[0]?.status,
+    );
+    await session.screenshot("w02d-assistant-no-model", { fullPage: false });
+    await session.clickText("Remove this request", `${dialog} button`);
+    const emptied = await until(session, route, (body) => body.items?.length === 0, 15_000);
+    await panelHas("For example");
+    const after = await panelText();
+    check(
+      "a removed request leaves the conversation and stays counted",
+      emptied?.items?.length === 0 && left(after) === left(opened) - 1,
+      `${emptied?.items?.length} requests, ${left(after)} left`,
+    );
+  }
+
+  await session.page.keyboard.press("Escape");
+  await session.page.waitForFunction(
+    (selector) => document.querySelector(selector) === null,
+    {},
+    dialog,
+  );
+}
+
 async function runTheQualityGate(session) {
   const id = await startFromTemplate(session, QUALITY_GATE, "w01-new-workflow");
   let workflow = (await session.api(`/workflows/${id}`)).body;
@@ -216,6 +300,7 @@ async function runTheQualityGate(session) {
   workflow = await until(session, `/workflows/${id}`, (body) => body.published_version === 1);
   check("publishing stores version 1", workflow?.published_version === 1);
   await lookAtTheVersions(session, workflow);
+  await lookAtTheAssistant(session, workflow);
   await session.page.locator(named("button", "Run")).click();
   const runId = await idInAddress(session, "/app/runs");
 

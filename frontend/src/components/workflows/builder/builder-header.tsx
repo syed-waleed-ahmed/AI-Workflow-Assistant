@@ -30,6 +30,8 @@ interface BuilderHeaderProps {
   busy: Busy;
   /** The button that opens the triggers of the workflow. It stands after "Run". */
   triggers?: ReactNode;
+  /** The button that opens the assistant, on a server that has one. It stands last. */
+  assistant?: ReactNode;
   /** The button that opens the published versions. It stands after what is said about them. */
   versions?: ReactNode;
   onName: (name: string) => void;
@@ -61,6 +63,7 @@ export function BuilderHeader({
   canRedo,
   busy,
   triggers,
+  assistant,
   versions,
   onName,
   onDescription,
@@ -171,6 +174,7 @@ export function BuilderHeader({
             </Button>
           )}
           {triggers}
+          {assistant}
         </div>
       </div>
       <div className="space-y-1 text-sm leading-6 text-muted-foreground">

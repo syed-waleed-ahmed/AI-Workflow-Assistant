@@ -6,11 +6,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/common/confirm-dialog";
 import { PageContainer } from "@/components/common/page-header";
+import { AssistantButton } from "@/components/workflows/assistant/assistant-button";
 import { TriggersButton } from "@/components/workflows/triggers/triggers-button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { StepNeed, StepOutput, Workflow, WorkflowStep } from "@/lib/api/types";
 import { pluralize } from "@/lib/format";
+import { useAssistantEnabled } from "@/lib/query/assistant-hooks";
 import { useLastOutputs, useSourceColumns } from "@/lib/query/builder-hooks";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { useStoredChoice } from "@/lib/use-stored-choice";
@@ -20,6 +22,7 @@ import type { SourceColumns } from "@/lib/workflows/columns";
 import { stepsIn, withStep, withSteps } from "@/lib/workflows/editing";
 import { connect, disconnect, inOrder, insertAfter, removeStep } from "@/lib/workflows/graph";
 import { countProblems, listProblems, type Listed } from "@/lib/workflows/problems";
+import { changesOf } from "@/lib/workflows/proposal";
 import { newStep, stepsOf } from "@/lib/workflows/steps";
 import { usersOf } from "@/lib/workflows/values";
 import { BuilderHeader, type Busy } from "./builder-header";
@@ -140,6 +143,7 @@ export function Builder({ workflow: read }: { workflow: Workflow }) {
   const editor = useDraft(workflow);
   const { draft, saver, saveState, edit, select } = editor;
   const beside = useMediaQuery(BESIDE);
+  const hasAssistant = useAssistantEnabled();
   const root = useRef<HTMLDivElement>(null);
   const [view, setView] = useStoredChoice<View>("awa.builder.view", VIEWS, "list");
   // On a narrow screen the list is the only view: a canvas needs room, and a pointer.
@@ -321,6 +325,27 @@ export function Builder({ workflow: read }: { workflow: Workflow }) {
                 }}
               />
             )
+          }
+          assistant={
+            hasAssistant ? (
+              <AssistantButton
+                workflowId={workflow.id}
+                definition={definition}
+                onTake={(proposal) => {
+                  const proposed = inOrder(stepsOf(proposal));
+                  // Shown afterwards: the first step that the proposal adds or changes.
+                  const first = changesOf(proposed, steps).find(({ kind }) => kind !== "removed");
+                  edit(
+                    (current) => ({ ...current, definition: proposal }),
+                    null,
+                    first?.step.id ?? proposed[0]?.id ?? null,
+                  );
+                  toast.message("The draft has the steps of the proposal now.", {
+                    description: "Undo brings back the steps it had before.",
+                  });
+                }}
+              />
+            ) : null
           }
           onName={(name) => edit((current) => ({ ...current, name }), "name")}
           onDescription={(description) =>
