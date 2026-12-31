@@ -1,7 +1,7 @@
 import { cva, type VariantProps } from "class-variance-authority";
 import { Loader2 } from "lucide-react";
 import { Slot } from "radix-ui";
-import type { ComponentProps } from "react";
+import type { ComponentProps, MouseEvent } from "react";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
@@ -32,9 +32,15 @@ const buttonVariants = cva(
 
 interface ButtonProps extends ComponentProps<"button">, VariantProps<typeof buttonVariants> {
   asChild?: boolean;
-  /** Shows a spinner and disables the button while an action is in flight. */
+  /**
+   * Shows a spinner while an action is in flight. The button does nothing until then, but it stays
+   * where the keyboard can reach it: a button that is switched off under the focus loses it.
+   */
   loading?: boolean;
 }
+
+/** A busy button neither acts nor submits its form, also when Enter is pressed in a field. */
+const ignore = (event: MouseEvent) => event.preventDefault();
 
 function Button({
   className,
@@ -45,12 +51,13 @@ function Button({
   disabled,
   children,
   type,
+  onClick,
   ...props
 }: ButtonProps) {
   const classes = cn(buttonVariants({ variant, size }), className);
   if (asChild) {
     return (
-      <Slot.Root className={classes} {...props}>
+      <Slot.Root className={classes} onClick={onClick} {...props}>
         {children}
       </Slot.Root>
     );
@@ -59,9 +66,11 @@ function Button({
     <button
       type={type ?? "button"}
       className={classes}
-      disabled={disabled || loading}
+      disabled={disabled}
+      aria-disabled={loading || undefined}
       aria-busy={loading || undefined}
       {...props}
+      onClick={loading ? ignore : onClick}
     >
       {loading ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
       {children}

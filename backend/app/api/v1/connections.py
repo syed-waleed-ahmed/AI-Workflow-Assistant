@@ -14,6 +14,8 @@ from app.schemas.connection import (
     ConnectionList,
     ConnectionOut,
     ConnectionTest,
+    ConnectionUse,
+    ConnectionUses,
     CreateConnectionRequest,
     SavedConnection,
 )
@@ -51,6 +53,23 @@ def change_connection(
     connection = store.get_connection(db, user.id, connection_id)
     store.change_connection(db, connection, name=payload.name, details=payload.details)
     return _saved(connection, payload.details)
+
+
+@router.get("/{connection_id}/uses", response_model=ConnectionUses)
+def connection_uses(connection_id: uuid.UUID, user: CurrentUser, db: DbSession) -> ConnectionUses:
+    """The workflows that would lose this connection, so that a person can see them before deleting it."""
+    uses = store.workflows_using(db, store.get_connection(db, user.id, connection_id))
+    return ConnectionUses(
+        workflows=[
+            ConnectionUse(
+                workflow_id=use.workflow.id,
+                name=use.workflow.name,
+                in_draft=use.in_draft,
+                in_published=use.in_published,
+            )
+            for use in uses
+        ]
+    )
 
 
 @router.delete("/{connection_id}", status_code=status.HTTP_204_NO_CONTENT)

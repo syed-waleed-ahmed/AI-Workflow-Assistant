@@ -99,7 +99,7 @@ describe("WorkflowsView", () => {
     await waitFor(() => expect(router.push).toHaveBeenCalledOnce());
     // The run has started. Its page is still on its way, and the list is still here.
     await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
-    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute("aria-disabled", "true");
     await user.click(button);
     expect(sent("POST")).toHaveLength(1);
 

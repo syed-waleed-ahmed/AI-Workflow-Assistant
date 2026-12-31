@@ -4,6 +4,7 @@ type Schemas = components["schemas"];
 
 export type User = Schemas["UserOut"];
 export type Usage = Schemas["UsageOut"];
+export type UsageHistory = Schemas["UsageHistoryOut"];
 
 export type DatasetSummary = Schemas["DatasetSummary"];
 export type Dataset = Schemas["DatasetOut"];
@@ -76,6 +77,7 @@ export type Connection = Schemas["ConnectionOut"];
 export type SavedConnection = Schemas["SavedConnection"];
 export type ConnectionList = Schemas["ConnectionList"];
 export type ConnectionTest = Schemas["ConnectionTest"];
+export type ConnectionUses = Schemas["ConnectionUses"];
 export type ConnectionKind = Connection["kind"];
 /** The sign-in details of one kind. The API takes them and never returns them. */
 export type ConnectionDetails = Schemas["CreateConnectionRequest"]["details"];

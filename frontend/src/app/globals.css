@@ -206,7 +206,7 @@
     outline-offset: 2px;
   }
 
-  button:not(:disabled),
+  button:not(:disabled):not([aria-disabled="true"]),
   [role="button"]:not([aria-disabled="true"]),
   summary {
     cursor: pointer;

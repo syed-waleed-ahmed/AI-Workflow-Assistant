@@ -47,12 +47,13 @@ function lookOf(step: StepRun): Look {
   }
 }
 
-export function StepBadge({ step }: { step: StepRun }) {
+/** How a step went. `short` is for the diagram, where the list beside it says what a step waits for. */
+export function StepBadge({ step, short = false }: { step: StepRun; short?: boolean }) {
   const { label, tone, icon: Icon } = lookOf(step);
   return (
     <Badge tone={tone}>
       <Icon className={step.status === "running" ? "animate-spin" : undefined} aria-hidden="true" />
-      {label}
+      {short && step.status === "waiting" ? "Waiting" : label}
     </Badge>
   );
 }

@@ -3,6 +3,7 @@ import type { PageParams, RunParams } from "@/lib/api/endpoints";
 export const queryKeys = {
   me: ["me"] as const,
   usage: ["usage"] as const,
+  usageHistory: (days: number) => ["usage", "history", days] as const,
   datasetsAll: ["datasets"] as const,
   datasets: (params: PageParams) => ["datasets", "list", params] as const,
   dataset: (id: string) => ["datasets", "detail", id] as const,
@@ -31,6 +32,7 @@ export const queryKeys = {
   runEvents: (id: string) => ["runs", "events", id] as const,
   approvals: ["approvals"] as const,
   connections: ["connections"] as const,
+  connectionUses: (id: string) => ["connections", id, "uses"] as const,
   /** Not below `connections`: reading the list again says nothing about it. */
   connectionsNotSetUp: ["connections-not-set-up"] as const,
 };

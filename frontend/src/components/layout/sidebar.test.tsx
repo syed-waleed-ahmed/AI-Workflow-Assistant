@@ -42,7 +42,7 @@ describe("Sidebar", () => {
       ["/app/workflows", "/app/runs", "/app/approvals"],
       ["/app/datasets", "/app/analyses"],
       ["/app/connections"],
-      ["/app/settings"],
+      ["/app/usage", "/app/settings"],
     ]);
     expect(screen.getByRole("link", { name: "Connections" })).toBeInTheDocument();
     expect(await axe(container)).toHaveNoViolations();
@@ -62,7 +62,7 @@ describe("Sidebar", () => {
     const api = serve(false);
     const { client } = renderWithClient(<Sidebar />);
     await waitFor(() => expect(client.isFetching()).toBe(0));
-    expect(names()).toEqual(["Dashboard", "Datasets", "Analyses", "Settings"]);
+    expect(names()).toEqual(["Dashboard", "Datasets", "Analyses", "Usage", "Settings"]);
     expect(screen.getByRole("navigation", { name: "Main" }).querySelectorAll("ul")).toHaveLength(1);
     expect(api.calls.some((call) => call.path === "/api/v1/approvals")).toBe(false);
   });

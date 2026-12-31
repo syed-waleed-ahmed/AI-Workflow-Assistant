@@ -14,6 +14,7 @@ import { formatInteger } from "@/lib/format";
 import {
   useConnections,
   useConnectionsNotSetUp,
+  useConnectionUses,
   useDeleteConnection,
 } from "@/lib/query/connection-hooks";
 import { useNow } from "@/lib/use-now";
@@ -22,6 +23,45 @@ import { ChangeConnectionDialog } from "./change-connection-dialog";
 import { ConnectionRow } from "./connection-row";
 import { NewConnectionDialog } from "./new-connection-dialog";
 import { NotSetUpNotice } from "./notice";
+
+const WITHOUT_NAMES =
+  "A workflow that uses this connection fails at that step until you choose another one there and publish the workflow again.";
+
+/** Which of its two forms a workflow has the connection in. Runs use the published one. */
+function whereUsed(use: { in_draft: boolean; in_published: boolean }): string {
+  if (use.in_draft && use.in_published) return "its published version and its draft";
+  return use.in_published ? "its published version" : "its draft, which is not published";
+}
+
+/** What deleting a connection means: the workflows that lose it, by name where the API says. */
+function WhatIsLost({ connection }: { connection: Connection }) {
+  const uses = useConnectionUses(connection.id);
+  if (uses.isPending) return <p>Looking for the workflows that use it…</p>;
+  // Without the names the warning still holds.
+  if (uses.isError) return <p>{WITHOUT_NAMES}</p>;
+  const { workflows } = uses.data;
+  if (workflows.length === 0) return <p>No workflow uses it.</p>;
+  const running = workflows.some((use) => use.in_published);
+  return (
+    <>
+      <p>
+        {workflows.length === 1 ? "One workflow uses it" : `${workflows.length} workflows use it`}:
+      </p>
+      <ul className="list-disc space-y-0.5 pl-5">
+        {workflows.map((use) => (
+          <li key={use.workflow_id}>
+            <span className="font-medium text-foreground">{use.name}</span>, in {whereUsed(use)}
+          </li>
+        ))}
+      </ul>
+      <p>
+        {running
+          ? "A run fails at the step with this connection until you choose another one there and publish the workflow again."
+          : "A draft cannot be published until its step has another connection."}
+      </p>
+    </>
+  );
+}
 
 /**
  * Every connection of the account, the newest first. The dialogs are on the page only while they
@@ -167,11 +207,13 @@ export function ConnectionsView() {
         onOpenChange={(open) => (open ? undefined : setDeleting(null))}
         title="Delete this connection?"
         description={
-          <>
-            <span className="font-medium text-foreground">{deleting?.name}</span> and its stored
-            sign-in details will be permanently deleted. A workflow that uses this connection fails
-            at that step until you choose another one there and publish the workflow again.
-          </>
+          <div className="space-y-2">
+            <p>
+              <span className="font-medium text-foreground">{deleting?.name}</span> and its stored
+              sign-in details will be permanently deleted.
+            </p>
+            {deleting ? <WhatIsLost connection={deleting} /> : null}
+          </div>
         }
         confirmLabel="Delete connection"
         pending={remove.isPending}

@@ -3,9 +3,10 @@
 //   BASE_URL=http://localhost:3000 BROWSER_PATH=/path/to/chrome npm run e2e:workflows
 //
 // Registers a throwaway account, loads the sample dataset, makes a workflow from a template,
-// publishes and runs it, answers its approval, tests a draft that cannot be published yet, and
-// lets an upload start a run. No step calls the model and no message is sent, so the app needs
-// no key for it. Screenshots go to e2e/output/. Exits non-zero if any check fails.
+// looks at it as a canvas, publishes and runs it, answers its approval, looks at the diagram of
+// the run, tests a draft that cannot be published yet, and lets an upload start a run. No step
+// calls the model and no message is sent, so the app needs no key for it. Screenshots go to
+// e2e/output/. Exits non-zero if any check fails.
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DESKTOP, findBrowser, PHONE, Results, Session, sleep } from "./support.mjs";
@@ -100,6 +101,80 @@ async function startFromTemplate(session, template, shot) {
   return id;
 }
 
+/** How many boxes of a canvas are cut off by its frame. */
+function boxesOutsideTheFrame(session) {
+  return session.page.evaluate(() => {
+    const frame = document.querySelector(".react-flow").getBoundingClientRect();
+    return [...document.querySelectorAll(".react-flow__node")].filter((node) => {
+      const box = node.getBoundingClientRect();
+      return (
+        box.left < frame.left ||
+        box.right > frame.right ||
+        box.top < frame.top ||
+        box.bottom > frame.bottom
+      );
+    }).length;
+  });
+}
+
+/** The builder shows the same steps as boxes and lines, and a box leads to the settings of its step. */
+async function lookAtTheCanvas(session, workflow) {
+  const steps = workflow.definition.steps;
+  await session.page.locator(named("button", "Canvas")).click();
+  await session.page.waitForSelector(named("region", `Steps of ${workflow.name}`), {
+    timeout: 30_000,
+  });
+  await session.page.waitForSelector(".react-flow__node", { timeout: 30_000 });
+  await sleep(800); // the picture is fitted into its frame
+  const boxes = await session.count(".react-flow__node");
+  const lines = await session.count(".react-flow__edge");
+  const connections = steps.reduce((sum, step) => sum + (step.needs ?? []).length, 0);
+  check(
+    "the canvas draws a box for every step and a line for every connection",
+    boxes === steps.length && lines === connections,
+    `${boxes} boxes for ${steps.length} steps, ${lines} lines for ${connections} connections`,
+  );
+  const outside = await boxesOutsideTheFrame(session);
+  check("every box of the canvas is inside its frame", outside === 0, `${outside} cut off`);
+
+  const last = steps.at(-1);
+  await session.page.locator(`.react-flow__node[data-id="${last.id}"]`).click();
+  const shown = await session.page
+    .waitForSelector(named("heading", last.name), { timeout: 10_000 })
+    .then(() => true)
+    .catch(() => false);
+  check("choosing a box shows the settings of its step", shown, last.name);
+  await session.screenshot("w02b-builder-canvas", { fullPage: false });
+
+  await session.page.locator(named("button", "List")).click();
+  await session.page.waitForSelector(named("region", "Steps"), { timeout: 10_000 });
+}
+
+/** The page of a run draws its steps beside the list, each with how it went. */
+async function lookAtTheDiagram(session, run) {
+  await session.page.locator(named("button", "Diagram")).click();
+  await session.page.waitForSelector(named("region", "Diagram of the steps"), { timeout: 30_000 });
+  await session.page.waitForSelector(".react-flow__node", { timeout: 30_000 });
+  await sleep(800);
+  const drawn = await session.page.$$eval(".react-flow__node", (nodes) =>
+    nodes.map((node) => node.innerText.replace(/\s+/g, " ")),
+  );
+  check(
+    "the diagram of the run shows every step with how it went",
+    drawn.length === run.steps.length && drawn.every((text) => /Done|Approved|Skipped/.test(text)),
+    drawn.join(" | "),
+  );
+  const outside = await boxesOutsideTheFrame(session);
+  check("every box of the diagram is inside its frame", outside === 0, `${outside} cut off`);
+  await session.screenshot("w05b-run-diagram", { fullPage: false });
+
+  const step = stepOf(run, "by_region");
+  await session.page.locator('.react-flow__node[data-id="by_region"]').click();
+  const focused = await session.page.evaluate(() => document.activeElement?.textContent ?? "");
+  check("choosing a box goes to that step in the list", focused === step?.name, focused);
+  await session.page.locator(named("button", "Diagram")).click();
+}
+
 async function runTheQualityGate(session) {
   const id = await startFromTemplate(session, QUALITY_GATE, "w01-new-workflow");
   let workflow = (await session.api(`/workflows/${id}`)).body;
@@ -110,6 +185,7 @@ async function runTheQualityGate(session) {
   );
   await sleep(600);
   await session.screenshot("w02-builder");
+  await lookAtTheCanvas(session, workflow);
 
   await session.page.locator(named("button", "Publish")).click();
   workflow = await until(session, `/workflows/${id}`, (body) => body.published_version === 1);
@@ -159,6 +235,7 @@ async function runTheQualityGate(session) {
     text.slice(0, 200),
   );
   await session.screenshot("w05-run-completed");
+  await lookAtTheDiagram(session, run);
   return { id, runId };
 }
 

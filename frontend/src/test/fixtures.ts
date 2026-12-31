@@ -10,6 +10,7 @@ import type {
   Report,
   ReportContent,
   Usage,
+  UsageHistory,
   User,
 } from "@/lib/api/types";
 
@@ -33,6 +34,7 @@ export const user: User = {
   name: "Ada Lovelace",
   created_at: "2026-11-01T09:00:00Z",
   workflows_enabled: true,
+  connections_ready: true,
 };
 
 export const usage: Usage = {
@@ -51,6 +53,121 @@ export const usage: Usage = {
   max_rows: 250_000,
   max_columns: 200,
 };
+
+const NO_USE = {
+  analyses: 0,
+  analyses_failed: 0,
+  runs: 0,
+  runs_failed: 0,
+  model_calls: 0,
+  model_calls_failed: 0,
+  prompt_tokens: 0,
+  cached_tokens: 0,
+  completion_tokens: 0,
+};
+
+/** Three days of an account that analysed, ran workflows and has one quiet day. */
+export function usageHistory(overrides: Partial<UsageHistory> = {}): UsageHistory {
+  return {
+    days: 30,
+    first_day: "2026-12-29",
+    last_day: "2026-12-31",
+    analyses: {
+      total: 6,
+      completed: 4,
+      failed: 1,
+      cancelled: 1,
+      tool_calls: 31,
+      median_duration_ms: 52_000,
+    },
+    models: [
+      {
+        model: "openai/gpt-oss-120b",
+        calls: 19,
+        failed: 2,
+        prompt_tokens: 58_000,
+        cached_tokens: 12_500,
+        completion_tokens: 9_000,
+        median_duration_ms: 2_300,
+      },
+      {
+        model: "openai/gpt-oss-20b",
+        calls: 2,
+        failed: 0,
+        prompt_tokens: 3_000,
+        cached_tokens: 0,
+        completion_tokens: 400,
+        median_duration_ms: 940,
+      },
+    ],
+    runs: {
+      total: 7,
+      succeeded: 4,
+      failed: 1,
+      cancelled: 1,
+      in_progress: 1,
+      by_trigger: { manual: 3, schedule: 4 },
+      complete: true,
+      runs_kept: 500,
+    },
+    steps: [
+      { type: "get_data", ended: 6, failed: 1, further_attempts: 2, median_duration_ms: 1_800 },
+      { type: "analyse", ended: 4, failed: 0, further_attempts: 0, median_duration_ms: 48_000 },
+      { type: "approval", ended: 2, failed: 0, further_attempts: 0, median_duration_ms: 3_723_000 },
+    ],
+    workflows: [
+      {
+        workflow_id: "77777777-7777-4777-8777-777777777777",
+        name: "Weekly sales report",
+        runs: 5,
+        succeeded: 3,
+        failed: 1,
+        cancelled: 0,
+        in_progress: 1,
+        median_duration_ms: 65_000,
+      },
+      {
+        workflow_id: "88888888-8888-4888-8888-888888888888",
+        name: "Revenue alert",
+        runs: 2,
+        succeeded: 1,
+        failed: 0,
+        cancelled: 1,
+        in_progress: 0,
+        median_duration_ms: null,
+      },
+    ],
+    daily: [
+      { day: "2026-12-29", ...NO_USE },
+      {
+        day: "2026-12-30",
+        analyses: 3,
+        analyses_failed: 1,
+        runs: 4,
+        runs_failed: 1,
+        model_calls: 14,
+        model_calls_failed: 2,
+        prompt_tokens: 41_000,
+        cached_tokens: 8_500,
+        completion_tokens: 6_400,
+      },
+      {
+        day: "2026-12-31",
+        analyses: 3,
+        analyses_failed: 0,
+        runs: 3,
+        runs_failed: 0,
+        model_calls: 7,
+        model_calls_failed: 0,
+        prompt_tokens: 20_000,
+        cached_tokens: 4_000,
+        completion_tokens: 3_000,
+      },
+    ],
+    cost: null,
+    ...overrides,
+  };
+}
 
 export const datasetSummary: DatasetSummary = {
   id: "11111111-1111-4111-8111-111111111111",

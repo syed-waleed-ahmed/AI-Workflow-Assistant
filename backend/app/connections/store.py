@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import logging
 import uuid
-from typing import NamedTuple
+from collections.abc import Mapping
+from typing import Any, NamedTuple
 
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
@@ -17,7 +18,7 @@ from app.core.capacity import Gate
 from app.core.config import get_settings
 from app.core.db import count_rows, lock_row, utcnow
 from app.core.exceptions import NotFoundError, QuotaExceededError, ServiceUnavailableError, UnprocessableError
-from app.models import Connection, Trigger, User
+from app.models import Connection, Trigger, User, Workflow, WorkflowVersion
 from app.workflows.definition import ConnectionKind
 from app.workflows.errors import StepError, TransientError
 
@@ -124,6 +125,40 @@ def change_connection(db: Session, connection: Connection, *, name: str | None, 
     connection.updated_at = utcnow()
     db.commit()
     return connection
+
+
+class Use(NamedTuple):
+    workflow: Workflow
+    in_draft: bool
+    in_published: bool
+
+
+def _names(definition: object, connection_id: uuid.UUID) -> bool:
+    """Whether a stored definition has a step with this connection. A draft is stored as it was sent."""
+    steps = definition.get("steps") if isinstance(definition, Mapping) else None
+    for step in steps if isinstance(steps, list) else []:
+        config: Any = step.get("config") if isinstance(step, Mapping) else None
+        if isinstance(config, Mapping) and str(config.get("connection_id", "")).lower() == str(connection_id):
+            return True
+    return False
+
+
+def workflows_using(db: Session, connection: Connection) -> list[Use]:
+    """The owner's workflows that have a step with this connection, in the draft or in what runs use."""
+    owned = Workflow.user_id == connection.user_id
+    running = (Workflow.id == WorkflowVersion.workflow_id) & (Workflow.published_version == WorkflowVersion.number)
+    published = {
+        row.workflow_id: row.definition
+        for row in db.execute(
+            select(WorkflowVersion.workflow_id, WorkflowVersion.definition).join(Workflow, running).where(owned)
+        )
+    }
+    uses = []
+    for workflow in db.scalars(select(Workflow).where(owned).order_by(Workflow.name, Workflow.id)):
+        use = Use(workflow, _names(workflow.draft, connection.id), _names(published.get(workflow.id), connection.id))
+        if use.in_draft or use.in_published:
+            uses.append(use)
+    return uses
 
 
 def delete_connection(db: Session, connection: Connection) -> None:

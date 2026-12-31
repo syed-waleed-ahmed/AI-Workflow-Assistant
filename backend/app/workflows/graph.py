@@ -39,18 +39,20 @@ def ancestors(links: Mapping[str, Iterable[str]]) -> dict[str, frozenset[str]]:
 def in_order(steps: Iterable[Step]) -> list[Step]:
     """The steps with every step after all those it waits for.
 
+    Where the connections leave the order open, the order of the list counts. The builder puts its
+    list of steps in the same order (`inOrder` in the frontend), so a step has one number everywhere.
+
     Raises `ValueError` when there is no such order: validation refuses these definitions, so the
     caller has skipped it.
     """
-    steps = list(steps)
+    waiting = list(steps)
     placed: set[str] = set()
     ordered: list[Step] = []
-    waiting = steps
     while waiting:
-        ready = [step for step in waiting if all(need.step in placed for need in step.needs)]
-        if not ready:
+        ready = next((step for step in waiting if all(need.step in placed for need in step.needs)), None)
+        if ready is None:
             raise ValueError(f"Steps wait for each other or for a step that does not exist: {waiting[0].id}")
-        ordered += ready
-        placed.update(step.id for step in ready)
-        waiting = [step for step in waiting if step.id not in placed]
+        ordered.append(ready)
+        placed.add(ready.id)
+        waiting = [step for step in waiting if step is not ready]
     return ordered

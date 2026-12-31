@@ -389,5 +389,9 @@ def test_own_data_needs_no_approval():
 def test_steps_are_put_in_order_and_loops_are_refused():
     definition = workflow(approval("c", "b"), approval("b", "a"), approval("a"))
     assert [item.id for item in in_order(definition.steps)] == ["a", "b", "c"]
+    # Where nothing decides between two steps, the one added first comes first, one step at a time:
+    # "c" follows the step it waits for and does not fall behind "d", which was added after it.
+    open_order = workflow(approval("a"), approval("c", "b"), approval("b", "a"), approval("d", "a"))
+    assert [item.id for item in in_order(open_order.steps)] == ["a", "b", "c", "d"]
     with pytest.raises(ValueError, match="wait for each other"):
         in_order(workflow(approval("a", "b"), approval("b", "a")).steps)

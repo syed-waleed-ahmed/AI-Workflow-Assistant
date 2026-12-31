@@ -61,6 +61,17 @@ class ConnectionList(BaseModel):
     total: int
 
 
+class ConnectionUse(BaseModel):
+    workflow_id: uuid.UUID
+    name: str
+    in_draft: bool
+    in_published: bool = Field(description="Whether the published version, which runs use, has a step with it.")
+
+
+class ConnectionUses(BaseModel):
+    workflows: list[ConnectionUse] = Field(description="The owner's workflows that have a step with this connection.")
+
+
 class ConnectionTest(BaseModel):
     ok: bool
     message: str = Field(description="What works, or what does not. No message was sent to find out.")

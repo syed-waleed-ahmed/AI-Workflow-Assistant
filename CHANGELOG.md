@@ -6,6 +6,22 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-31
+
+### Added
+
+- **A usage page.** What an account did in the last 7, 30 or 90 days: analyses by how they ended, workflow runs, and requests to the AI model with the tokens sent, taken from the cache and written. With workflows on, it also lists the runs of each workflow and the steps of each kind with their typical time. Everything is counted from stored rows: a period without activity shows no zeros, and the page says when older runs may no longer be counted. The days can be downloaded as a CSV file. The routes are `GET /api/v1/users/me/usage/history` and `/users/me/usage/history/export`.
+- An estimate of what the requests to the model cost, shown on the usage page when the operator sets `MODEL_PRICE_INPUT_PER_MILLION`, `MODEL_PRICE_CACHED_INPUT_PER_MILLION` and `MODEL_PRICE_OUTPUT_PER_MILLION`. Without all three there is no estimate.
+- **A canvas in the builder.** On a wide screen the steps of a workflow can be shown as boxes with lines between them instead of a list. A line means "runs after": it is drawn by dragging from the dot under a step to another step, a condition has one dot for yes and one for no, and a chosen line can be removed. A line that would close a circle cannot be drawn. The boxes place themselves from the connections, so there is nothing to arrange and no layout is stored. The list stays the view for the keyboard and for a narrow screen, and the browser remembers which view was chosen.
+- **A diagram on the page of a run.** On a wide screen a diagram can stand beside the list of steps: which step ran after which, how each of them went, and the steps that were left out, drawn dashed. Choosing a box goes to that step in the list.
+- The question before a connection is deleted names the workflows that have a step with it, and says for each whether that is the published version, which runs use, or only the draft. It says so too when no workflow uses the connection. The route is `GET /api/v1/connections/{id}/uses`.
+- On a server without `CREDENTIALS_KEYS`, the connections page says so as soon as it opens. Before, a person learned it only when a filled-in form was refused. `GET /api/v1/auth/me` has `connections_ready` for this.
+
+### Fixed
+
+- A run lists its steps in the order in which they run, with the numbers that the builder gives them. Before, a run listed them in the order in which they had been added, so a step that was connected behind a later one stood above the step it waits for. Runs that exist keep their order.
+- A button keeps the keyboard focus while its action runs. Before, it was switched off for that time, and whoever had pressed it from the keyboard lost their place on the page. A busy button still does nothing when it is pressed again, and does not send its form a second time.
+
 ## [2.0.0] - 2026-12-31
 
 ### Added: workflows
@@ -270,7 +286,8 @@ First release: the command-line demo became a web application for several users.
 - A check of the figures in a report against the computations behind them, with links from the claims to their evidence.
 - Export as Markdown, PDF, Excel or CSV, accounts, follow-up questions, light and dark themes, and phone layouts.
 
-[Unreleased]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v2.1.0...HEAD
+[2.1.0]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v1.3.3...v2.0.0
 [1.3.3]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v1.3.2...v1.3.3
 [1.3.2]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v1.3.1...v1.3.2

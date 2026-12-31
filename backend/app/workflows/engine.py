@@ -43,7 +43,7 @@ from app.utils.plain_text import without_control_characters
 from app.workers.lease import Lease
 from app.workflows import pause, planning
 from app.workflows.definition import WorkflowDefinition, input_of
-from app.workflows.graph import ancestors, parents
+from app.workflows.graph import ancestors, in_order, parents
 from app.workflows.values import References, StepOutput, report_values
 
 logger = logging.getLogger(__name__)
@@ -323,7 +323,8 @@ def create_run(
     )
     db.add(run)
     db.flush()
-    for position, step in enumerate(definition.steps):
+    # Listed in the order in which they run, whatever the order in which they were added.
+    for position, step in enumerate(in_order(definition.steps)):
         db.add(
             StepRun(run_id=run.id, user_id=user_id, step_id=step.id, position=position, name=step.name, type=step.type)
         )

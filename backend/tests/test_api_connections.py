@@ -150,11 +150,14 @@ def test_the_number_of_connections_is_limited(alice, bob, settings):
 
 
 def test_without_keys_nothing_is_stored(alice, settings):
+    assert alice.get("/auth/me").json()["connections_ready"] is True
     for value in ("", "not a key"):
         settings.credentials_keys = value
         refused = alice.post("/connections", json={"name": "x", "details": DETAILS["slack"]})
         assert refused.status_code == 503
         assert refused.json()["error"]["code"] == "connections_not_configured"
+        # The page can say so before anybody has typed a password into its form.
+        assert alice.get("/auth/me").json()["connections_ready"] is False
     assert alice.get("/connections").json()["total"] == 0
 
 
@@ -419,6 +422,37 @@ def test_a_run_whose_message_has_an_unknown_end(alice, internet):
     assert run["status"] == "failed"
     with session_scope() as db:
         assert db.scalars(select(Delivery)).one().status == "unknown"
+
+
+def test_a_connection_names_the_workflows_that_use_it(alice, bob):
+    source, target, spare = create(alice, "http", "Files"), create(alice, "slack"), create(alice, "slack", "Spare")
+
+    def uses(connection: dict) -> list[dict]:
+        return alice.get(f"/connections/{connection['id']}/uses").json()["workflows"]
+
+    assert uses(source) == []
+
+    steps = report_steps(source, target, "slack")
+    report = alice.post("/workflows", json={"name": "Report", "definition": {"steps": steps}}).json()
+    drafted = {"workflow_id": report["id"], "name": "Report", "in_draft": True, "in_published": False}
+    assert uses(source) == [drafted] and uses(target) == [drafted] and uses(spare) == []
+
+    assert alice.post(f"/workflows/{report['id']}/publish", json={"revision": 1}).status_code == 200
+    assert uses(target) == [{**drafted, "in_published": True}]
+
+    # The draft gets another connection for its message. Runs still use the published version.
+    steps[2]["config"]["connection_id"] = spare["id"]
+    saved = alice.patch(f"/workflows/{report['id']}", json={"revision": 1, "definition": {"steps": steps}})
+    assert saved.status_code == 200, saved.text
+    assert uses(target) == [{**drafted, "in_draft": False, "in_published": True}]
+    assert uses(spare) == [drafted]
+
+    # In the order of their names, and never the workflows or the connections of somebody else.
+    alice.post("/workflows", json={"name": "Alert", "definition": {"steps": steps}})
+    assert [use["name"] for use in uses(source)] == ["Alert", "Report"]
+    assert bob.get(f"/connections/{source['id']}/uses").status_code == 404
+    theirs = create(bob, "http", "Files")
+    assert bob.get(f"/connections/{theirs['id']}/uses").json() == {"workflows": []}
 
 
 def test_a_deleted_connection_fails_its_step(alice, internet):

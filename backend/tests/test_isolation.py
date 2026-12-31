@@ -93,6 +93,7 @@ def cross_user_requests(ids: dict[str, str]) -> list[tuple[str, str, dict | None
         ("DELETE", f"/runs/{run}", None, None),
         ("POST", f"/approvals/{waiting}", {"decision": "approve"}, None),
         ("PATCH", f"/connections/{c}", {"name": "stolen", "details": DETAILS["slack"]}, None),
+        ("GET", f"/connections/{c}/uses", None, None),
         ("DELETE", f"/connections/{c}", None, None),
         ("POST", f"/connections/{c}/test", None, None),
         ("GET", f"/workflows/{w}/triggers", None, None),
@@ -136,6 +137,8 @@ def test_anonymous_requests_get_401_on_every_resource_route(alice_resources, ano
         "/approvals",
         "/connections",
         "/users/me/usage",
+        "/users/me/usage/history",
+        "/users/me/usage/history/export",
         "/auth/me",
     ):
         assert anon.get(path).status_code == 401

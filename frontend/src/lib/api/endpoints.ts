@@ -8,6 +8,7 @@ import type {
   ConnectionDetails,
   ConnectionList,
   ConnectionTest,
+  ConnectionUses,
   CreatedTrigger,
   Dataset,
   DatasetList,
@@ -28,6 +29,7 @@ import type {
   TriggerList,
   UploadTicket,
   Usage,
+  UsageHistory,
   User,
   Workflow,
   WorkflowDefinition,
@@ -57,6 +59,8 @@ export const usersApi = {
   changePassword: (body: { current_password: string; new_password: string }) =>
     apiFetch<void>("/users/me/password", { method: "POST", body }),
   usage: () => apiFetch<Usage>("/users/me/usage"),
+  usageHistory: (days: number) =>
+    apiFetch<UsageHistory>("/users/me/usage/history", { query: { days } }),
   deleteAccount: (body: { password: string }) =>
     apiFetch<void>("/users/me/delete", { method: "POST", body }),
 };
@@ -169,6 +173,8 @@ export const connectionsApi = {
   /** Tries the connection out. Nobody gets a message from it. */
   test: (connectionId: string) =>
     apiFetch<ConnectionTest>(`/connections/${id(connectionId)}/test`, { method: "POST" }),
+  /** The workflows that have a step with this connection, in their draft or in what runs use. */
+  uses: (connectionId: string) => apiFetch<ConnectionUses>(`/connections/${id(connectionId)}/uses`),
   remove: (connectionId: string) =>
     apiFetch<void>(`/connections/${id(connectionId)}`, { method: "DELETE" }),
 };
