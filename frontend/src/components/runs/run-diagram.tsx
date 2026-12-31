@@ -4,6 +4,8 @@ import dynamic from "next/dynamic";
 import { useCallback, useMemo } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Run, WorkflowStep } from "@/lib/api/types";
+import { edgeId } from "@/lib/workflows/canvas";
+import { needsOf } from "@/lib/workflows/graph";
 import { StepBadge } from "./step-badge";
 
 /** Drawn in the browser only, and loaded when someone asks for it: most visits never do. */
@@ -40,6 +42,24 @@ export function RunDiagram({ run, chosen, onChoose }: RunDiagramProps) {
     () => new Set(runs.filter((step) => step.status === "skipped").map((step) => step.step_id)),
     [runs],
   );
+  // The way of the answer that a condition did not give, and every way out of a step that never
+  // ran. A step can still run after such a way when another one leads to it.
+  const notTaken = useMemo(() => {
+    const state = new Map(runs.map((step) => [step.step_id, step]));
+    return new Set(
+      steps.flatMap((step) =>
+        needsOf(step)
+          .filter((need) => {
+            const before = state.get(need.step);
+            if (!before) return false;
+            if (before.status === "skipped") return true;
+            const answer = before.output?.branch;
+            return Boolean(need.branch && answer) && need.branch !== answer;
+          })
+          .map((need) => edgeId(need.step, step.id)),
+      ),
+    );
+  }, [steps, runs]);
   const badge = useCallback(
     (step: WorkflowStep) => {
       const state = runs.find((item) => item.step_id === step.id);
@@ -56,6 +76,7 @@ export function RunDiagram({ run, chosen, onChoose }: RunDiagramProps) {
       badge={badge}
       numbers={numbers}
       faded={leftOut}
+      fadedLines={notTaken}
       stepHint="Press Enter or Space to go to this step in the list of steps."
     />
   );

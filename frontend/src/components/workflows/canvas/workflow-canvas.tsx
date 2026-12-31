@@ -3,13 +3,16 @@
 import "@xyflow/react/dist/style.css";
 import {
   Background,
+  BaseEdge,
   Controls,
   Handle,
   MarkerType,
   Panel,
   Position,
   ReactFlow,
+  useUpdateNodeInternals,
   type Edge,
+  type EdgeProps,
   type Node,
   type NodeProps,
   type ReactFlowInstance,
@@ -19,7 +22,16 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import { Button } from "@/components/ui/button";
 import type { StepNeed, WorkflowStep } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
-import { layoutSteps, needFor, NODE_HEIGHT, NODE_WIDTH } from "@/lib/workflows/canvas";
+import {
+  END_AT,
+  layoutSteps,
+  needFor,
+  NODE_HEIGHT,
+  NODE_WIDTH,
+  pathThrough,
+  type Point,
+  type Side,
+} from "@/lib/workflows/canvas";
 import { STEP_INFO } from "@/lib/workflows/steps";
 
 interface StepData extends Record<string, unknown> {
@@ -30,9 +42,20 @@ interface StepData extends Record<string, unknown> {
   editable: boolean;
   /** Whether the step is drawn as one that was left out. */
   faded: boolean;
+  /** For a condition: the side of its end for "yes". */
+  yesSide: Side;
 }
 
 type StepNode = Node<StepData, "step">;
+
+interface LineData extends Record<string, unknown> {
+  /** The corners of the line, as the layout worked them out. */
+  points: Point[];
+  /** How far above the step the line ends, so that its arrow stays clear of the end drawn there. */
+  short: number;
+}
+
+type Line = Edge<LineData, "line">;
 
 /** The colours of the app, in both themes, for what the canvas draws itself. */
 const COLOURS = {
@@ -54,11 +77,16 @@ const COLOURS = {
 } as CSSProperties;
 
 const END = "!size-3 !border-2";
+const sideOf = (branch: "yes" | "no", yesSide: Side): Side =>
+  branch === "yes" ? yesSide : yesSide === "left" ? "right" : "left";
 
 /** One step: its number and kind, what there is to say about it, and its name. */
-function StepBox({ data, selected }: NodeProps<StepNode>) {
-  const { step, number, badge, editable, faded } = data;
+function StepBox({ id, data, selected }: NodeProps<StepNode>) {
+  const { step, number, badge, editable, faded, yesSide } = data;
   const hidden = editable ? undefined : "!opacity-0";
+  // The ends of a condition change sides with the layout, and a line is drawn from where they are.
+  const measureAgain = useUpdateNodeInternals();
+  useEffect(() => measureAgain(id), [measureAgain, id, yesSide]);
   return (
     <div
       data-step={step.id}
@@ -96,7 +124,7 @@ function StepBox({ data, selected }: NodeProps<StepNode>) {
             isConnectable={editable}
             title={editable ? `Drag to the step that runs when the answer is ${branch}` : undefined}
             className={cn(END, hidden)}
-            style={{ left: branch === "yes" ? "30%" : "70%" }}
+            style={{ left: `${END_AT[sideOf(branch, yesSide)] * 100}%` }}
           />
         ))
       ) : (
@@ -112,8 +140,34 @@ function StepBox({ data, selected }: NodeProps<StepNode>) {
   );
 }
 
+/**
+ * A line along the corners that the layout gave it. The library would draw it from end to end by
+ * the shortest way, which leads through the steps in between.
+ */
+function StepLine({ data, markerEnd, style, label, interactionWidth }: EdgeProps<Line>) {
+  const points = data?.points ?? [];
+  const [start] = points;
+  const end = points.at(-1);
+  if (!start || !end) return null;
+  const shown = [...points.slice(0, -1), { x: end.x, y: end.y - (data?.short ?? 0) }];
+  return (
+    <BaseEdge
+      path={pathThrough(shown)}
+      markerEnd={markerEnd}
+      style={style}
+      label={label}
+      // The answer of a condition stands right under the end it belongs to.
+      labelX={start.x}
+      labelY={start.y + 15}
+      interactionWidth={interactionWidth}
+    />
+  );
+}
+
 const NODE_TYPES = { step: StepBox };
-const FIT = { padding: 0.16, maxZoom: 1 } as const;
+const EDGE_TYPES = { line: StepLine };
+// The room around the picture, in pixels: this version of the library takes a number as that.
+const FIT = { padding: 24, maxZoom: 1 } as const;
 const MEASURED = { width: NODE_WIDTH, height: NODE_HEIGHT } as const;
 const NOT_TAKEN = { strokeDasharray: "5 5" } as const;
 const SETTINGS_HINT =
@@ -131,6 +185,8 @@ export interface WorkflowCanvasProps {
   numbers?: ReadonlyMap<string, number>;
   /** The steps that were left out. They and the lines to them are drawn dashed. */
   faded?: ReadonlySet<string>;
+  /** More lines to draw dashed, by `edgeId`: ways that were not taken to steps that still ran. */
+  fadedLines?: ReadonlySet<string>;
   /** What choosing a step does, for those who hear the picture. Showing its settings, if not given. */
   stepHint?: string;
   /** With both, lines can be drawn and removed. Without them the canvas only shows the steps. */
@@ -153,6 +209,7 @@ export function WorkflowCanvas({
   badge,
   numbers,
   faded,
+  fadedLines,
   stepHint = SETTINGS_HINT,
   onConnect,
   onDisconnect,
@@ -162,7 +219,7 @@ export function WorkflowCanvas({
   const editable = onConnect !== undefined && onDisconnect !== undefined;
   const model = useMemo(() => layoutSteps(steps), [steps]);
   const [picked, setPicked] = useState<string | null>(null);
-  const flow = useRef<ReactFlowInstance<StepNode, Edge> | null>(null);
+  const flow = useRef<ReactFlowInstance<StepNode, Line> | null>(null);
 
   const nodes = useMemo<StepNode[]>(
     () =>
@@ -187,29 +244,32 @@ export function WorkflowCanvas({
             badge: badge?.(node.step),
             editable,
             faded: faded?.has(node.id) ?? false,
+            yesSide: node.yesSide,
           },
         };
       }),
     [model, selected, badge, numbers, faded, editable],
   );
 
-  const edges = useMemo<Edge[]>(
+  const edges = useMemo<Line[]>(
     () =>
       model.edges.map((edge) => ({
         id: edge.id,
         source: edge.source,
         target: edge.target,
         sourceHandle: edge.branch,
-        type: "smoothstep",
+        type: "line",
+        // With ends drawn on the steps, the arrow stops above the end of the step it leads to.
+        data: { points: edge.points, short: editable ? 7 : 0 },
         label: edge.branch ?? undefined,
         markerEnd: { type: MarkerType.ArrowClosed, width: 18, height: 18 },
-        style: faded?.has(edge.target) ? NOT_TAKEN : undefined,
+        style: faded?.has(edge.target) || fadedLines?.has(edge.id) ? NOT_TAKEN : undefined,
         selected: edge.id === picked,
         selectable: editable,
         focusable: editable,
         deletable: editable,
       })),
-    [model, picked, faded, editable],
+    [model, picked, faded, fadedLines, editable],
   );
 
   const line = model.edges.find((edge) => edge.id === picked) ?? null;
@@ -230,10 +290,11 @@ export function WorkflowCanvas({
         className,
       )}
     >
-      <ReactFlow<StepNode, Edge>
+      <ReactFlow<StepNode, Line>
         nodes={nodes}
         edges={edges}
         nodeTypes={NODE_TYPES}
+        edgeTypes={EDGE_TYPES}
         style={COLOURS}
         onInit={(instance) => {
           flow.current = instance;
