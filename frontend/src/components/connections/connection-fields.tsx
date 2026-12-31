@@ -258,7 +258,7 @@ function PostgresFields({ form, id, autoFocus }: FieldsProps) {
         id={id}
         name="user"
         label="User"
-        hint="Best a user that can only read: one with SELECT on the tables that you need and nothing else. A workflow can read whatever this user can."
+        hint="A user that can only read is best: one with SELECT on the tables that you need and nothing else. A workflow can read whatever this user can."
         check={filled("Enter the user.")}
       />
       <Box

@@ -90,6 +90,13 @@ way. Workflows are switched on with `WORKFLOWS_ENABLED`. Without it the app is t
 Only Analyse calls the model. The other six are computed, so they give the same result every time
 and use none of the model requests of the site.
 
+| Builder | Run | Approval | Trigger |
+| --- | --- | --- | --- |
+| ![The builder with the steps of a workflow and the settings of one step](docs/screenshots/workflow-builder.png) | ![A finished run with the result of every step and its log](docs/screenshots/workflow-run.png) | ![A step that waits for approval, with its question](docs/screenshots/workflow-approval.png) | ![The choice of what starts a run: a schedule, a request or an upload](docs/screenshots/workflow-trigger.png) |
+
+The four pictures come from the browser journey that runs in GitHub's checks: the template "Check
+new data before it is used" on the sample dataset, on a server that the check starts.
+
 - **A report goes out only when its figures are checked.** Put the condition "every figure is
   checked" between Analyse and Deliver, and a report with a mismatch or an unchecked figure takes
   the No branch, for example to an approval.
@@ -124,7 +131,7 @@ and use none of the model requests of the site.
 
 | Works as soon as workflows are on | Needs a key or a service | Not built |
 | --- | --- | --- |
-| Building, testing, publishing and running workflows on uploaded datasets, with conditions and approvals. A trigger for an upload. A webhook trigger that takes unsigned requests. | Connections and signed webhooks need `CREDENTIALS_KEYS` on the server. Slack needs the address of an incoming webhook, and email a [Resend](https://resend.com) key. A database is best given a user that can only read. A schedule runs on time only on a server that never sleeps. | Templates, a canvas view of the steps, an assistant that drafts workflows, loops, steps that run code, cron expressions, and the body of a webhook request as input of a run. |
+| Building, testing, publishing and running workflows on uploaded datasets, with conditions and approvals. A trigger for an upload. A webhook trigger that takes unsigned requests. | Connections and signed webhooks need `CREDENTIALS_KEYS` on the server. Slack needs the address of an incoming webhook, and email a [Resend](https://resend.com) key. A database is best given a user that can only read. A schedule runs on time only on a server that never sleeps. | A canvas view of the steps, an assistant that drafts workflows, loops, steps that run code, cron expressions, and the body of a webhook request as input of a run. |
 
 An account can have 50 workflows of up to 50 steps each, 20 connections, 20 triggers (5 for one
 workflow), 3 runs at a time and 100 starts in 24 hours.
