@@ -21,6 +21,16 @@ Switched on with `WORKFLOWS_ENABLED`. While it is off, nothing below exists for 
 - A time series can leave out a first or last period that the data covers only in part, so a condition on the last change compares whole periods. A later step can read the last row of a table that is longer than what a result keeps.
 - New API routes under `/api/v1/workflows`, `/runs`, `/approvals`, `/connections`, `/triggers` and `/hooks`. The routes of the analyst are unchanged.
 
+## [1.3.2] - 2026-12-31
+
+### Fixed
+
+- **A week or month that had only begun was reported as unusual.** The search for unusual periods judged the first and the last period like all others. The sample sales end on a Monday, so their last week, one day long, was reported as 86% below the usual level, without a note. A first or last period that the data covers only in part is now left out of the judging, and a note names it. A fifth of a period may be missing, as before.
+- **A group that stops early was said to have an unfinished last period.** What a period covers is now read from the dates of all rows that the conditions on the date itself leave. A product that was last sold in April has a whole April: it is judged, and the time series no longer says that its value understates a full period.
+- The summary of that search says "1 anomalous week", not "1 anomalous weeks".
+- **A comma-separated file with decimal commas in quotes** read `1.250` beside `"12,50"` as 1.25. It is 1250, as in the same file with semicolons.
+- **The import note that asks you to check a notation** was missing when a column was read with a decimal point and nothing in the file showed that this is right, such as `1.250` in a tab-separated file or `"1,250"` in quotes.
+
 ## [1.3.1] - 2026-12-30
 
 ### Changed
@@ -235,7 +245,8 @@ First release: the command-line demo became a web application for several users.
 - A check of the figures in a report against the computations behind them, with links from the claims to their evidence.
 - Export as Markdown, PDF, Excel or CSV, accounts, follow-up questions, light and dark themes, and phone layouts.
 
-[Unreleased]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v1.3.1...HEAD
+[Unreleased]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v1.3.2...HEAD
+[1.3.2]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v1.3.1...v1.3.2
 [1.3.1]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v1.2.7...v1.3.0
 [1.2.7]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v1.2.6...v1.2.7

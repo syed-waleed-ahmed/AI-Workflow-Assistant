@@ -22,7 +22,7 @@ from typing import Any, Literal
 import pandas as pd
 
 from app.core.exceptions import PayloadTooLargeError, UnprocessableError
-from app.utils.column_types import infer_types
+from app.utils.column_types import infer_types, shows_decimal_commas
 from app.utils.text_encoding import decode_text
 
 FileFormat = Literal["csv", "xlsx", "xls"]
@@ -208,7 +208,8 @@ def _read_csv(content: bytes, limits: _Limits, notes: list[str]) -> tuple[pd.Dat
     """The table, its delimiter, and the original text of the columns read as decimals.
 
     pandas takes "1.250" for 1.25. In a file with decimal commas that is 1250, so the text is kept
-    for the type inference to decide. Comma-separated files do not need it.
+    for the type inference to decide. A comma-separated file needs that only where it has decimal
+    commas all the same, in quotes.
     """
     text, encoding = decode_text(content)
     if unreadable := text.count("\x00"):
@@ -244,7 +245,7 @@ def _read_csv(content: bytes, limits: _Limits, notes: list[str]) -> tuple[pd.Dat
             raise limits.too_many_cells()
         decimals = [position for position, dtype in enumerate(frame.dtypes) if pd.api.types.is_float_dtype(dtype)]
         written = frame[[]]
-        if delimiter != "," and decimals:
+        if decimals and (delimiter != "," or shows_decimal_commas(frame)):
             written = read(rows, dtype="string", usecols=decimals)
             written.columns = frame.columns[decimals]
         return frame, delimiter, written

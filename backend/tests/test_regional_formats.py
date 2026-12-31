@@ -101,6 +101,49 @@ def test_three_decimals_in_a_comma_separated_file_stay_decimals():
     assert frame["weight"].tolist() == [1.25, 3.4]
 
 
+def test_thousands_points_beside_quoted_decimal_commas_in_a_comma_separated_file():
+    """The stock was read as 1.25, 3.4 and 12: nothing kept its text, because the cells are split by commas."""
+    parsed = parse('sku,stock,price\na,1.250,"12,50"\nb,3.400,"8,90"\nc,12.000,"100,00"\n')
+    assert parsed.frame["stock"].tolist() == [1250, 3400, 12000]
+    assert parsed.frame["price"].tolist() == [12.5, 8.9, 100.0]
+    assert "'1.250' is 1250" in notes_about(parsed, "stock")
+
+
+def test_decimal_points_beside_quoted_decimal_commas_stay_decimal_points():
+    parsed = parse('sku,weight,price\na,1.25,"12,50"\nb,0.4,"8,90"\n')
+    assert parsed.frame["weight"].tolist() == [1.25, 0.4] and parsed.frame["price"].tolist() == [12.5, 8.9]
+
+
+@pytest.mark.parametrize(
+    ("content", "shown"),
+    [
+        ("sku\tweight\na\t1.250\nb\t3.400\n", "'1.250' is 1.25"),
+        ('sku,stock\na,"1,250"\nb,"3,400"\n', "'1,250' is 1250"),
+    ],
+)
+def test_an_undecidable_column_read_with_a_decimal_point_says_so_too(content, shown):
+    """Only the reading with a decimal comma was explained; this one came without a word or with "read as numbers"."""
+    note = notes_about(parse(content), content.split("\n")[0][4:])
+    assert shown in note and note.endswith(
+        "because a point is read as the decimal mark and a comma as a thousands separator where a file shows "
+        "nothing else. Please check this, the file does not settle it."
+    )
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "sku\tweight\na\t1.250\nb\t3.4\n",  # "3.4" is no thousand
+        "sku\tweight\na\t1.250\nb\t0.400\n",  # and neither is "0.400"
+        "sku\tweight\tlength\na\t1.250\t12.5\nb\t3.400\t8.75\n",  # the other column shows the notation
+        "sku\tstock\na\t1250\nb\t3400\n",  # nothing to assume
+        "sku,weight\na,1.250\nb,3.400\n",  # a point between commas is a decimal point
+    ],
+)
+def test_a_column_whose_notation_is_shown_carries_no_such_note(content):
+    assert "does not settle it" not in " ".join(parse(content).notes)
+
+
 def test_a_column_that_mixes_both_notations_is_not_guessed():
     parsed = column(["12,50", "8.90", "100,00", "7.25"])
     assert not pd.api.types.is_numeric_dtype(parsed.frame["value"])

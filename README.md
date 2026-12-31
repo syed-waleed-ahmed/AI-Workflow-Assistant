@@ -66,7 +66,8 @@ sentence names. Figures that do not agree are listed in the report with the reas
 | Data | `data_quality`, `filter_rows` |
 
 Filters are structured conditions and calculated columns are validated arithmetic. Nothing the
-model writes is ever executed as code.
+model writes is ever executed as code. A first or last week, month or quarter that the data covers
+only in part is named in a note, and the search for unusual periods does not judge it.
 
 ## Workflows
 
@@ -253,8 +254,11 @@ day or the month first. The notation is decided per column from all of its value
 can only be day first), then from the other columns of the file. When nothing in the file settles
 it, a semicolon-separated file is read with decimal commas and day-first dates, any other file with
 decimal points and month-first dates, and an import note on the dataset page shows an example of
-the reading and asks you to check it. A column that mixes notations is kept as text. `Jan-23`, as
-Excel shows a month, is January 2023. Labels without a year, such as `January`, stay text.
+the reading and asks you to check it. One reading gets no note: in a comma-separated file the comma
+separates the values, so a point is the decimal mark and `1.250` is 1.25. Where quoted values such
+as `"12,50"` show decimal commas, it is 1250. A column that mixes notations is kept as text.
+`Jan-23`, as Excel shows a month, is January 2023. Labels without a year, such as `January`, stay
+text.
 
 A CSV file that is not UTF-8 is read in the Windows code page whose words are possible, so names
 such as España, Łódź and Αθήνα keep their letters. A file whose rows have more values than the
@@ -350,7 +354,9 @@ limits those tiers impose, and the upgrade path.
   missed in about a third of the cases (see [Tests](#tests)). Each claim links to its evidence, so
   you can check it.
 - **Some files do not say how they are written.** `05/03/2026` alone can be March or May, and
-  `1.250` can be 1250 or 1.25. The import notes name every column where the app had to assume.
+  `1.250` can be 1250 or 1.25. The import notes name the columns where the app had to assume. A
+  point in a comma-separated file is not among them: it is read as the decimal mark (see
+  [Supported files and limits](#supported-files-and-limits)).
 - **No password reset or email verification.** There is no email provider.
 - **One dataset per analysis.** Joining datasets is not supported.
 - **Schedules wait for a sleeping server.** The free instance stops when nobody uses it, and
