@@ -19,7 +19,7 @@ from typing import Any
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from app.agents.llm import CallRecord, DeadlineExceeded, LLMError, ModelGateway, RunControl
+from app.agents.llm import CallRecord, DeadlineExceeded, LLMConfigurationError, LLMError, ModelGateway, RunControl
 from app.assistant.propose import AssistantFailed, Proposal, propose
 from app.core.config import get_settings
 from app.core.db import session_scope, utcnow
@@ -38,6 +38,7 @@ RECOVER_EVERY_SECONDS = 60.0
 _DEFECT = "Something went wrong on our side while answering. Please ask again."
 _INTERRUPTED = "The server was restarted while the assistant was answering. Please ask again."
 _TOO_SLOW = "The AI model did not answer in time. Please ask again in a moment."
+_NO_MODEL = "The AI model is not set up on this server, so the assistant cannot answer."
 
 
 class _Stopping(RuntimeError):
@@ -194,6 +195,10 @@ class AssistantWorker:
             raise
         except DeadlineExceeded:
             error = _TOO_SLOW
+        except LLMConfigurationError as exc:
+            # What is missing is the operator's to read, in the log and at /ready. The person gets a sentence.
+            logger.warning("the assistant has no model to ask", extra={"reason": str(exc)})
+            error = _NO_MODEL
         except (AssistantFailed, LLMError) as exc:
             error = str(exc)
         except AppError as exc:

@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 from sqlalchemy import select, update
 
-from app.agents.llm import LLMError
+from app.agents.llm import LLMConfigurationError, LLMError
 from app.core.db import session_scope, utcnow
 from app.main import _other_job
 from app.models import AssistantAsk, AssistantMessage, ModelCall
@@ -257,6 +257,19 @@ def test_a_request_that_cannot_be_answered_says_why(alice, created, draft, scrip
     assert slow["error"] == "The AI model did not answer in time. Please ask again in a moment."
     # Only the first two reached the model.
     assert len(rows(ModelCall)) == 2 and all(row.draft is None for row in rows(AssistantMessage))
+
+
+def test_a_server_without_a_model_says_so_in_words_for_a_person(alice, created, draft, monkeypatch):
+    def no_model():
+        raise LLMConfigurationError("GROQ_API_KEY is not configured.")
+
+    monkeypatch.setattr(worker, "gateway_factory", no_model)
+    failed = answer(alice, created, draft)
+    assert failed["status"] == "failed" and failed["answer"] is None
+    assert failed["error"] == "The AI model is not set up on this server, so the assistant cannot answer."
+    assert rows(ModelCall) == []
+    # The request is over, so the next one is taken.
+    assert ask(alice, created, draft).status_code == 202
 
 
 def test_a_person_can_stop_a_request(alice, created, draft, scripted):
