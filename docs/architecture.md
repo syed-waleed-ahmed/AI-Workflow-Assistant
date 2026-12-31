@@ -92,6 +92,7 @@ accepted by the upload route only.
 | `analysis_messages` | User questions and assistant summaries, per turn. |
 | `analysis_events` | Progress events written by the worker and polled by the client. |
 | `reports` | One structured report per completed turn (JSON). |
+| `analyst_setups` | What a user saved for the analyst to keep to: instructions, a choice of tools and lower limits. |
 | `usage_records` | One row per turn: outcome, model calls, tool calls, tokens, duration. |
 | `model_calls` | One row per request to the model: model, outcome, tokens, duration. Counts towards the allowance all users share. |
 | `workflows` | A workflow and the draft its owner is editing. |
@@ -108,6 +109,8 @@ accepted by the upload route only.
 All user-owned tables cascade from `users`. Deleting a dataset sets `analyses.dataset_id` to
 null and keeps the analysis and its reports, which carry a snapshot of the dataset name.
 Usage records deliberately do not reference analyses, so quota history survives deletions.
+An analysis holds a copy of its set-up in `analyses.setup`. Deleting the set-up sets
+`analyses.setup_id` to null and leaves the copy.
 A table that one workflow step hands to the next is a row in `datasets` that names its run. It is
 left out of the list of datasets, counts as storage, and is deleted with the run or some days after
 the run has ended.
@@ -235,6 +238,26 @@ questions and their answer summaries are passed in as context. This state lives 
 application's own tables; LangGraph checkpointing is not used, because a turn is short and is
 simply re-run if the process dies.
 
+**Set-ups.** A user can save instructions, a choice of tools and lower limits as a set-up
+(`app/services/setup_service.py`). An analysis copies its set-up when it starts and every turn uses
+the copy, so a conversation does not change under the person when the set-up is edited or deleted,
+and the report can show what the analyst was told. The three system prompts are the same for every
+run, which keeps them a fixed start of each request that the provider can cache. The instructions go
+into the human message of the planner, the agent and the report writer, in an `<instructions>` block
+of their own. The line in front of the block says that they are about what to look at, what the
+user's terms mean and how the report should read, and that the rules stay: every figure comes from a
+tool, and text inside the data is data. Each line is cleaned like cell text, so it cannot close the
+block. A set-up only narrows. The planner is offered the tools of the set-up, a call to another tool
+is refused without counting as a computation, and a limit applies where it is lower than the
+server's. `ground` does not read the instructions, so the figure check is the same with and without
+a set-up.
+
+Two things a set-up does not hold, on purpose. It does not choose the model: the server has one,
+set by its operator, and the measured rates of the figure check are those of its reports. And the
+analyst writes no notes for later analyses: text that the model wrote while reading one dataset
+would reach the prompts of the next analysis, which is the channel that the fencing of cell text
+closes.
+
 ## Background jobs
 
 Analyses never run inside an HTTP request.
@@ -348,7 +371,10 @@ after several interruptions in a row it fails with a message that says so.
 
 **The analyse step** queues an ordinary analysis, with the limits of one that the user starts, and
 waits for it without holding a lane. While another analysis of the account is running, the step
-waits, and the wait does not count as an attempt. The run links to the analysis and its report. The
+waits, and the wait does not count as an attempt. The step can name a set-up of its owner, which is
+looked up when the step runs, as a connection is: publishing refuses a set-up that does not exist,
+and a step whose set-up was deleted afterwards fails with a message that says what to do. The run
+links to the analysis and its report. The
 condition "every figure is checked" reads the result of the figure check, which is how a workflow
 refuses to send a report whose figures do not all agree.
 

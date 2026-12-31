@@ -40,7 +40,7 @@ describe("Sidebar", () => {
     ).toEqual([
       ["/app"],
       ["/app/workflows", "/app/runs", "/app/approvals"],
-      ["/app/datasets", "/app/analyses"],
+      ["/app/datasets", "/app/analyses", "/app/setups"],
       ["/app/connections"],
       ["/app/usage", "/app/settings"],
     ]);
@@ -58,11 +58,11 @@ describe("Sidebar", () => {
     expect(approvals).toHaveTextContent(/^Approvals$/);
   });
 
-  it("is as before on a server without workflows", async () => {
+  it("has the pages of the analyst alone on a server without workflows", async () => {
     const api = serve(false);
     const { client } = renderWithClient(<Sidebar />);
     await waitFor(() => expect(client.isFetching()).toBe(0));
-    expect(names()).toEqual(["Dashboard", "Datasets", "Analyses", "Usage", "Settings"]);
+    expect(names()).toEqual(["Dashboard", "Datasets", "Analyses", "Set-ups", "Usage", "Settings"]);
     expect(screen.getByRole("navigation", { name: "Main" }).querySelectorAll("ul")).toHaveLength(1);
     expect(api.calls.some((call) => call.path === "/api/v1/approvals")).toBe(false);
   });

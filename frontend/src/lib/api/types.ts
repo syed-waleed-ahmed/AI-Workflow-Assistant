@@ -78,6 +78,12 @@ export type SavedConnection = Schemas["SavedConnection"];
 export type ConnectionList = Schemas["ConnectionList"];
 export type ConnectionTest = Schemas["ConnectionTest"];
 export type ConnectionUses = Schemas["ConnectionUses"];
+/** What a person saved for the analyst to keep to: instructions, the tools it may use, and limits. */
+export type AnalystSetup = Schemas["SetupOut"];
+export type SetupList = Schemas["SetupList"];
+export type SetupRequest = Schemas["SetupRequest"];
+export type SetupOptions = Schemas["SetupOptions"];
+export type ReportSetup = Schemas["ReportSetup"];
 export type ConnectionKind = Connection["kind"];
 /** The sign-in details of one kind. The API takes them and never returns them. */
 export type ConnectionDetails = Schemas["CreateConnectionRequest"]["details"];

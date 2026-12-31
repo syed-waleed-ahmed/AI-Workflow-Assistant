@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.agents.evidence import EvidenceLedger
 from app.agents.llm import ModelGateway, RunControl
 from app.agents.verification import CheckedReport
-from app.schemas.report import ReportDraft
+from app.schemas.report import ReportDraft, ReportSetup
 
 EventKind = Literal["status", "plan", "tool", "verification"]
 
@@ -66,6 +66,7 @@ class RunDeps:
     emit: Callable[[EventKind, str, dict[str, Any] | None], None]  # reports progress: kind, label, detail
     ledger: EvidenceLedger = field(default_factory=EvidenceLedger)
     tool_calls: int = 0
+    setup: ReportSetup | None = None  # what the owner saved for analyses like this one
 
 
 class AnalysisFailed(RuntimeError):

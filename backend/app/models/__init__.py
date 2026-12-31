@@ -4,6 +4,7 @@ from app.models.analysis import Analysis, AnalysisEvent, AnalysisMessage, Analys
 from app.models.dataset import Dataset
 from app.models.model_call import ModelCall
 from app.models.report import Report
+from app.models.setup import AnalystSetup
 from app.models.usage import UsageRecord
 from app.models.user import User, UserSession
 from app.models.workflow import (
@@ -28,6 +29,7 @@ __all__ = [
     "AnalysisEvent",
     "AnalysisMessage",
     "AnalysisStatus",
+    "AnalystSetup",
     "Connection",
     "Dataset",
     "Delivery",

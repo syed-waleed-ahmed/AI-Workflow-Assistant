@@ -342,6 +342,24 @@ def test_a_test_needs_the_connection_that_its_data_comes_from(alice):
     ]
 
 
+def test_a_workflow_is_not_published_with_a_setup_that_is_gone(alice, definition):
+    setup_id = alice.post("/setups", json={"name": "Review", "instructions": "Write for a sales manager."}).json()["id"]
+    ask = step("analyse", "ask", "sales", input="sales", question="Which region leads?", setup_id=setup_id)
+    definition["steps"] = [definition["steps"][0], ask]
+    workflow = alice.post("/workflows", json={"name": "Ask", "definition": definition}).json()
+    assert workflow["problems"]["errors"] == []
+    assert workflow["definition"]["steps"][1]["config"]["setup_id"] == setup_id
+
+    assert alice.delete(f"/setups/{setup_id}").status_code == 204
+    problems = alice.get(f"/workflows/{workflow['id']}").json()["problems"]["errors"]
+    assert [(item["step"], item["code"], item["field"]) for item in problems] == [
+        ("ask", "missing_setup", "config.setup_id")
+    ]
+    assert problems[0]["message"] == "The set-up of 'Ask' no longer exists. Choose another one, or none."
+    refused = alice.post(f"/workflows/{workflow['id']}/publish", json={"revision": 1})
+    assert refused.status_code == 422 and refused.json()["error"]["code"] == "workflow_invalid"
+
+
 # ---------------------------------------------------------------- templates
 
 

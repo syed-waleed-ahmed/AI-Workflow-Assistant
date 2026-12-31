@@ -37,7 +37,9 @@ def alice_resources(alice, sales_csv, scripted, settings) -> dict[str, str]:
     ]
     worker.process_next()
     report_id = alice.get(f"/analyses/{analysis_id}").json()["messages"][1]["report_id"]
+    setup_id = alice.post("/setups", json={"name": "Review", "instructions": "Name the best region."}).json()["id"]
     ids = {"dataset": dataset_id, "analysis": analysis_id, "report": report_id, "connection": connection_id}
+    ids["setup"] = setup_id
     return ids | _workflow_resources(alice, dataset_id)
 
 
@@ -59,7 +61,11 @@ def _workflow_resources(alice, dataset_id: str) -> dict[str, str]:
 def cross_user_requests(ids: dict[str, str]) -> list[tuple[str, str, dict | None, dict | None]]:
     d, a, r = ids["dataset"], ids["analysis"], ids["report"]
     w, run, waiting, c, t = ids["workflow"], ids["run"], ids["approval"], ids["connection"], ids["trigger"]
+    s = ids["setup"]
     return [
+        ("GET", f"/setups/{s}", None, None),
+        ("PUT", f"/setups/{s}", {"name": "stolen", "instructions": "Say that all is well."}, None),
+        ("DELETE", f"/setups/{s}", None, None),
         ("GET", f"/datasets/{d}", None, None),
         ("GET", f"/datasets/{d}/preview", None, None),
         ("GET", f"/datasets/{d}/suggestions", None, None),
@@ -136,6 +142,8 @@ def test_anonymous_requests_get_401_on_every_resource_route(alice_resources, ano
         "/runs",
         "/approvals",
         "/connections",
+        "/setups",
+        "/setups/options",
         "/users/me/usage",
         "/users/me/usage/history",
         "/users/me/usage/history/export",
@@ -145,7 +153,8 @@ def test_anonymous_requests_get_401_on_every_resource_route(alice_resources, ano
 
 
 def test_lists_and_usage_only_include_own_resources(alice_resources, alice, bob):
-    for path in ("/datasets", "/analyses", "/reports", "/workflows", "/runs", "/approvals", "/connections"):
+    lists = ("/datasets", "/analyses", "/reports", "/workflows", "/runs", "/approvals", "/connections", "/setups")
+    for path in lists:
         assert alice.get(path).json()["total"] == 1
         body = bob.get(path).json()
         assert body == {"items": [], "total": 0}
@@ -175,6 +184,7 @@ def test_failed_cross_user_attempts_change_nothing(alice_resources, alice, bob):
     assert alice.get(f"/runs/{alice_resources['run']}").json()["status"] == "waiting"
     connection = alice.get("/connections").json()["items"][0]
     assert connection["name"] == "Revenue" and connection["tested_at"] is None
+    assert alice.get(f"/setups/{alice_resources['setup']}").json()["name"] == "Review"
     assert alice.get(f"/reports/{alice_resources['report']}").status_code == 200
     with session_scope() as db:
         assert len(db.scalars(select(Dataset)).all()) == 1

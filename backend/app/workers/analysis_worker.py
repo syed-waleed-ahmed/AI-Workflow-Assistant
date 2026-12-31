@@ -37,7 +37,7 @@ from app.agents.llm import (
 )
 from app.agents.runner import RunResult, run_analysis
 from app.agents.state import AnalysisFailed, EventKind, RunDeps, RunLimits
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.core.db import session_scope, utcnow
 from app.core.exceptions import AppError
 from app.core.logging import analysis_id_var
@@ -52,7 +52,7 @@ from app.models import (
     UsageRecord,
     User,
 )
-from app.schemas.report import ReportContent
+from app.schemas.report import ReportContent, ReportSetup
 from app.services import dataset_service
 from app.utils.plain_text import without_control_characters
 from app.workers.lease import STALE_AFTER_SECONDS, Lease, LeaseLost
@@ -97,6 +97,7 @@ class _Job:
     history: list[dict[str, str]]
     dataset: Dataset | None
     dataset_name: str
+    setup: dict[str, Any] | None  # the copy that the analysis took when it started
 
     def emit(self, kind: EventKind, label: str, detail: dict[str, Any] | None) -> None:
         """Record a progress event, which also shows that the worker is alive."""
@@ -168,6 +169,17 @@ class _Interruption:
         return self._cancelled
 
 
+def _limits(settings: Settings, setup: ReportSetup | None) -> RunLimits:
+    """The limits of the server, lowered where the set-up asks for less. A set-up cannot raise them."""
+    rounds, calls = settings.max_agent_rounds, settings.max_tool_calls
+    if setup is not None:
+        rounds = min(rounds, setup.max_rounds or rounds)
+        calls = min(calls, setup.max_tool_calls or calls)
+    return RunLimits(
+        max_tool_calls=calls, max_agent_rounds=rounds, request_token_budget=settings.llm_request_token_budget
+    )
+
+
 def _load_job(db: Session, lease: Lease) -> _Job:
     analysis_id = lease.row_id
     analysis = db.get(Analysis, analysis_id)
@@ -191,6 +203,7 @@ def _load_job(db: Session, lease: Lease) -> _Job:
         ],
         dataset=db.get(Dataset, analysis.dataset_id) if analysis.dataset_id else None,
         dataset_name=analysis.dataset_name,
+        setup=analysis.setup,
     )
 
 
@@ -470,6 +483,7 @@ class AnalysisWorker:
             raise AnalysisFailed("The dataset for this analysis has been deleted.")
         job.emit("status", "Loading the dataset", None)
         frame = dataset_service.load_frame(job.dataset, wait_seconds=settings.analysis_timeout_seconds)
+        setup = ReportSetup.model_validate(job.setup) if job.setup else None
         outcome.gateway = self.gateway_factory()
         outcome.deps = RunDeps(
             question=job.question,
@@ -488,12 +502,9 @@ class AnalysisWorker:
                     {"wait_seconds": round(seconds)},
                 ),
             ),
-            limits=RunLimits(
-                max_tool_calls=settings.max_tool_calls,
-                max_agent_rounds=settings.max_agent_rounds,
-                request_token_budget=settings.llm_request_token_budget,
-            ),
+            limits=_limits(settings, setup),
             emit=job.emit,
+            setup=setup,
         )
         outcome.result = run_analysis(outcome.deps)
 

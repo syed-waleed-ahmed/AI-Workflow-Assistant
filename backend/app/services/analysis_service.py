@@ -15,9 +15,9 @@ from sqlalchemy.orm import Session, selectinload
 from app.core.config import get_settings
 from app.core.db import count_rows, lock_row, utcnow
 from app.core.exceptions import ConflictError, NotFoundError, QuotaExceededError
-from app.models import Analysis, AnalysisEvent, AnalysisMessage, AnalysisStatus, Dataset, Report, User
+from app.models import Analysis, AnalysisEvent, AnalysisMessage, AnalysisStatus, AnalystSetup, Dataset, Report, User
 from app.models.analysis import ACTIVE_STATUSES
-from app.services import dataset_service, usage_service
+from app.services import dataset_service, setup_service, usage_service
 
 logger = logging.getLogger(__name__)
 
@@ -64,8 +64,13 @@ def get_analysis(db: Session, user_id: uuid.UUID, analysis_id: uuid.UUID, *, wit
     return analysis
 
 
-def add_analysis(db: Session, user_id: uuid.UUID, *, dataset: Dataset, question: str) -> Analysis:
-    """Queue a new analysis in the transaction of the caller, provided that the limits allow it."""
+def add_analysis(
+    db: Session, user_id: uuid.UUID, *, dataset: Dataset, question: str, setup: AnalystSetup | None = None
+) -> Analysis:
+    """Queue a new analysis in the transaction of the caller, provided that the limits allow it.
+
+    With a set-up, the analysis takes a copy of it. Later changes to the set-up do not reach it.
+    """
     lock_row(db, User, user_id)
     _enforce_limits(db, user_id)
     analysis = Analysis(
@@ -75,6 +80,8 @@ def add_analysis(db: Session, user_id: uuid.UUID, *, dataset: Dataset, question:
         title=question[:120],
         status=AnalysisStatus.QUEUED.value,
         turn=1,
+        setup_id=setup.id if setup else None,
+        setup=setup_service.snapshot(setup) if setup else None,
     )
     analysis.messages.append(AnalysisMessage(turn=1, role="user", content=question))
     db.add(analysis)
@@ -82,9 +89,12 @@ def add_analysis(db: Session, user_id: uuid.UUID, *, dataset: Dataset, question:
     return analysis
 
 
-def create_analysis(db: Session, user_id: uuid.UUID, *, dataset_id: uuid.UUID, question: str) -> Analysis:
+def create_analysis(
+    db: Session, user_id: uuid.UUID, *, dataset_id: uuid.UUID, question: str, setup_id: uuid.UUID | None = None
+) -> Analysis:
     dataset = dataset_service.get_dataset(db, user_id, dataset_id)
-    analysis = add_analysis(db, user_id, dataset=dataset, question=question)
+    setup = setup_service.get_setup(db, user_id, setup_id) if setup_id else None
+    analysis = add_analysis(db, user_id, dataset=dataset, question=question, setup=setup)
     db.commit()
     logger.info("analysis queued", extra={"analysis_id": str(analysis.id), "turn": 1})
     return get_analysis(db, user_id, analysis.id, with_messages=True)

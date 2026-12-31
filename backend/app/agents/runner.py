@@ -96,6 +96,7 @@ def assemble_report(
         ),
         model=deps.gateway.model_name,
         generated_at=datetime.now(UTC),
+        setup=deps.setup,
     )
 
 

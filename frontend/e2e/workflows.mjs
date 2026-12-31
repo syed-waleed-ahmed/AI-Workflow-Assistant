@@ -4,9 +4,9 @@
 //
 // Registers a throwaway account, loads the sample dataset, makes a workflow from a template,
 // looks at it as a canvas, publishes and runs it, answers its approval, looks at the diagram of
-// the run, tests a draft that cannot be published yet, and lets an upload start a run. No step
-// calls the model and no message is sent, so the app needs no key for it. Screenshots go to
-// e2e/output/. Exits non-zero if any check fails.
+// the run, tests a draft that cannot be published yet, lets an upload start a run, and saves a
+// set-up for the analyst. No step calls the model and no message is sent, so the app needs no key
+// for it. Screenshots go to e2e/output/. Exits non-zero if any check fails.
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DESKTOP, findBrowser, PHONE, Results, Session, sleep } from "./support.mjs";
@@ -17,6 +17,7 @@ const OUTPUT_DIR = path.resolve(process.env.E2E_OUTPUT ?? path.join(HERE, "outpu
 const SAMPLE_NAME = "sample_sales";
 const QUALITY_GATE = "Check new data before it is used";
 const REVENUE_ALERT = "Alert when monthly revenue drops";
+const SETUP = "Monthly review";
 const ENDED = ["succeeded", "failed", "cancelled"];
 const AT_REST = ["waiting", ...ENDED];
 
@@ -380,6 +381,41 @@ async function visitTheLists(session, { id, runId }) {
   await session.page.setViewport(DESKTOP);
 }
 
+/** Saves a set-up for the analyst in its dialog, and finds it where an analysis is started. */
+async function saveASetup(session) {
+  const dialog = '[role="dialog"]';
+  await session.open("/app/setups", 600);
+  await session.clickText("New set-up", "button");
+  await session.page.waitForSelector(`${dialog} textarea`, { visible: true });
+  await session.page.type(`${dialog} input`, SETUP);
+  await session.page.type(
+    `${dialog} textarea`,
+    "Revenue means the column revenue. Write for a sales manager.",
+  );
+  await session.screenshot("w15-set-up", { fullPage: false });
+  await session.clickText("Create set-up", "button");
+  const saved = await until(session, "/setups", (list) => list.total === 1, 15_000);
+  check(
+    "a set-up is saved from its dialog",
+    saved?.items?.[0]?.name === SETUP,
+    `total ${saved?.total}`,
+  );
+
+  await session.open("/app/analyses/new", 600);
+  const offered = await session.page.$$eval("#analysis-setup option", (options) =>
+    options.map((option) => option.textContent),
+  );
+  check("it is offered where an analysis is started", offered.includes(SETUP), offered.join(", "));
+
+  await session.page.setViewport(PHONE);
+  await session.open("/app/setups", 800);
+  const overflow = await session.horizontalOverflow();
+  const listed = (await session.text()).includes(SETUP);
+  check("/app/setups lists it and fits a phone", listed && overflow <= 0, `${overflow}px wider`);
+  await session.screenshot("w16-set-ups-phone", { fullPage: false });
+  await session.page.setViewport(DESKTOP);
+}
+
 async function deleteAccount(session) {
   const { status } = await session.api("/users/me/delete", {
     method: "POST",
@@ -411,6 +447,7 @@ async function main() {
       await testTheAlert(session);
       await letAnUploadStartARun(session, gate.id);
       await visitTheLists(session, gate);
+      await saveASetup(session);
     }
   } catch (error) {
     check("script completed without an exception", false, String(error).slice(0, 400));

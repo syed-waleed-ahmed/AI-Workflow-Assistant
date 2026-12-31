@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session
 from app.core.db import session_scope, utcnow
 from app.core.exceptions import AppError, ConflictError
 from app.models import Dataset, DeliveryStatus, StepRun, StepStatus, WorkflowRun
-from app.services import analysis_service, dataset_service, trigger_service, workflow_service
+from app.services import analysis_service, dataset_service, setup_service, trigger_service, workflow_service
 from app.workers.lease import STALE_AFTER_SECONDS, Lease, LeaseLost
 from app.workflows import engine, runners
 from app.workflows.errors import OutcomeUnknown, StepError, TransientError
@@ -351,7 +351,17 @@ class WorkflowWorker:
             dataset_service.ensure_profile(db, dataset, wait_seconds=runners.LOAD_WAIT_SECONDS)
         try:
             with session_scope() as db:
-                analysis = analysis_service.add_analysis(db, task.user_id, dataset=dataset, question=result.question)
+                setup = None
+                if result.setup_id is not None:
+                    setup = setup_service.find_setup(db, task.user_id, result.setup_id)
+                    if setup is None:
+                        raise StepError(
+                            "The set-up of this step was deleted. Choose another one, or none, "
+                            "and publish the workflow again."
+                        )
+                analysis = analysis_service.add_analysis(
+                    db, task.user_id, dataset=dataset, question=result.question, setup=setup
+                )
                 engine.wait_for_answer(
                     db,
                     task.run_id,

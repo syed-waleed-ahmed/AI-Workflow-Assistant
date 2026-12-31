@@ -554,8 +554,8 @@ def test_cancelling_ends_the_attempts(owner, post):
 # ----------------------------------------------------------------------------- analyses
 
 
-def analyse(*needs: str, name: str = "report") -> dict[str, Any]:
-    return step("analyse", name, *needs, input=needs[0], question="Which region leads?")
+def analyse(*needs: str, name: str = "report", **config: Any) -> dict[str, Any]:
+    return step("analyse", name, *needs, input=needs[0], question="Which region leads?", **config)
 
 
 def test_an_analysis_is_a_normal_one_and_its_report_can_be_tested_and_sent(owner, post, alice, scripted):
@@ -655,6 +655,32 @@ def test_an_analysis_over_the_daily_limit_says_so(owner, settings, scripted):
     work()
     assert state(run_id)[0] == "failed"
     assert "analyses available in a 24-hour period" in (step_row(run_id, "report").error or "")
+
+
+SETUP = {"name": "Review", "instructions": "Write for a sales manager."}
+
+
+def test_an_analysis_of_a_step_runs_with_the_setup_of_the_step(owner, alice, scripted):
+    gateway = scripted()
+    setup_id = alice.post("/setups", json=SETUP).json()["id"]
+    run_id = start(owner, workflow(sales(owner), analyse("sales", setup_id=setup_id)))
+    worker = work()
+    assert analysis_worker.process_next()
+    work(worker)
+    assert state(run_id)[0] == "succeeded"
+    assert alice.get("/analyses").json()["items"][0]["setup_name"] == "Review"
+    assert "Write for a sales manager." in "\n".join(str(message.content) for message in gateway.chat_requests[0])
+
+
+def test_a_step_whose_setup_was_deleted_fails_and_says_why(owner, alice, scripted):
+    scripted()
+    setup_id = alice.post("/setups", json=SETUP).json()["id"]
+    run_id = start(owner, workflow(sales(owner), analyse("sales", setup_id=setup_id)))
+    assert alice.delete(f"/setups/{setup_id}").status_code == 204
+    work()
+    assert state(run_id)[0] == "failed"
+    assert "The set-up of this step was deleted." in (step_row(run_id, "report").error or "")
+    assert alice.get("/analyses").json()["total"] == 0  # no analysis was started without what it was to keep to
 
 
 # ----------------------------------------------------------------------------- data
@@ -905,8 +931,13 @@ def test_accounts_take_turns_so_that_one_cannot_hold_up_the_others(owner, bob, p
         db.add(parent)
         db.flush()
         theirs = {"user_id": other, "workflow_id": parent.id}
-    start(owner, workflow(*(notify(name=f"m{number}", message=f"mine {number}") for number in range(4))))
+    mine = start(owner, workflow(*(notify(name=f"m{number}", message=f"mine {number}") for number in range(4))))
     start(theirs, workflow(notify(name="single", message="theirs")))
+    # Who waits longer goes first. Two starts can fall into one tick of the clock, and then either
+    # account may go first, so the first run is moved back by more than a tick.
+    with session_scope() as db:
+        for row in engine.steps_of(db, mine):
+            row.available_at -= timedelta(seconds=1)
     worker = WorkflowWorker()
     for _ in range(3):
         assert worker.process_next(LIGHT_STEPS)

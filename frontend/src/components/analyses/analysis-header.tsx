@@ -1,6 +1,6 @@
 "use client";
 
-import { Database, MoreHorizontal, Square, Trash2 } from "lucide-react";
+import { Database, MoreHorizontal, SlidersHorizontal, Square, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -62,6 +62,13 @@ export function AnalysisHeader({
                 {analysis.dataset_name} (deleted)
               </span>
             )}
+            {analysis.setup_name ? (
+              <span className="inline-flex items-center gap-1.5">
+                <SlidersHorizontal className="size-3.5" aria-hidden="true" />
+                <span className="sr-only">Set-up:</span>
+                {analysis.setup_name}
+              </span>
+            ) : null}
             <span>Started {formatDateTime(analysis.created_at)}</span>
           </span>
         }

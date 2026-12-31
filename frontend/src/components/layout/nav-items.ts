@@ -7,6 +7,7 @@ import {
   ListChecks,
   MessagesSquare,
   Settings,
+  SlidersHorizontal,
   Workflow,
   type LucideIcon,
 } from "lucide-react";
@@ -32,6 +33,8 @@ const DASHBOARD: NavItem = {
 const DATA: readonly NavItem[] = [
   { href: "/app/datasets", label: "Datasets", icon: Database },
   { href: "/app/analyses", label: "Analyses", icon: MessagesSquare, also: ["/app/reports"] },
+  // What the analyst keeps to. Beside the analyses, because that is where one is chosen.
+  { href: "/app/setups", label: "Set-ups", icon: SlidersHorizontal },
 ];
 /** What the account did day by day. The limits of the account are on the settings page. */
 const USAGE: NavItem = { href: "/app/usage", label: "Usage", icon: ChartColumn };

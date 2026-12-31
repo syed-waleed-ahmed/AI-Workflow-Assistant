@@ -80,6 +80,7 @@ class AskPerson:
 class AskModel:
     dataset_id: uuid.UUID
     question: str
+    setup_id: uuid.UUID | None = None
 
 
 Result = Finished | AskPerson | AskModel
@@ -96,7 +97,7 @@ def run(task: Task) -> Result:
         if isinstance(step, ComputeStep):
             return Finished(run_compute(step.config, _input_frame(task)))
         if isinstance(step, AnalyseStep):
-            return AskModel(_input_dataset(task), step.config.question)
+            return AskModel(_input_dataset(task), step.config.question, step.config.setup_id)
         if isinstance(step, ConditionStep):
             return Finished(run_condition(step.config, task.outputs))
         if isinstance(step, ApprovalStep):

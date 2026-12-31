@@ -4,6 +4,7 @@ import type {
   AnalysisEvents,
   AnalysisList,
   AnalysisSummary,
+  AnalystSetup,
   ApprovalList,
   ConnectionDetails,
   ConnectionList,
@@ -21,6 +22,9 @@ import type {
   RunList,
   RunStatus,
   SavedConnection,
+  SetupList,
+  SetupOptions,
+  SetupRequest,
   SuggestedQuestions,
   TemplateList,
   ToolList,
@@ -82,7 +86,8 @@ export const analysesApi = {
   list: (params: PageParams & { dataset_id?: string } = {}) =>
     apiFetch<AnalysisList>("/analyses", { query: { ...params } }),
   get: (analysisId: string) => apiFetch<Analysis>(`/analyses/${id(analysisId)}`),
-  create: (body: { dataset_id: string; question: string }) =>
+  /** With a set-up, the analysis takes a copy of it and keeps to that copy in every turn. */
+  create: (body: { dataset_id: string; question: string; setup_id?: string | null }) =>
     apiFetch<Analysis>("/analyses", { method: "POST", body }),
   followUp: (analysisId: string, question: string) =>
     apiFetch<Analysis>(`/analyses/${id(analysisId)}/messages`, {
@@ -177,6 +182,18 @@ export const connectionsApi = {
   uses: (connectionId: string) => apiFetch<ConnectionUses>(`/connections/${id(connectionId)}/uses`),
   remove: (connectionId: string) =>
     apiFetch<void>(`/connections/${id(connectionId)}`, { method: "DELETE" }),
+};
+
+export const setupsApi = {
+  /** All of them, by name: an account has few. */
+  list: () => apiFetch<SetupList>("/setups"),
+  /** The tools and the limits of this server, for the form. */
+  options: () => apiFetch<SetupOptions>("/setups/options"),
+  create: (body: SetupRequest) => apiFetch<AnalystSetup>("/setups", { method: "POST", body }),
+  /** Replaces it as a whole. Analyses that were started with it keep their copy. */
+  change: (setupId: string, body: SetupRequest) =>
+    apiFetch<AnalystSetup>(`/setups/${id(setupId)}`, { method: "PUT", body }),
+  remove: (setupId: string) => apiFetch<void>(`/setups/${id(setupId)}`, { method: "DELETE" }),
 };
 
 export const triggersApi = {

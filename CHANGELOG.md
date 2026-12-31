@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-31
+
+### Added
+
+- **Set-ups for the analyst.** A set-up holds what would otherwise be repeated in every question: instructions of up to 1,200 characters (what a term means, what to look at, who the report is for), a choice of the tools the analyst may use, and lower limits for its rounds of computations and for the computations of an analysis. It is chosen when an analysis is started, and the choice can stand in the link (`/app/analyses/new?dataset=…&setup=…`). An analysis keeps a copy of its set-up, so a follow-up question uses the same one after the set-up was changed or deleted. The report names the set-up and shows what it told the analyst, in the app and in the Markdown and PDF files. An account can have 20 set-ups.
+- The step of a workflow in which the analyst answers a question can name a set-up. It is read when the step runs. A workflow is not published with a set-up that no longer exists, and a step whose set-up is deleted afterwards fails and says what to do.
+- A set-up narrows and guides, and no more: it cannot raise a limit of the server, a tool it leaves out is refused when the model asks for it, and figures are computed and checked as without one. Its instructions are sent to the model with the question, as text of the person. The fixed instructions of the server are the same for every analysis.
+- New API routes: `GET` / `POST /api/v1/setups`, `GET /setups/options` and `GET` / `PUT` / `DELETE /setups/{id}`. `POST /analyses` takes `setup_id`, an analysis has `setup_name`, a report has `setup`, and the settings of an analyse step have `setup_id`. A migration adds the table `analyst_setups` and two columns to `analyses`.
+
 ## [2.1.0] - 2026-12-31
 
 ### Added
@@ -286,7 +295,8 @@ First release: the command-line demo became a web application for several users.
 - A check of the figures in a report against the computations behind them, with links from the claims to their evidence.
 - Export as Markdown, PDF, Excel or CSV, accounts, follow-up questions, light and dark themes, and phone layouts.
 
-[Unreleased]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v2.1.0...HEAD
+[Unreleased]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v2.2.0...HEAD
+[2.2.0]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v1.3.3...v2.0.0
 [1.3.3]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v1.3.2...v1.3.3

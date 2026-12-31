@@ -281,6 +281,51 @@ describe("ReportView edge cases", () => {
   it("omits sections the report has no content for", () => {
     render(<ReportView report={{ ...sampleReport, anomalies: [] }} />);
     expect(screen.queryByRole("region", { name: /^Anomalies/ })).not.toBeInTheDocument();
+    expect(screen.queryByText("Set-up")).not.toBeInTheDocument();
+    expect(screen.queryByText("What the set-up told the analyst")).not.toBeInTheDocument();
+  });
+
+  it("names the set-up of the analysis, and shows on request what it told the analyst", async () => {
+    const user = userEvent.setup();
+    const setup = {
+      name: "Monthly review",
+      instructions: "Revenue means the column net_amount.\nWrite for a sales manager.",
+      tools: ["aggregate", "time_series"],
+      max_rounds: 2,
+      max_tool_calls: null,
+    };
+    const { container } = render(<ReportView report={{ ...sampleReport, setup }} />);
+
+    const name = screen.getByText("Set-up", { selector: "dt" }).nextElementSibling;
+    expect(name).toHaveTextContent("Monthly review");
+    const told = screen.getByText(/Revenue means the column net_amount\./);
+    expect(told).not.toBeVisible();
+
+    await user.click(screen.getByText("What the set-up told the analyst"));
+    expect(told).toBeVisible();
+    expect(told).toHaveTextContent("Write for a sales manager.");
+    expect(screen.getByText("It was limited to 2 tools · 2 rounds.")).toBeVisible();
+    expect(
+      screen.getByText(
+        "The figures were computed and checked in the same way as without a set-up.",
+      ),
+    ).toBeVisible();
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
+  it("offers nothing to open for a set-up that only has a name", () => {
+    const setup = {
+      name: "Plain",
+      instructions: "",
+      tools: null,
+      max_rounds: null,
+      max_tool_calls: null,
+    };
+    render(<ReportView report={{ ...sampleReport, setup }} />);
+    expect(screen.getByText("Set-up", { selector: "dt" }).nextElementSibling).toHaveTextContent(
+      "Plain",
+    );
+    expect(screen.queryByText("What the set-up told the analyst")).not.toBeInTheDocument();
   });
 
   it.each([

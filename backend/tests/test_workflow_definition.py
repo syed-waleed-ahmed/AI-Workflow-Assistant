@@ -131,6 +131,8 @@ def with_operation(**operation: Any) -> dict[str, Any]:
 
 SQL = {"source": "postgresql", "connection_id": DATABASE_ID, "sql": "SELECT * FROM orders"}
 CONNECTIONS = {uuid.UUID(WEBHOOK_ID): "webhook", uuid.UUID(DATABASE_ID): "postgresql"}
+SETUP_ID = "5d1c0a52-6b77-4c1e-9e0f-3a2b8d4c7e10"
+SETUPS = {uuid.UUID(SETUP_ID)}
 
 BAD_DEFINITIONS: list[tuple[ProblemCode, str | None, str | None, dict[str, Any]]] = [
     ("no_steps", None, None, {"steps": []}),
@@ -179,6 +181,7 @@ BAD_DEFINITIONS: list[tuple[ProblemCode, str | None, str | None, dict[str, Any]]
     ("missing_connection", "notify", "config.connection_id", with_config("notify", connection_id=DATASET_ID)),
     ("missing_connection", "sales", "config.connection_id", sales_alert(sales={"config": {**SQL, "connection_id": None}})),
     ("wrong_connection", "notify", "config.connection_id", with_config("notify", connection_id=DATABASE_ID)),
+    ("missing_setup", "ask", "config.setup_id", sales_alert(step("analyse", "ask", "sales", input="sales", question="Which region leads?", setup_id=DATASET_ID))),
     ("invalid_url", "sales", "config.url", sales_alert(sales={"config": {"source": "url", "url": "file:///etc/passwd"}})),
     ("invalid_url", "sales", "config.url", sales_alert(sales={"config": {"source": "url", "url": "https://user:secret@example.com/a.csv"}})),
     ("invalid_url", "sales", "config.url", sales_alert(sales={"config": {"source": "url", "url": "http://[::1"}})),
@@ -199,7 +202,17 @@ BAD_DEFINITIONS: list[tuple[ProblemCode, str | None, str | None, dict[str, Any]]
 )  # fmt: skip
 def test_each_problem_is_found_alone(code, step_id, field, value):
     """Exactly the planted problem: a mistake must not bring others with it that the user did not make."""
-    assert codes(value, connections=CONNECTIONS) == [(code, step_id, field)]
+    assert codes(value, connections=CONNECTIONS, setups=SETUPS) == [(code, step_id, field)]
+
+
+def test_a_setup_of_the_analyst_is_only_checked_against_the_owners_set_ups():
+    ask = step("analyse", "ask", "sales", input="sales", question="Which region leads?", setup_id=SETUP_ID)
+    assert codes(sales_alert(ask), connections=CONNECTIONS, setups=SETUPS) == []
+    assert codes(sales_alert(ask), connections=CONNECTIONS, setups=set()) == [
+        ("missing_setup", "ask", "config.setup_id")
+    ]
+    # Without them nothing can be said about it, as for a connection.
+    assert codes(sales_alert(ask), connections=CONNECTIONS) == []
 
 
 def test_steps_after_a_loop_never_run():

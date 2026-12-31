@@ -178,7 +178,9 @@ def test_damaged_or_foreign_text(keys):
     sealed = seal(parse(DETAILS["slack"]), CONNECTION, OWNER)
     content = {"connection": str(CONNECTION), "owner": str(OWNER), "details": {"kind": "slack", "url": MARKER}}
     old_form = Fernet(keys[0]).encrypt(json.dumps(content).encode()).decode()
-    for text in (sealed[:-2], sealed[:20] + "A" + sealed[21:], "", "plain text", "ü", old_form):
+    # Another character than the one that is there: a random one is an "A" once in 64 times.
+    changed = sealed[:20] + ("B" if sealed[20] == "A" else "A") + sealed[21:]
+    for text in (sealed[:-2], changed, "", "plain text", "ü", old_form):
         with pytest.raises(Unreadable) as caught:
             unseal(text, CONNECTION, OWNER)
         assert MARKER not in "".join(traceback.format_exception(caught.value))

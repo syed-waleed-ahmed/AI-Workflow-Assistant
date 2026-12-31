@@ -24,6 +24,7 @@ model request and tool execution.
 from __future__ import annotations
 
 import logging
+from collections.abc import Collection
 from typing import Any, Literal
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolCall, ToolMessage
@@ -64,9 +65,12 @@ def _join(*parts: str) -> str:
     return "\n\n".join(part for part in parts if part)
 
 
-def _bound_tools(plan: Plan | None) -> list[str]:
-    chosen = [name for name in (plan.tools if plan else []) if name in toolkit.TOOLS]
-    names = list(dict.fromkeys(chosen)) or list(toolkit.DEFAULT_TOOLS)
+def _bound_tools(plan: Plan | None, allowed: Collection[str] | None = None) -> list[str]:
+    """The tools sent with a request: those the plan chose, out of those the set-up allows."""
+    usable = toolkit.usable_tools(allowed)
+    chosen = [name for name in (plan.tools if plan else []) if name in usable]
+    defaults = [name for name in toolkit.DEFAULT_TOOLS if name in usable] or usable
+    names = list(dict.fromkeys(chosen)) or defaults
     return names[:8]
 
 
@@ -92,6 +96,9 @@ class AnalysisSteps:
 
     def __init__(self, deps: RunDeps) -> None:
         self._deps = deps
+        setup = deps.setup
+        self._allowed = setup.tools if setup else None
+        self._guidance = prompts.guidance_brief(setup.instructions) if setup else ""
 
     # ------------------------------------------------------------------ nodes
     def plan(self, _state: AgentState) -> dict[str, Any]:
@@ -101,10 +108,15 @@ class AnalysisSteps:
         dataset = prompts.dataset_brief(deps.dataset_name, deps.profile)
         conversation = prompts.conversation_brief(deps.history)
         question = f"Question: {deps.question}"
-        catalog = "Available tools:\n" + toolkit.catalog_text()
+        if not toolkit.usable_tools(self._allowed):
+            raise AnalysisFailed(
+                "The set-up of this analysis allows no tool that this server has. "
+                "Change the set-up, or start the analysis without it."
+            )
+        catalog = "Available tools:\n" + toolkit.catalog_text(self._allowed)
         request: list[BaseMessage] = [
             SystemMessage(prompts.PLANNER_SYSTEM),
-            HumanMessage(_join(dataset, conversation, catalog, question)),
+            HumanMessage(_join(dataset, conversation, catalog, self._guidance, question)),
         ]
         try:
             plan = deps.gateway.structured(request, Plan, max_tokens=PLAN_MAX_TOKENS, control=deps.control)
@@ -113,13 +125,13 @@ class AnalysisSteps:
             logger.warning("planning failed; continuing with default tools")
             plan = Plan(objective=deps.question, steps=[], tools=list(toolkit.DEFAULT_TOOLS))
         plan.steps = [step.strip() for step in plan.steps if step.strip()][:6]
-        plan.tools = _bound_tools(plan)
+        plan.tools = _bound_tools(plan, self._allowed)
         deps.emit("plan", "Analysis plan ready", {"objective": plan.objective, "steps": plan.steps})
 
         steps = "\n".join(f"{index}. {step}" for index, step in enumerate(plan.steps, 1)) or "(no explicit steps)"
         opening = [
             SystemMessage(prompts.AGENT_SYSTEM),
-            HumanMessage(_join(dataset, conversation, f"Plan:\n{steps}", question)),
+            HumanMessage(_join(dataset, conversation, self._guidance, f"Plan:\n{steps}", question)),
         ]
         return {"plan": plan, "messages": opening, "rounds": 0, "verify_attempts": 0, "grounding_attempts": 0}
 
@@ -129,7 +141,7 @@ class AnalysisSteps:
         if not self._can_compute_more(state):
             # Stop the loop without spending a model call the limits no longer allow.
             return {"messages": [AIMessage("DONE")]}
-        tools = toolkit.tool_schemas(_bound_tools(state.get("plan")))
+        tools = toolkit.tool_schemas(_bound_tools(state.get("plan"), self._allowed))
         messages = self._fit_to_budget(list(state["messages"]), tools)
         response = deps.gateway.chat(messages, tools=tools, max_tokens=AGENT_MAX_TOKENS, control=deps.control)
         return {"messages": [response]}
@@ -175,6 +187,7 @@ class AnalysisSteps:
         context = _join(
             prompts.dataset_brief(deps.dataset_name, deps.profile, max_columns=25),
             prompts.conversation_brief(deps.history, max_turns=2),
+            self._guidance,
             f"Question: {deps.question}",
             "Plan followed:\n" + "\n".join(f"- {step}" for step in (plan.steps if plan else [])),
             f"Evidence ids that have a chart: {', '.join(charts) or 'none'}",
@@ -272,6 +285,12 @@ class AnalysisSteps:
             return Evidence(id=evidence_id, tool=name, label=label, arguments=arguments, ok=False, error=error)
 
         deps.control.check()
+        if self._allowed is not None and name in toolkit.TOOLS and name not in self._allowed:
+            # Not counted as a computation: nothing was computed.
+            return failed(
+                f"The set-up of this analysis does not allow the tool '{name}'. "
+                f"Use one of: {', '.join(toolkit.usable_tools(self._allowed))}."
+            )
         if deps.tool_calls >= deps.limits.max_tool_calls:
             return failed("Tool-call limit reached for this analysis. Finish with the results you have.")
         deps.tool_calls += 1

@@ -27,8 +27,17 @@ describe("CommandMenu", () => {
     await user.keyboard("{Control>}k{/Control}");
 
     const dialog = await screen.findByRole("dialog", { name: "Search and commands" });
-    // A partial name ranks the page whose name starts with it first ("set" is also in "dataset").
+    // A partial name ranks the pages whose names start with it first ("set" is also in "dataset").
     await user.type(within(dialog).getByRole("combobox"), "set");
+    await waitFor(() =>
+      expect(
+        within(dialog)
+          .getAllByRole("option")
+          .slice(0, 2)
+          .map((option) => option.textContent),
+      ).toEqual(["Set-ups", "Settings"]),
+    );
+    await user.type(within(dialog).getByRole("combobox"), "t");
     await waitFor(() =>
       expect(within(dialog).getAllByRole("option")[0]).toHaveTextContent("Settings"),
     );

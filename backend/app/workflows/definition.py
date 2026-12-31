@@ -142,6 +142,7 @@ class ComputeConfig(_Strict):
 class AnalyseConfig(_Strict):
     input: StepId | None = None
     question: str = Field(default="", max_length=2000)
+    setup_id: uuid.UUID | None = None  # a saved set-up of the analyst; none: its defaults
 
 
 # ---------------------------------------------------------------- condition
