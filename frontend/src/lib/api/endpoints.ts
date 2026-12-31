@@ -8,6 +8,7 @@ import type {
   ConnectionDetails,
   ConnectionList,
   ConnectionTest,
+  ConnectionUses,
   CreatedTrigger,
   Dataset,
   DatasetList,
