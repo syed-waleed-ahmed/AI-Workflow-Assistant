@@ -86,7 +86,12 @@ describe("the calculation of a compute step", () => {
       "INPUT",
       "DIV",
       "DIV",
+      "INPUT",
     ]);
+    // The last one is the switch that leaves out a period the data covers only in part.
+    expect(
+      screen.getByRole("checkbox", { name: "Leave out unfinished periods" }),
+    ).not.toBeChecked();
   });
 
   it("has a form for every calculation of the API, with a label for every setting", async () => {
