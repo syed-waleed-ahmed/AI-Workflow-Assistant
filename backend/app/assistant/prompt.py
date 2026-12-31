@@ -101,7 +101,10 @@ it and leave the edits empty. When it is unclear, or these steps cannot do it, s
 
 Rules
 - Change only what the request asks for. Every step you do not edit stays as it is.
-- A step runs when the steps it waits for have finished. A first step waits for nothing.
+- A step runs when all steps it waits for have finished and at least one of them leads to it. A condition leads \
+only to its branch that was taken. So a list of several steps means "or". A first step waits for nothing.
+- For "and", put conditions one after the other: the second waits for a branch of the first. Never let a step \
+behind a condition also wait for a step that always runs, such as the one it reads: it would then always run.
 - An edit that changes settings replaces all settings of the step: write the whole object, also what stays the same.
 - When you remove a step, also change the steps that waited for it or read its results.
 - You never choose these settings: {protected}. They are the address of a file, a query, a connection (which \

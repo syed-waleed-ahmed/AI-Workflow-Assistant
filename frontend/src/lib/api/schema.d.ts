@@ -2544,7 +2544,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "no_steps" | "duplicate_step" | "unknown_step" | "duplicate_need" | "loop" | "never_runs" | "missing_branch" | "branch_without_condition" | "may_not_have_run" | "wrong_kind" | "unknown_value" | "invalid_path" | "unclosed_placeholder" | "value_not_allowed" | "missing_setting" | "missing_connection" | "wrong_connection" | "missing_setup" | "invalid_url" | "invalid_operation" | "invalid_expression" | "invalid_arguments" | "invalid_comparison" | "unreviewed_outside_data";
+            code: "no_steps" | "duplicate_step" | "unknown_step" | "duplicate_need" | "loop" | "never_runs" | "missing_branch" | "branch_without_condition" | "may_not_have_run" | "wrong_kind" | "unknown_value" | "invalid_path" | "unclosed_placeholder" | "value_not_allowed" | "missing_setting" | "missing_connection" | "wrong_connection" | "missing_setup" | "invalid_url" | "invalid_operation" | "invalid_expression" | "invalid_arguments" | "invalid_comparison" | "condition_without_effect" | "unreviewed_outside_data";
             /** Step */
             step?: string | null;
             /**

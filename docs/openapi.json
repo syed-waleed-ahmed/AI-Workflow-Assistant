@@ -7000,6 +7000,7 @@
               "invalid_expression",
               "invalid_arguments",
               "invalid_comparison",
+              "condition_without_effect",
               "unreviewed_outside_data"
             ],
             "title": "Code"

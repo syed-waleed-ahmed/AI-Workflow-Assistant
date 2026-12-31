@@ -32,6 +32,8 @@ REPLY_MAX_TOKENS = 2000
 # Settled by the person only: they concern a setting that the model never writes.
 _PERSONS_FIELDS = frozenset(f"config.{key}" for key in PROTECTED)
 _PERSONS_CODES = frozenset({"missing_connection", "wrong_connection", "missing_setup", "invalid_url"})
+# A warning does not stop a person from publishing. This one says that an edit does not do what it is for.
+_REPAIRED_WARNINGS = frozenset({"condition_without_effect"})
 
 
 class AssistantFailed(RuntimeError):
@@ -85,7 +87,8 @@ class _Request:
         self.context = context
         self.before = raw_steps(definition)
         self.handles = handles_for(context.datasets)
-        self.errors_before = validate(definition, context.connections, context.setups).errors
+        before = validate(definition, context.connections, context.setups)
+        self.known = [*before.errors, *before.warnings]
         self.trials_before = dry_run(definition, context.load)
 
     def check(self, reply: Reply) -> _Checked:
@@ -101,7 +104,7 @@ class _Request:
             return _Checked(outcome, problems, for_person, trials)
         found = validate(outcome.definition, self.context.connections, self.context.setups)
         for problem in found.errors:
-            if problem in self.errors_before:
+            if problem in self.known:
                 continue
             (for_person if _is_persons(problem) else problems).append(problem.message)
         if not problems:
@@ -111,6 +114,11 @@ class _Request:
                 earlier = self.trials_before.get(step)
                 if trial.error and (earlier is None or earlier.error != trial.error):
                     problems.append(f"'{names.get(step, step)}' cannot run as it is. {trial.error}")
+        problems += [
+            problem.message
+            for problem in found.warnings
+            if problem.code in _REPAIRED_WARNINGS and problem not in self.known
+        ]
         return _Checked(outcome, problems, list(dict.fromkeys(for_person)), trials)
 
 

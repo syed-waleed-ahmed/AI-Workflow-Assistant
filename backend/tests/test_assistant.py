@@ -423,6 +423,21 @@ def test_what_validation_finds_goes_back_and_the_dry_run_waits(sales):
     assert "'Ask' waits for a step 'nowhere' that does not exist" in str(gateway.requests[1][3].content)
 
 
+def test_a_condition_that_decides_nothing_goes_back_to_the_model(sales):
+    draft = workflow(data(), condition("full", "data"), approval("ask", "full:yes"))
+    beside = edit("change", "ask", None, "full:yes", "data")
+    proposal, gateway = ask(
+        draft, sales, reply("Changed.", beside), reply("Changed.", edit("change", "ask", name="Go"))
+    )
+    assert proposal.model_calls == 2 and proposal.problems == []
+    assert "- 'Ask' runs whatever 'Full' decides." in str(gateway.requests[1][3].content)
+
+    # In the draft before the request, it is the person's.
+    idle = workflow(data(), condition("full", "data"), approval("ask", "full:yes", "data"))
+    proposal, gateway = ask(idle, sales, reply("Renamed.", edit("change", "data", name="Sales")))
+    assert proposal.model_calls == 1 and proposal.problems == []
+
+
 def test_after_two_repairs_the_person_gets_the_proposal_with_what_is_wrong(sales):
     wrong = reply("Added.", edit("add", "total", "compute", "data", **total(column="turnover")["config"]))
     proposal, gateway = ask(workflow(data()), sales, wrong, wrong, wrong)
