@@ -169,8 +169,9 @@ function Exchange({ message, draft, onTake, onDismiss, onRemove }: ExchangeProps
         <span className="sr-only">You asked: </span>
         {message.request}
       </p>
+      {/* The keys keep "Stop" from becoming "Remove this request" under a finger that is about to press it. */}
       {isWaiting(message) ? (
-        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <div key="waiting" className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <p className="min-w-0 flex-1 text-sm leading-5 text-muted-foreground">
             {message.status === "queued"
               ? "Waiting for its turn. An analysis or a step that is running comes first."
@@ -181,7 +182,7 @@ function Exchange({ message, draft, onTake, onDismiss, onRemove }: ExchangeProps
           </Button>
         </div>
       ) : message.status === "failed" ? (
-        <div className="flex flex-col items-start gap-1">
+        <div key="failed" className="flex flex-col items-start gap-1">
           <InlineError>{message.error ?? "The assistant could not answer."}</InlineError>
           <Button variant="link" size="sm" onClick={() => onRemove(message)}>
             Remove this request

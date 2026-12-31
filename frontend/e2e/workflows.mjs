@@ -179,6 +179,18 @@ async function lookAtTheDiagram(session, run) {
   await session.page.locator(named("button", "Diagram")).click();
 }
 
+/** Waits until a dialog has faded in, so that a picture shows it as a person sees it. */
+function fadedIn(session, selector) {
+  return session.page.waitForFunction(
+    (target) => {
+      const dialog = document.querySelector(target);
+      return dialog?.getAnimations().every((animation) => animation.playState === "finished");
+    },
+    { timeout: 5_000 },
+    selector,
+  );
+}
+
 /** The dialog of the published versions: version 1 with its steps, which the draft still has. */
 async function lookAtTheVersions(session, workflow) {
   const dialog = '[role="dialog"]';
@@ -193,6 +205,7 @@ async function lookAtTheVersions(session, workflow) {
       text.includes("The draft has these steps as they are here."),
     `${shown} steps`,
   );
+  await fadedIn(session, dialog);
   await session.screenshot("w02b-versions", { fullPage: false });
   await session.page.keyboard.press("Escape");
   await session.page.waitForFunction(
@@ -248,6 +261,7 @@ async function lookAtTheAssistant(session, workflow) {
     written === REQUEST && sent?.items?.length === 0,
     `${sent?.items?.length} requests`,
   );
+  await fadedIn(session, dialog);
   await session.screenshot("w02c-assistant", { fullPage: false });
 
   if (await hasAModel()) {

@@ -278,6 +278,27 @@ describe("the assistant of the builder", () => {
     expect(served.saves()).toEqual([]);
   }, 15_000);
 
+  it("takes Stop away when a waiting request fails, and does not turn it into Remove", async () => {
+    const user = userEvent.setup();
+    const helper = assistant([
+      message({ status: "running", answer: null, proposal: null, finished_at: null }),
+    ]);
+    serveBuilder(undefined, helper.routes);
+    showBuilder();
+    const panel = await open(user);
+    const stop = await within(panel).findByRole("button", { name: "Stop" });
+
+    helper.answer({ status: "failed", error: "The AI model could not be reached." });
+    const remove = await within(panel).findByRole(
+      "button",
+      { name: "Remove this request" },
+      ANSWERED,
+    );
+    // A finger on its way to Stop must not find another button under it: Remove is a new one.
+    expect(stop).not.toBeInTheDocument();
+    expect(remove).toBeVisible();
+  }, 10_000);
+
   it("says why no request can be sent, and what the API refused", async () => {
     const user = userEvent.setup();
     const used = assistant([], { requests_today: 20 });
