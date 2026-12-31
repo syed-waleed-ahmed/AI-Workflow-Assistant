@@ -120,13 +120,13 @@ def to_out(message: AssistantMessage) -> AssistantMessageOut:
     return AssistantMessageOut(
         id=message.id,
         request=message.request,
-        status=message.status,  # type: ignore[arg-type]
+        status=message.status,
         answer=message.answer,
         proposal=WorkflowDefinition.model_validate(message.proposal) if message.proposal else None,
         problems=[str(item) for item in message.problems or []],
         for_person=[str(item) for item in message.for_person or []],
         error=message.error,
-        decision=message.decision,  # type: ignore[arg-type]
+        decision=message.decision,
         created_at=message.created_at,
         finished_at=message.finished_at,
     )

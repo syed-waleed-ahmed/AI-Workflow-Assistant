@@ -23,6 +23,7 @@ from app.workflows.definition import (
     ComputeStep,
     ConditionStep,
     DeliverStep,
+    FiguresChecked,
     GetDataStep,
     NewestDataset,
     SavedDataset,
@@ -89,11 +90,11 @@ class _Run:
             columns = tuple(output.table.columns[:MAX_NAMES]) if output.table else ()
             return Trial(step.id, columns=columns, values=tuple(output.values)[:MAX_NAMES])
         if isinstance(step, ConditionStep):
-            config = step.config
-            needed = config.step if config.check == "figures_checked" else parse_path(config.path).step
+            condition = step.config
+            needed = condition.step if isinstance(condition, FiguresChecked) else parse_path(condition.path).step
             if needed not in self.outputs:
                 return None
-            self.outputs[step.id] = run_condition(config, self.outputs)
+            self.outputs[step.id] = run_condition(condition, self.outputs)
             return Trial(step.id, values=("result",))
         if isinstance(step, ApprovalStep | DeliverStep):
             texts = [step.config.message, getattr(step.config, "subject", "")]
