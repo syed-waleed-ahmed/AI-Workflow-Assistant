@@ -215,6 +215,16 @@ def test_steps_that_do_not_wait_for_each_other_are_ready_together(owner, post):
     assert state(run_id)[0] == "succeeded" and len(post.sent) == 1
 
 
+def test_a_run_lists_its_steps_in_the_order_in_which_they_run(owner, post):
+    # Connected in another order than they were added, as the builder allows.
+    run_id = start(owner, workflow(notify("by_region"), by_region(), sales(owner)))
+    work()
+    with session_scope() as db:
+        shown = workflow_service.run_out(db, db.get_one(WorkflowRun, run_id))
+        assert [item.step_id for item in shown.steps] == ["sales", "by_region", "notify"]
+        assert shown.status == "succeeded"
+
+
 def test_a_run_keeps_the_definition_it_was_started_with(owner, post):
     run_id = start(owner, alert(owner))
     with session_scope() as db:

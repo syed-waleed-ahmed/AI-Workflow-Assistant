@@ -91,6 +91,18 @@ describe("connections", () => {
     expect(ids(stepsBefore(steps, "check"))).toEqual(["data", "result"]);
   });
 
+  it("leave steps in the order of the list where nothing decides, one step at a time, as the API does", () => {
+    // The same case as in the tests of `in_order` in the API: a run numbers its steps with that.
+    const [a, b, c, d] = chain("approval", "approval", "approval", "approval");
+    const steps = [
+      a!,
+      { ...c!, needs: [{ step: b!.id }] },
+      { ...b!, needs: [{ step: a!.id }] },
+      { ...d!, needs: [{ step: a!.id }] },
+    ];
+    expect(ids(inOrder(steps))).toEqual([a!.id, b!.id, c!.id, d!.id]);
+  });
+
   it("keep every step when some wait for each other in a circle", () => {
     const steps = connect(chain("get_data", "compute", "condition"), "data", {
       step: "check",
