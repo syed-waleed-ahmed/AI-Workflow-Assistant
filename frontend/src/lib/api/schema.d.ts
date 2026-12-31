@@ -924,6 +924,26 @@ export interface paths {
         patch: operations["change_connection_api_v1_connections__connection_id__patch"];
         trace?: never;
     };
+    "/api/v1/connections/{connection_id}/uses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Connection Uses
+         * @description The workflows that would lose this connection, so that a person can see them before deleting it.
+         */
+        get: operations["connection_uses_api_v1_connections__connection_id__uses_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/connections/{connection_id}/test": {
         parameters: {
             query?: never;
@@ -1522,6 +1542,31 @@ export interface components {
              */
             message: string;
             connection: components["schemas"]["ConnectionOut"];
+        };
+        /** ConnectionUse */
+        ConnectionUse: {
+            /**
+             * Workflow Id
+             * Format: uuid
+             */
+            workflow_id: string;
+            /** Name */
+            name: string;
+            /** In Draft */
+            in_draft: boolean;
+            /**
+             * In Published
+             * @description Whether the published version, which runs use, has a step with it.
+             */
+            in_published: boolean;
+        };
+        /** ConnectionUses */
+        ConnectionUses: {
+            /**
+             * Workflows
+             * @description The owner's workflows that have a step with this connection.
+             */
+            workflows: components["schemas"]["ConnectionUse"][];
         };
         /**
          * CostEstimate
@@ -5235,6 +5280,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SavedConnection"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    connection_uses_api_v1_connections__connection_id__uses_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                connection_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionUses"];
                 };
             };
             /** @description Validation Error */

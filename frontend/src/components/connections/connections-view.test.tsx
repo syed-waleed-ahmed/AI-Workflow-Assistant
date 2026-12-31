@@ -255,10 +255,17 @@ describe("ConnectionsView", () => {
     expect(within(row).getByText("Not tried out yet")).toBeVisible();
   });
 
-  it("deletes after a confirmation that says what it means for workflows", async () => {
+  it("deletes after a confirmation that names the workflows that use it", async () => {
     const user = userEvent.setup();
     const hook = connection("webhook", { name: "Orders hook" });
     const { state, sent } = serve([database, hook], {
+      "GET /api/v1/connections/conn-postgresql/uses": {
+        workflows: [
+          { workflow_id: "w-1", name: "Monthly orders", in_draft: true, in_published: true },
+          { workflow_id: "w-2", name: "Stock check", in_draft: true, in_published: false },
+          { workflow_id: "w-3", name: "Weekly sales", in_draft: false, in_published: true },
+        ],
+      },
       "DELETE /api/v1/connections/conn-postgresql": () => {
         state.items = [hook];
         return emptyResponse();
@@ -269,9 +276,21 @@ describe("ConnectionsView", () => {
     await user.click(button);
     const dialog = await screen.findByRole("alertdialog", { name: "Delete this connection?" });
     expect(dialog).toHaveTextContent("Shop database");
+    expect(await within(dialog).findByText("3 workflows use it:")).toBeVisible();
+    expect(
+      within(dialog)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual([
+      "Monthly orders, in its published version and its draft",
+      "Stock check, in its draft, which is not published",
+      "Weekly sales, in its published version",
+    ]);
     expect(dialog).toHaveTextContent(
-      "A workflow that uses this connection fails at that step until you choose another one",
+      "A run fails at the step with this connection until you choose another one there",
     );
+    // The names are part of what a screen reader says when the question opens.
+    expect(dialog).toHaveAccessibleDescription(/Monthly orders/);
     expect(await axe(dialog)).toHaveNoViolations();
 
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
@@ -293,10 +312,53 @@ describe("ConnectionsView", () => {
     );
   });
 
+  it("says so when no workflow uses the connection, or only a draft does", async () => {
+    const user = userEvent.setup();
+    const uses = { workflows: [] as object[] };
+    serve([database], { "GET /api/v1/connections/conn-postgresql/uses": () => jsonResponse(uses) });
+    show();
+    const button = await screen.findByRole("button", { name: "Delete connection: Shop database" });
+    await user.click(button);
+    let dialog = await screen.findByRole("alertdialog");
+    expect(await within(dialog).findByText("No workflow uses it.")).toBeVisible();
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+
+    // Asked again every time: a workflow was saved with this connection in the meantime.
+    uses.workflows = [
+      { workflow_id: "w-2", name: "Stock check", in_draft: true, in_published: false },
+    ];
+    await user.click(button);
+    dialog = await screen.findByRole("alertdialog");
+    expect(await within(dialog).findByText("One workflow uses it:")).toBeVisible();
+    expect(dialog).toHaveTextContent("Stock check, in its draft, which is not published");
+    expect(dialog).toHaveTextContent(
+      "A draft cannot be published until its step has another connection.",
+    );
+  });
+
+  it("still warns when the workflows cannot be named", async () => {
+    const user = userEvent.setup();
+    serve([database], {
+      "GET /api/v1/connections/conn-postgresql/uses": () =>
+        errorResponse(500, "internal_error", "Something went wrong."),
+    });
+    show();
+    await user.click(
+      await screen.findByRole("button", { name: "Delete connection: Shop database" }),
+    );
+    const dialog = await screen.findByRole("alertdialog");
+    expect(
+      await within(dialog).findByText(/A workflow that uses this connection fails at that step/),
+    ).toBeVisible();
+    expect(within(dialog).getByRole("button", { name: "Delete connection" })).toBeEnabled();
+  });
+
   it("keeps the connection when the API refuses to delete it", async () => {
     const user = userEvent.setup();
     const said = vi.spyOn(toast, "error");
     serve([database], {
+      "GET /api/v1/connections/conn-postgresql/uses": { workflows: [] },
       "DELETE /api/v1/connections/conn-postgresql": errorResponse(
         500,
         "internal_error",

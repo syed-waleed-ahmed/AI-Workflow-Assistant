@@ -31,6 +31,20 @@ export function useConnections() {
   });
 }
 
+/**
+ * The workflows that have a step with a connection. Asked for when somebody is about to delete it,
+ * and again every time, because a workflow may have been saved since.
+ */
+export function useConnectionUses(connectionId: string | null) {
+  return useQuery({
+    queryKey: queryKeys.connectionUses(connectionId ?? ""),
+    queryFn: connectionId === null ? skipToken : () => connectionsApi.uses(connectionId),
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+  });
+}
+
 /** Whether the API refused because the server has no key to encrypt sign-in details with. */
 export function isNotSetUp(error: unknown): error is ApiError {
   return error instanceof ApiError && error.code === "connections_not_configured";

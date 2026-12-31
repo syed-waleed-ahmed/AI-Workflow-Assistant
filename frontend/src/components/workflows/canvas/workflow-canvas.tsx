@@ -156,9 +156,9 @@ function StepLine({ data, markerEnd, style, label, interactionWidth }: EdgeProps
       markerEnd={markerEnd}
       style={style}
       label={label}
-      // The answer of a condition stands right under the end it belongs to.
-      labelX={start.x}
-      labelY={start.y + 15}
+      // The answer of a condition stands under the end it belongs to, beside the line.
+      labelX={start.x + 16}
+      labelY={start.y + 14}
       interactionWidth={interactionWidth}
     />
   );

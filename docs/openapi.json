@@ -2555,6 +2555,50 @@
         }
       }
     },
+    "/api/v1/connections/{connection_id}/uses": {
+      "get": {
+        "tags": [
+          "connections"
+        ],
+        "summary": "Connection Uses",
+        "description": "The workflows that would lose this connection, so that a person can see them before deleting it.",
+        "operationId": "connection_uses_api_v1_connections__connection_id__uses_get",
+        "parameters": [
+          {
+            "name": "connection_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Connection Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionUses"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/connections/{connection_id}/test": {
       "post": {
         "tags": [
@@ -4260,6 +4304,53 @@
           "connection"
         ],
         "title": "ConnectionTest"
+      },
+      "ConnectionUse": {
+        "properties": {
+          "workflow_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Workflow Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "in_draft": {
+            "type": "boolean",
+            "title": "In Draft"
+          },
+          "in_published": {
+            "type": "boolean",
+            "title": "In Published",
+            "description": "Whether the published version, which runs use, has a step with it."
+          }
+        },
+        "type": "object",
+        "required": [
+          "workflow_id",
+          "name",
+          "in_draft",
+          "in_published"
+        ],
+        "title": "ConnectionUse"
+      },
+      "ConnectionUses": {
+        "properties": {
+          "workflows": {
+            "items": {
+              "$ref": "#/components/schemas/ConnectionUse"
+            },
+            "type": "array",
+            "title": "Workflows",
+            "description": "The owner's workflows that have a step with this connection."
+          }
+        },
+        "type": "object",
+        "required": [
+          "workflows"
+        ],
+        "title": "ConnectionUses"
       },
       "CostEstimate": {
         "properties": {

@@ -355,7 +355,7 @@ Interactive documentation: `/docs` on the backend. The OpenAPI schema is committ
 | `POST` / `GET /api/v1/workflows`, `GET` / `PATCH` / `DELETE /workflows/{id}`, `POST /workflows/{id}/test` · `publish` · `runs`, `GET /workflows/{id}/versions`, `GET /workflows/tools` · `templates` | Workflows: draft, test, versions, start of a run. The calculations that a compute step offers, and the templates to start from |
 | `GET /api/v1/runs`, `GET /runs/{id}`, `GET /runs/{id}/events`, `POST /runs/{id}/cancel` · `retry`, `POST /runs/{id}/steps/{step}/confirm-delivery`, `DELETE /runs/{id}` | Runs and their steps, and the answer to a message that may not have arrived |
 | `GET /api/v1/approvals`, `POST /approvals/{id}` | Approvals that wait for an answer |
-| `GET` / `POST /api/v1/connections`, `PATCH` / `DELETE /connections/{id}`, `POST /connections/{id}/test` | Connections |
+| `GET` / `POST /api/v1/connections`, `PATCH` / `DELETE /connections/{id}`, `POST /connections/{id}/test`, `GET /connections/{id}/uses` | Connections, and the workflows that use one |
 | `GET` / `POST /api/v1/workflows/{id}/triggers`, `PATCH` / `DELETE /triggers/{id}`, `POST /triggers/{id}/rotate` | Triggers |
 | `POST /api/v1/hooks/{token}` | The address of a webhook trigger. No sign-in: the token is the secret, and the request is signed. |
 | `GET /health`, `GET /ready` | Liveness and readiness |

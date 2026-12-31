@@ -172,6 +172,8 @@ export const connectionsApi = {
   /** Tries the connection out. Nobody gets a message from it. */
   test: (connectionId: string) =>
     apiFetch<ConnectionTest>(`/connections/${id(connectionId)}/test`, { method: "POST" }),
+  /** The workflows that have a step with this connection, in their draft or in what runs use. */
+  uses: (connectionId: string) => apiFetch<ConnectionUses>(`/connections/${id(connectionId)}/uses`),
   remove: (connectionId: string) =>
     apiFetch<void>(`/connections/${id(connectionId)}`, { method: "DELETE" }),
 };
