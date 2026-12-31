@@ -14,7 +14,8 @@
     "test": "node node_modules/vitest/vitest.mjs run",
     "test:watch": "node node_modules/vitest/vitest.mjs",
     "gen:api": "node node_modules/openapi-typescript/bin/cli.js ../docs/openapi.json -o src/lib/api/schema.d.ts",
-    "e2e": "node e2e/journey.mjs"
+    "e2e": "node e2e/journey.mjs",
+    "e2e:workflows": "node e2e/workflows.mjs"
   },
   "dependencies": {
     "@dagrejs/dagre": "^3.1.5",
