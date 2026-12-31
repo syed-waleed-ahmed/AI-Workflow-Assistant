@@ -346,7 +346,11 @@ The assistant of the builder is tested with prepared replies in place of the mod
 are applied to the draft, that an address, a query, a connection and a set-up it wrote are thrown
 away, that a proposal is validated and tried on saved data before it is shown, and that its limits
 hold. No request of these tests went to the real model, so they say nothing about how good its
-proposals are.
+proposals are. The measurement for that is prepared: `python -m scripts.check_assistant` has thirty
+written requests for drafts on the sample sales, sends the replies of the model through the code of
+the app, and counts the proposals that are valid, connected and pass the trial on the data. It
+replays replies that were recorded from the real model, and none is recorded yet, so it reports 0
+of 30. Recording them takes one request to the model per written request and one per repair.
 
 Two further tests call the real Groq API and run only on request:
 `LIVE_GROQ_API_KEY=... pytest -m live`.

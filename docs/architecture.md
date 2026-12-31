@@ -560,7 +560,8 @@ the assistant exists while workflows and `ASSISTANT_ENABLED` are on.
 The tests put prepared replies in place of the model. They cover what the code guarantees: how an
 edit is applied, what is protected, what goes back for a repair, the limits and the recovery of a
 job. How good the proposals of the real model are is not measured, and the assistant does not
-explain a failed run.
+explain a failed run. `scripts/check_assistant.py` is the measurement: thirty written requests whose
+proposals are checked by code, on replies recorded from the real model. No reply is recorded yet.
 
 ## Reports and exports
 
