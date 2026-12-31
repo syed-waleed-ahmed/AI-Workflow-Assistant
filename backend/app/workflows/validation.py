@@ -14,7 +14,7 @@ thought here: nothing below it runs.
 from __future__ import annotations
 
 import uuid
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from typing import Literal
 from urllib.parse import urlsplit
 
@@ -79,6 +79,7 @@ ProblemCode = Literal[
     "missing_setting",
     "missing_connection",
     "wrong_connection",
+    "missing_setup",
     "invalid_url",
     "invalid_operation",
     "invalid_expression",
@@ -117,16 +118,28 @@ class ValidationResult(BaseModel):
 
 
 def validate(
-    definition: WorkflowDefinition, connections: Mapping[uuid.UUID, ConnectionKind] | None = None
+    definition: WorkflowDefinition,
+    connections: Mapping[uuid.UUID, ConnectionKind] | None = None,
+    setups: Collection[uuid.UUID] | None = None,
 ) -> ValidationResult:
-    """Find every problem. With the owner's connections, those that do not exist or do not fit are found too."""
-    return _Validator(definition, connections).run()
+    """Find every problem.
+
+    With the owner's connections, those that do not exist or do not fit are found too, and with the
+    owner's set-ups of the analyst, a step that names one that is gone.
+    """
+    return _Validator(definition, connections, setups).run()
 
 
 class _Validator:
-    def __init__(self, definition: WorkflowDefinition, connections: Mapping[uuid.UUID, ConnectionKind] | None) -> None:
+    def __init__(
+        self,
+        definition: WorkflowDefinition,
+        connections: Mapping[uuid.UUID, ConnectionKind] | None,
+        setups: Collection[uuid.UUID] | None = None,
+    ) -> None:
         self.all_steps = definition.steps
         self.connections = connections
+        self.setups = setups
         self.result = ValidationResult()
         self.links = parents(definition.steps)
         self.above = ancestors(self.links)
@@ -523,6 +536,13 @@ class _Validator:
         if len(config.question.strip()) < _MIN_QUESTION_CHARS:
             self._error("missing_setting", f"Write the question of '{step.name}'.", step.id, "config.question")
         self._check_fixed(step, config.question, "config.question", "The question")
+        if config.setup_id is not None and self.setups is not None and config.setup_id not in self.setups:
+            self._error(
+                "missing_setup",
+                f"The set-up of '{step.name}' no longer exists. Choose another one, or none.",
+                step.id,
+                "config.setup_id",
+            )
 
     def _check_condition(self, step: ConditionStep) -> None:
         config = step.config

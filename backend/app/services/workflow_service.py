@@ -14,6 +14,7 @@ from app.core.config import get_settings
 from app.core.db import count_rows, lock_row, utcnow
 from app.core.exceptions import AppError, ConflictError, NotFoundError, QuotaExceededError
 from app.models import (
+    AnalystSetup,
     Connection,
     Dataset,
     Delivery,
@@ -77,7 +78,8 @@ def get_workflow(db: Session, user_id: uuid.UUID, workflow_id: uuid.UUID) -> Wor
 
 def find_problems(db: Session, user_id: uuid.UUID, definition: WorkflowDefinition) -> ValidationResult:
     rows = db.execute(select(Connection.id, Connection.kind).where(Connection.user_id == user_id)).all()
-    return validate(definition, {row.id: row.kind for row in rows})
+    setups = set(db.scalars(select(AnalystSetup.id).where(AnalystSetup.user_id == user_id)))
+    return validate(definition, {row.id: row.kind for row in rows}, setups)
 
 
 def _summary(workflow: Workflow, last_run: WorkflowRun | None) -> WorkflowSummary:
