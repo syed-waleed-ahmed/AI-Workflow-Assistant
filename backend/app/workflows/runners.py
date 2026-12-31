@@ -206,6 +206,15 @@ def _connection(task: Task, connection_id: uuid.UUID | None, kind: ConnectionKin
 # ---------------------------------------------------------------- deliver
 
 
+def _only_a_test(task: Task, step: DeliverStep) -> str:
+    """What a test says in place of sending. Its draft may not have a connection that can be used yet."""
+    try:
+        target = _connection(task, step.config.connection_id, step.config.channel).target
+    except StepError:
+        return "Only a test: nothing was sent. Where this message goes is not chosen yet."
+    return f"Only a test: nothing was sent to {target}."
+
+
 def _deliver(task: Task, step: DeliverStep) -> Finished:
     """Send the message once.
 
@@ -217,10 +226,9 @@ def _deliver(task: Task, step: DeliverStep) -> Finished:
     subject = step.name
     if isinstance(config, EmailDelivery) and config.subject.strip():
         subject = neutralise(fill_text(config.subject, task.outputs))
-    details = _connection(task, config.connection_id, config.channel)
     if task.is_test:
-        summary = f"Only a test: nothing was sent to {details.target}."
-        return Finished(StepOutput(summary=summary, message=text))
+        return Finished(StepOutput(summary=_only_a_test(task, step), message=text))
+    details = _connection(task, config.connection_id, config.channel)
     with session_scope() as db:
         task.lease.write(db, heartbeat_at=utcnow())  # proves that the step is still ours
         record = db.scalar(select(Delivery).where(Delivery.step_run_id == task.lease.row_id))

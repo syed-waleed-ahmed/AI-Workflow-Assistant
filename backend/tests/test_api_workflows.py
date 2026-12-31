@@ -302,6 +302,46 @@ def test_a_test_can_stop_at_a_step_while_the_rest_is_unfinished(alice, definitio
     assert alice.post(route, json={"revision": 1, "until": "unfinished"}).json()["error"]["code"] == "workflow_invalid"
 
 
+NOT_CHOSEN = "Only a test: nothing was sent. Where this message goes is not chosen yet."
+
+
+def test_a_test_does_not_need_to_know_where_a_message_would_go(alice, definition):
+    """It sends nothing. So a draft is tested before the connection of its message is chosen, but not published."""
+    tell = step("deliver", "tell", "sales", channel="slack", message="{{ sales.values.rows }} rows.")
+    definition["steps"] = [definition["steps"][0], tell]
+    workflow = alice.post("/workflows", json={"name": "Tell", "definition": definition}).json()
+    assert [(item["step"], item["code"]) for item in workflow["problems"]["errors"]] == [("tell", "missing_connection")]
+    refused = alice.post(f"/workflows/{workflow['id']}/publish", json={"revision": 1})
+    assert refused.status_code == 422 and refused.json()["error"]["code"] == "workflow_invalid"
+
+    started = alice.post(f"/workflows/{workflow['id']}/test", json={"revision": 1})
+    assert started.status_code == 202, started.text
+    work()
+    sales, told = alice.get(f"/runs/{started.json()['id']}").json()["steps"]
+    assert told["status"] == "succeeded" and told["delivery"] is None
+    assert told["output"]["message"] == f"{sales['output']['values']['rows']} rows."
+    assert told["output"]["summary"] == NOT_CHOSEN
+
+    # Another problem of the same step stops the test, and it is the only one that the refusal names.
+    tell["config"]["message"] = "{{ nowhere.values.rows }} rows."
+    saved = alice.patch(f"/workflows/{workflow['id']}", json={"revision": 1, "definition": definition}).json()
+    assert len(saved["problems"]["errors"]) == 2
+    error = alice.post(f"/workflows/{workflow['id']}/test", json={"revision": saved["revision"]}).json()["error"]
+    assert error["message"] == "The workflow has 1 problem to solve first."
+    assert [(item["step"], item["code"]) for item in error["details"]["errors"]] == [("tell", "unknown_step")]
+
+
+def test_a_test_needs_the_connection_that_its_data_comes_from(alice):
+    """A step that gets data reads it in a test too."""
+    orders = step("get_data", "orders", source="postgresql", sql="SELECT 1")
+    workflow = alice.post("/workflows", json={"name": "Orders", "definition": {"steps": [orders]}}).json()
+    response = alice.post(f"/workflows/{workflow['id']}/test", json={"revision": 1})
+    assert response.status_code == 422
+    assert [(item["step"], item["code"]) for item in response.json()["error"]["details"]["errors"]] == [
+        ("orders", "missing_connection")
+    ]
+
+
 # ---------------------------------------------------------------- templates
 
 
@@ -347,6 +387,37 @@ def test_from_a_template_to_a_finished_run(alice):
     assert finished["status"] == "succeeded" and set(steps(finished).values()) == {"succeeded"}
     by_region = next(item for item in finished["steps"] if item["step_id"] == "by_region")
     assert by_region["output"]["table"]["rows"][0][0] == "North America"
+
+
+@pytest.mark.parametrize(
+    "template",
+    [
+        found
+        for found in templates()
+        if not found.problems.ok and "analyse" not in {s.type for s in found.definition.steps}
+    ],
+    ids=lambda template: template.id,
+)
+def test_a_template_is_tested_on_the_sample_before_its_connection_is_chosen(alice, template):
+    """What the dialog promises: a template runs on the sample as it is. Its message is filled in and not sent."""
+    alice.upload(SAMPLE.read_bytes(), filename="sample_sales.csv")
+    body = {"name": template.name, "definition": template.definition.model_dump(mode="json")}
+    workflow = alice.post("/workflows", json=body).json()
+    started = alice.post(f"/workflows/{workflow['id']}/test", json={"revision": 1})
+    assert started.status_code == 202, started.text
+    work()
+    result = alice.get(f"/runs/{started.json()['id']}").json()
+    assert result["status"] in {"succeeded", "waiting"} and "failed" not in steps(result).values()
+
+    messages = [item for item in result["steps"] if item["type"] == "deliver"]
+    # The alert goes out only after a drop and an approval. The other three say something on every run.
+    assert [item["status"] for item in messages] == (
+        [steps(result)["alert"]] if template.id == "revenue_drop_alert" else ["succeeded"]
+    )
+    for item in messages:
+        if item["status"] == "succeeded":
+            assert item["output"]["summary"] == NOT_CHOSEN and item["delivery"] is None
+            assert item["output"]["message"] and "{{" not in item["output"]["message"]
 
 
 def test_a_template_without_the_sample_says_which_dataset_is_missing(alice):

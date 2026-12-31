@@ -104,7 +104,8 @@ and use none of the model requests of the site.
   missing connection. A value of an earlier step is chosen from a list that shows what the last run
   gave, not typed from memory.
 - **A test** runs the draft, or its steps up to one of them, with real data. It sends nothing: a
-  Deliver step fills in its message and stops there.
+  Deliver step fills in its message and stops there. So a draft can be tested before the connection
+  of its message is chosen, which is how a template shows what it does.
 - **A run** shows each step as it happens, with its result. A step that fails for a reason that may
   pass is tried up to three times. A failed run can be tried again from the failed step for as long
   as its tables are kept (14 days), and a run can be cancelled.

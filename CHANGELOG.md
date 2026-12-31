@@ -17,7 +17,7 @@ Switched on with `WORKFLOWS_ENABLED`. While it is off, nothing below exists for 
 - **Approvals**: a step waits until its owner approves or rejects, and a page lists what is waiting.
 - **Connections** to a website with files, a PostgreSQL database, a Slack channel, a webhook and email, stored encrypted with `CREDENTIALS_KEYS`. The server connects to public addresses only.
 - **Triggers**: a schedule on the clocks of a time zone, a webhook that takes signed requests, and the upload of a dataset with a certain name. They are set up in the builder. A trigger whose last five runs failed switches itself off.
-- **Templates**: six workflows to start from, chosen when a workflow is created. Each runs on the sample dataset as it is and names what is left to set before it can be published.
+- **Templates**: six workflows to start from, chosen when a workflow is created. Each runs on the sample dataset as it is and names what is left to set before it can be published. A test needs no connection for a message, because it sends nothing.
 - A time series can leave out a first or last period that the data covers only in part, so a condition on the last change compares whole periods. A later step can read the last row of a table that is longer than what a result keeps.
 - New API routes under `/api/v1/workflows`, `/runs`, `/approvals`, `/connections`, `/triggers` and `/hooks`. The routes of the analyst are unchanged.
 

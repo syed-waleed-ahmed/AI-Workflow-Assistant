@@ -297,13 +297,27 @@ def _up_to(definition: WorkflowDefinition, step_id: str) -> WorkflowDefinition:
     return definition.model_copy(update={"steps": [step for step in definition.steps if step.id in wanted]})
 
 
+# What only sending needs. A step that gets data needs its connection in a test too.
+_ONLY_TO_SEND = frozenset({"missing_connection", "wrong_connection"})
+
+
+def _stops_a_test(definition: WorkflowDefinition, problems: ValidationResult) -> ValidationResult:
+    """The problems that a test cannot run with. Where a message would go is not one of them."""
+    messages = {step.id for step in definition.steps if step.type == "deliver"}
+    errors = [found for found in problems.errors if not (found.step in messages and found.code in _ONLY_TO_SEND)]
+    return problems.model_copy(update={"errors": errors})
+
+
 def start_test(db: Session, workflow: Workflow, *, revision: int, until: str | None = None) -> WorkflowRun:
-    """Run the draft, or its part up to one step, with real data and without sending anything."""
+    """Run the draft, or its part up to one step, with real data and without sending anything.
+
+    So a draft can be tested before the connection of its message is chosen.
+    """
     _locked(db, workflow, revision)
     definition = WorkflowDefinition.model_validate(workflow.draft)
     if until is not None:
         definition = _up_to(definition, until)
-    problems = find_problems(db, workflow.user_id, definition)
+    problems = _stops_a_test(definition, find_problems(db, workflow.user_id, definition))
     if not problems.ok:
         raise InvalidWorkflow(problems)
     return _start(db, workflow, definition, None)
