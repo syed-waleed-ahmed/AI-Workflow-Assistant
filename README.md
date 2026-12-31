@@ -97,7 +97,11 @@ and use none of the model requests of the site.
 | --- | --- | --- | --- |
 | ![The builder with the steps of a workflow and the settings of one step](docs/screenshots/workflow-builder.png) | ![A finished run with the result of every step and its log](docs/screenshots/workflow-run.png) | ![A step that waits for approval, with its question](docs/screenshots/workflow-approval.png) | ![The choice of what starts a run: a schedule, a request or an upload](docs/screenshots/workflow-trigger.png) |
 
-The four pictures come from the browser journey that runs in GitHub's checks: the template "Check
+| Canvas | Diagram of a run |
+| --- | --- |
+| ![The same workflow as boxes and lines, with the settings of the chosen step beside it](docs/screenshots/workflow-canvas.png) | ![A finished run with a diagram beside its steps, the way that was not taken drawn dashed](docs/screenshots/workflow-run-diagram.png) |
+
+The six pictures come from the browser journey that runs in GitHub's checks: the template "Check
 new data before it is used" on the sample dataset, on a server that the check starts.
 
 - **A report goes out only when its figures are checked.** Put the condition "every figure is
