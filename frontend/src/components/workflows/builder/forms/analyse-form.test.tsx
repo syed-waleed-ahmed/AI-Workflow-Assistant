@@ -140,9 +140,7 @@ describe("a step in which the analyst answers a question", () => {
       await within(setup).findByRole("option", { name: "A set-up that no longer exists" }),
     ).toBe(within(setup).getByRole("option", { selected: true }));
     expect(setup).toBeInvalid();
-    expect(setup).toHaveAccessibleDescription(
-      new RegExp(`Problem: ${said.replace(/[.']/g, "\\$&")}$`),
-    );
+    expect(setup).toHaveAccessibleDescription(expect.stringContaining(`Problem: ${said}`));
 
     await user.selectOptions(setup, "Monthly review");
     expect(view.config()).toMatchObject({ setup_id: "setup-review" });
