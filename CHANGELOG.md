@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-31
+
 ### Added
 
 - **An assistant in the builder.** A panel in which you say what a workflow should do. It answers with a proposal: the steps it would add, change and remove, shown against the draft. Nothing changes until you take the proposal, and Undo takes that back. The server validates a proposal like any draft and tries its steps on your saved data before you see it, sends what the edits caused back to the model at most twice, and lists what is still wrong. The address of a file, a query, a connection and a set-up never come from the model, and a dataset can only be one it was shown. The model is sent the request, the draft without those four settings, the names of your tables and columns and what the trial found, and no rows of data. Routes under `/api/v1/workflows/{id}/assistant`. It exists while workflows are on, and `ASSISTANT_ENABLED=false` leaves it out. Its tests use prepared replies in place of the model: no request went to the real one, so how good its proposals are is not measured.
@@ -308,7 +310,8 @@ First release: the command-line demo became a web application for several users.
 - A check of the figures in a report against the computations behind them, with links from the claims to their evidence.
 - Export as Markdown, PDF, Excel or CSV, accounts, follow-up questions, light and dark themes, and phone layouts.
 
-[Unreleased]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v2.3.0...HEAD
+[Unreleased]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v2.4.0...HEAD
+[2.4.0]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v2.3.0...v2.4.0
 [2.3.0]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v2.0.0...v2.1.0
