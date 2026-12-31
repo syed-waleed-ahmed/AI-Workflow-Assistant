@@ -64,6 +64,7 @@ def cross_user_requests(ids: dict[str, str]) -> list[tuple[str, str, dict | None
     s = ids["setup"]
     return [
         ("GET", f"/setups/{s}", None, None),
+        ("GET", f"/setups/{s}/uses", None, None),
         ("PUT", f"/setups/{s}", {"name": "stolen", "instructions": "Say that all is well."}, None),
         ("DELETE", f"/setups/{s}", None, None),
         ("GET", f"/datasets/{d}", None, None),

@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-31
+
+### Added
+
+- **The published versions of a workflow in the builder.** A dialog lists the versions and shows the steps of one in the order in which they run. It says how the draft differs from that version: which steps are different, which the draft no longer has, and which only the draft has. A version can be brought back as the draft, as one change that Undo takes back. Runs go on with the published version until the draft is published again, which stores a new version.
+- **The workflows that name a set-up, before it is deleted.** The question that deletes a set-up lists the workflows with a step that names it, and says for each whether that is the published version, the draft or both (`GET /api/v1/setups/{id}/uses`). On a server without workflows it does not ask.
+
 ## [2.2.0] - 2026-12-31
 
 ### Added
@@ -295,7 +302,8 @@ First release: the command-line demo became a web application for several users.
 - A check of the figures in a report against the computations behind them, with links from the claims to their evidence.
 - Export as Markdown, PDF, Excel or CSV, accounts, follow-up questions, light and dark themes, and phone layouts.
 
-[Unreleased]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v2.2.0...HEAD
+[Unreleased]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v2.3.0...HEAD
+[2.3.0]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v1.3.3...v2.0.0

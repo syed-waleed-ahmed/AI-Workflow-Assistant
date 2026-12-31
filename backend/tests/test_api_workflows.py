@@ -360,6 +360,39 @@ def test_a_workflow_is_not_published_with_a_setup_that_is_gone(alice, definition
     assert refused.status_code == 422 and refused.json()["error"]["code"] == "workflow_invalid"
 
 
+def test_a_setup_names_the_workflows_that_use_it(alice, bob, definition):
+    def new_setup(client, name: str) -> str:
+        return client.post("/setups", json={"name": name, "instructions": "Write for a sales manager."}).json()["id"]
+
+    def uses(setup_id: str) -> list[dict]:
+        return alice.get(f"/setups/{setup_id}/uses").json()["workflows"]
+
+    review, spare = new_setup(alice, "Review"), new_setup(alice, "Spare")
+    assert uses(review) == []
+
+    ask = step("analyse", "ask", "sales", input="sales", question="Which region leads?", setup_id=review)
+    definition["steps"] = [definition["steps"][0], ask]
+    report = alice.post("/workflows", json={"name": "Report", "definition": definition}).json()
+    drafted = {"workflow_id": report["id"], "name": "Report", "in_draft": True, "in_published": False}
+    assert uses(review) == [drafted] and uses(spare) == []
+
+    publish(alice, report)
+    assert uses(review) == [{**drafted, "in_published": True}]
+
+    # The draft gets another set-up. Runs still use the published version.
+    ask["config"]["setup_id"] = spare
+    saved = alice.patch(f"/workflows/{report['id']}", json={"revision": 1, "definition": definition})
+    assert saved.status_code == 200, saved.text
+    assert uses(review) == [{**drafted, "in_draft": False, "in_published": True}]
+    assert uses(spare) == [drafted]
+
+    # In the order of their names, and never the workflows or the set-ups of somebody else.
+    alice.post("/workflows", json={"name": "Alert", "definition": definition})
+    assert [use["name"] for use in uses(spare)] == ["Alert", "Report"]
+    assert bob.get(f"/setups/{review}/uses").status_code == 404
+    assert bob.get(f"/setups/{new_setup(bob, 'Review')}/uses").json() == {"workflows": []}
+
+
 # ---------------------------------------------------------------- templates
 
 

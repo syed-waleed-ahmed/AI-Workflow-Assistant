@@ -30,6 +30,8 @@ interface BuilderHeaderProps {
   busy: Busy;
   /** The button that opens the triggers of the workflow. It stands after "Run". */
   triggers?: ReactNode;
+  /** The button that opens the published versions. It stands after what is said about them. */
+  versions?: ReactNode;
   onName: (name: string) => void;
   onDescription: (description: string) => void;
   onUndo: () => void;
@@ -59,6 +61,7 @@ export function BuilderHeader({
   canRedo,
   busy,
   triggers,
+  versions,
   onName,
   onDescription,
   onUndo,
@@ -180,6 +183,7 @@ export function BuilderHeader({
           <p id={`${id}-version`} className="min-w-0 wrap-break-word">
             {versionSentence(version, unpublished)}
           </p>
+          {versions}
           <SaveState state={saveState} onRetry={onRetrySave} onResolve={onResolve} />
         </div>
         <p id={`${id}-test`} className="text-xs leading-5">

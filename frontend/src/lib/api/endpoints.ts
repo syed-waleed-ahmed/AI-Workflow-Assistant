@@ -25,6 +25,7 @@ import type {
   SetupList,
   SetupOptions,
   SetupRequest,
+  SetupUses,
   SuggestedQuestions,
   TemplateList,
   ToolList,
@@ -193,6 +194,8 @@ export const setupsApi = {
   /** Replaces it as a whole. Analyses that were started with it keep their copy. */
   change: (setupId: string, body: SetupRequest) =>
     apiFetch<AnalystSetup>(`/setups/${id(setupId)}`, { method: "PUT", body }),
+  /** The workflows with a step that names it. */
+  uses: (setupId: string) => apiFetch<SetupUses>(`/setups/${id(setupId)}/uses`),
   remove: (setupId: string) => apiFetch<void>(`/setups/${id(setupId)}`, { method: "DELETE" }),
 };
 

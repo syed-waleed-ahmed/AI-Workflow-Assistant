@@ -14,6 +14,7 @@ from app.core.db import count_rows, lock_row, utcnow
 from app.core.exceptions import NotFoundError, QuotaExceededError, UnprocessableError
 from app.models import AnalystSetup, User
 from app.schemas.setup import INSTRUCTIONS_MAX, SetupOptions, SetupRequest, ToolChoice
+from app.services.workflow_uses import Use, workflows_naming
 from app.workflows.tool_forms import tool_forms
 
 logger = logging.getLogger(__name__)
@@ -93,6 +94,11 @@ def change_setup(db: Session, setup: AnalystSetup, payload: SetupRequest) -> Ana
     setup.updated_at = utcnow()
     db.commit()
     return setup
+
+
+def workflows_using(db: Session, setup: AnalystSetup) -> list[Use]:
+    """The owner's workflows that have a step with this set-up, in the draft or in what runs use."""
+    return workflows_naming(db, setup.user_id, "setup_id", setup.id)
 
 
 def delete_setup(db: Session, setup: AnalystSetup) -> None:

@@ -82,7 +82,9 @@ A workflow does the same work again whenever it is started: it gets a table, com
 it, decides what follows, waits for a person where one is needed, and sends a message. You build it
 in the browser from seven kinds of step, test it with real data and publish it. A run uses the
 version that was published when it started, so editing a workflow never changes a run that is under
-way. Workflows are switched on with `WORKFLOWS_ENABLED`. Without it the app is the analyst alone.
+way. The builder lists the published versions, shows how the draft differs from one, and can bring
+one back as the draft. Workflows are switched on with `WORKFLOWS_ENABLED`. Without it the app is the
+analyst alone.
 
 | Step | What it does |
 | --- | --- |
@@ -361,7 +363,7 @@ Interactive documentation: `/docs` on the backend. The OpenAPI schema is committ
 | `POST /api/v1/datasets`, `POST /datasets/upload-ticket`, `GET /datasets`, `GET /datasets/{id}`, `GET /datasets/{id}/preview`, `GET /datasets/{id}/suggestions`, `PATCH` / `DELETE /datasets/{id}` | Datasets |
 | `POST` / `GET /api/v1/analyses`, `POST /analyses/{id}/messages`, `GET /analyses/{id}/events`, `POST /analyses/{id}/cancel`, `GET` / `DELETE /analyses/{id}` | Analyses and follow-ups |
 | `GET /api/v1/reports`, `GET /reports/{id}`, `GET /reports/{id}/export?format=md\|pdf\|xlsx\|csv`, `DELETE /reports/{id}` | Reports and exports |
-| `GET` / `POST /api/v1/setups`, `GET /setups/options`, `GET` / `PUT` / `DELETE /setups/{id}` | Set-ups for the analyst, and what a set-up can choose from |
+| `GET` / `POST /api/v1/setups`, `GET /setups/options`, `GET` / `PUT` / `DELETE /setups/{id}`, `GET /setups/{id}/uses` | Set-ups for the analyst, what a set-up can choose from, and the workflows that name one |
 | `POST` / `GET /api/v1/workflows`, `GET` / `PATCH` / `DELETE /workflows/{id}`, `POST /workflows/{id}/test` · `publish` · `runs`, `GET /workflows/{id}/versions`, `GET /workflows/tools` · `templates` | Workflows: draft, test, versions, start of a run. The calculations that a compute step offers, and the templates to start from |
 | `GET /api/v1/runs`, `GET /runs/{id}`, `GET /runs/{id}/events`, `POST /runs/{id}/cancel` · `retry`, `POST /runs/{id}/steps/{step}/confirm-delivery`, `DELETE /runs/{id}` | Runs and their steps, and the answer to a message that may not have arrived |
 | `GET /api/v1/approvals`, `POST /approvals/{id}` | Approvals that wait for an answer |

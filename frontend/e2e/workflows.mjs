@@ -3,10 +3,11 @@
 //   BASE_URL=http://localhost:3000 BROWSER_PATH=/path/to/chrome npm run e2e:workflows
 //
 // Registers a throwaway account, loads the sample dataset, makes a workflow from a template,
-// looks at it as a canvas, publishes and runs it, answers its approval, looks at the diagram of
-// the run, tests a draft that cannot be published yet, lets an upload start a run, and saves a
-// set-up for the analyst. No step calls the model and no message is sent, so the app needs no key
-// for it. Screenshots go to e2e/output/. Exits non-zero if any check fails.
+// looks at it as a canvas, publishes it, looks at its versions, runs it, answers its approval,
+// looks at the diagram of the run, tests a draft that cannot be published yet, lets an upload
+// start a run, and saves a set-up for the analyst. No step calls the model and no message is
+// sent, so the app needs no key for it. Screenshots go to e2e/output/. Exits non-zero if any
+// check fails.
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DESKTOP, findBrowser, PHONE, Results, Session, sleep } from "./support.mjs";
@@ -176,6 +177,29 @@ async function lookAtTheDiagram(session, run) {
   await session.page.locator(named("button", "Diagram")).click();
 }
 
+/** The dialog of the published versions: version 1 with its steps, which the draft still has. */
+async function lookAtTheVersions(session, workflow) {
+  const dialog = '[role="dialog"]';
+  await session.page.locator(named("button", "Versions")).click();
+  await session.page.waitForSelector(`${dialog} ol li`, { visible: true, timeout: 15_000 });
+  const shown = await session.count(`${dialog} ol li`);
+  const text = await session.page.$eval(dialog, (element) => element.textContent);
+  check(
+    "the versions dialog lists the steps of version 1, which the draft still has",
+    shown === workflow.definition.steps.length &&
+      text.includes("Steps of version 1") &&
+      text.includes("The draft has these steps as they are here."),
+    `${shown} steps`,
+  );
+  await session.screenshot("w02b-versions", { fullPage: false });
+  await session.page.keyboard.press("Escape");
+  await session.page.waitForFunction(
+    (selector) => document.querySelector(selector) === null,
+    {},
+    dialog,
+  );
+}
+
 async function runTheQualityGate(session) {
   const id = await startFromTemplate(session, QUALITY_GATE, "w01-new-workflow");
   let workflow = (await session.api(`/workflows/${id}`)).body;
@@ -191,6 +215,7 @@ async function runTheQualityGate(session) {
   await session.page.locator(named("button", "Publish")).click();
   workflow = await until(session, `/workflows/${id}`, (body) => body.published_version === 1);
   check("publishing stores version 1", workflow?.published_version === 1);
+  await lookAtTheVersions(session, workflow);
   await session.page.locator(named("button", "Run")).click();
   const runId = await idInAddress(session, "/app/runs");
 

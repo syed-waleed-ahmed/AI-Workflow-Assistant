@@ -83,6 +83,7 @@ export type AnalystSetup = Schemas["SetupOut"];
 export type SetupList = Schemas["SetupList"];
 export type SetupRequest = Schemas["SetupRequest"];
 export type SetupOptions = Schemas["SetupOptions"];
+export type SetupUses = Schemas["SetupUses"];
 export type ReportSetup = Schemas["ReportSetup"];
 export type ConnectionKind = Connection["kind"];
 /** The sign-in details of one kind. The API takes them and never returns them. */
