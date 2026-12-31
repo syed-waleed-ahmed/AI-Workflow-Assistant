@@ -10,6 +10,12 @@ All notable changes to this project are documented here. The format is based on
 
 - **A usage page.** What an account did in the last 7, 30 or 90 days: analyses by how they ended, workflow runs, and requests to the AI model with the tokens sent, taken from the cache and written. With workflows on, it also lists the runs of each workflow and the steps of each kind with their typical time. Everything is counted from stored rows: a period without activity shows no zeros, and the page says when older runs may no longer be counted. The days can be downloaded as a CSV file. The routes are `GET /api/v1/users/me/usage/history` and `/users/me/usage/history/export`.
 - An estimate of what the requests to the model cost, shown on the usage page when the operator sets `MODEL_PRICE_INPUT_PER_MILLION`, `MODEL_PRICE_CACHED_INPUT_PER_MILLION` and `MODEL_PRICE_OUTPUT_PER_MILLION`. Without all three there is no estimate.
+- **A canvas in the builder.** On a wide screen the steps of a workflow can be shown as boxes with lines between them instead of a list. A line means "runs after": it is drawn by dragging from the dot under a step to another step, a condition has one dot for yes and one for no, and a chosen line can be removed. A line that would close a circle cannot be drawn. The boxes place themselves from the connections, so there is nothing to arrange and no layout is stored. The list stays the view for the keyboard and for a narrow screen, and the browser remembers which view was chosen.
+- **A diagram on the page of a run.** On a wide screen a diagram can stand beside the list of steps: which step ran after which, how each of them went, and the steps that were left out, drawn dashed. Choosing a box goes to that step in the list.
+
+### Fixed
+
+- A run lists its steps in the order in which they run, with the numbers that the builder gives them. Before, a run listed them in the order in which they had been added, so a step that was connected behind a later one stood above the step it waits for. Runs that exist keep their order.
 
 ## [2.0.0] - 2026-12-31
 

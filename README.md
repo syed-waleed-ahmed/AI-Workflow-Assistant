@@ -109,6 +109,8 @@ new data before it is used" on the sample dataset, on a server that the check st
   sample dataset as it is. Five of them send a message and say that its connection is still to be
   chosen; the sixth sends nothing and can be published at once.
 - **The builder** lists the steps in their order, with the settings of one of them beside the list.
+  On a wide screen the same steps can be shown as a canvas of boxes and lines instead: a line is
+  drawn by dragging from one step to another, and the boxes place themselves.
   It saves by itself and has undo and redo. Before a workflow can be published, every problem is
   named at the field it belongs to: a step that can never run, a value that does not exist, a
   missing connection. A value of an earlier step is chosen from a list that shows what the last run
@@ -116,8 +118,9 @@ new data before it is used" on the sample dataset, on a server that the check st
 - **A test** runs the draft, or its steps up to one of them, with real data. It sends nothing: a
   Deliver step fills in its message and stops there. So a draft can be tested before the connection
   of its message is chosen, which is how a template shows what it does.
-- **A run** shows each step as it happens, with its result. A step that fails for a reason that may
-  pass is tried up to three times. A failed run can be tried again from the failed step for as long
+- **A run** shows each step as it happens, with its result. On a wide screen a diagram beside the
+  list shows which way the run took and which steps were left out. A step that fails for a reason
+  that may pass is tried up to three times. A failed run can be tried again from the failed step for as long
   as its tables are kept (14 days), and a run can be cancelled.
 - **A month that has only begun raises no alarm.** A time series can leave out a first or last
   period that the data covers only in part, so a condition on the last change compares whole
@@ -134,7 +137,7 @@ new data before it is used" on the sample dataset, on a server that the check st
 
 | Works as soon as workflows are on | Needs a key or a service | Not built |
 | --- | --- | --- |
-| Building, testing, publishing and running workflows on uploaded datasets, with conditions and approvals. A trigger for an upload. A webhook trigger that takes unsigned requests. | Connections and signed webhooks need `CREDENTIALS_KEYS` on the server. Slack needs the address of an incoming webhook, and email a [Resend](https://resend.com) key. A database is best given a user that can only read. A schedule runs on time only on a server that never sleeps. | A canvas view of the steps, an assistant that drafts workflows, loops, steps that run code, cron expressions, and the body of a webhook request as input of a run. |
+| Building, testing, publishing and running workflows on uploaded datasets, with conditions and approvals. A trigger for an upload. A webhook trigger that takes unsigned requests. | Connections and signed webhooks need `CREDENTIALS_KEYS` on the server. Slack needs the address of an incoming webhook, and email a [Resend](https://resend.com) key. A database is best given a user that can only read. A schedule runs on time only on a server that never sleeps. | An assistant that drafts workflows, loops, steps that run code, cron expressions, and the body of a webhook request as input of a run. |
 
 An account can have 50 workflows of up to 50 steps each, 20 connections, 20 triggers (5 for one
 workflow), 3 runs at a time and 100 starts in 24 hours.

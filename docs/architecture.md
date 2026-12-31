@@ -324,6 +324,17 @@ the steps alone, which makes its answer the same after a restart:
 - A run that has ended has failed when a step failed, is cancelled when a step was, and has
   succeeded otherwise, also when steps were skipped.
 
+**One order, two views.** A step has one number everywhere. `in_order` in the API and `inOrder` in
+the frontend compute the same order: a step comes after all those it waits for, and where that
+leaves the order open, the order in which the steps were added counts. A run stores this order when
+it starts. The builder and the page of a run show the steps as a list and, on a wide screen, as a
+diagram (`@xyflow/react`). The places of the boxes are computed from the connections every time
+(`@dagrejs/dagre`) and are never stored. So there is no layout to save, to carry through a change of
+the format or to fall out of step with the list; the price is that nobody can arrange the boxes by
+hand. A line can only be drawn with a pointer, so the list with its "runs after" setting stays the
+way to connect steps from the keyboard and on a phone, where the diagram is not offered. The diagram
+is loaded when somebody asks for it, since most visits never do.
+
 **The worker** (`app/workers/workflow_worker.py`). `step_runs` is the queue, and a step is claimed
 and held like an analysis: a conditional `UPDATE`, a lease with a heartbeat, and a token that every
 write has to match. There are two lanes. Steps that load tables run in the thread of the analysis
