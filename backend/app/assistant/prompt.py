@@ -2,8 +2,8 @@
 
 The system text is the same for every request, so the provider can cache it. The parts of it that
 could fall behind the code are written from the code: the tools and their arguments, the operators
-of a filter and the values each type of step has. `tests/test_assistant_prompt.py` compares the
-rest, the settings of each step, with `app.workflows.definition`.
+of a filter and the values each type of step has. `tests/test_assistant.py` compares the rest, the
+settings of each step, with `app.workflows.definition`.
 
 What changes comes after it in one message of the person: the request, the draft, what a dry run
 of the draft found, the datasets and the kinds of connections the account has, and the last
