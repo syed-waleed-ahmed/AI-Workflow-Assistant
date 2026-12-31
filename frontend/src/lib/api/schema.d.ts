@@ -807,6 +807,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workflows/{workflow_id}/assistant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Conversation
+         * @description What was asked about this workflow and what the assistant answered, with what is left of the daily limit.
+         */
+        get: operations["get_conversation_api_v1_workflows__workflow_id__assistant_get"];
+        put?: never;
+        /**
+         * Ask Assistant
+         * @description Ask for a change to the draft, or a question about it. Poll `/assistant/{id}` for the answer.
+         *
+         *     The answer can hold a proposal: the draft with the edits of the assistant, checked like any draft
+         *     and tried on the saved data. Nothing is changed by it. The builder saves it like any other edit
+         *     when the person accepts it. 409 while an earlier request of the account is being answered, 429
+         *     when the account or the site has no requests left for now.
+         */
+        post: operations["ask_assistant_api_v1_workflows__workflow_id__assistant_post"];
+        /**
+         * Clear Conversation
+         * @description Forget the conversation about this workflow. A request that is still being answered stays.
+         */
+        delete: operations["clear_conversation_api_v1_workflows__workflow_id__assistant_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workflows/{workflow_id}/assistant/{message_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Message */
+        get: operations["get_message_api_v1_workflows__workflow_id__assistant__message_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Remove Message
+         * @description Take one request out of the conversation. This also stops one that is still being answered.
+         *
+         *     A stopped request still counts for the daily limit, and so do the requests to the AI model that
+         *     it made until then.
+         */
+        delete: operations["remove_message_api_v1_workflows__workflow_id__assistant__message_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Decide On Proposal
+         * @description Keep whether the person took the proposal or not. 409 when the answer has no proposal.
+         */
+        patch: operations["decide_on_proposal_api_v1_workflows__workflow_id__assistant__message_id__patch"];
+        trace?: never;
+    };
     "/api/v1/runs": {
         parameters: {
             query?: never;
@@ -1341,6 +1402,84 @@ export interface components {
              */
             type: "approval";
             config: components["schemas"]["ApprovalConfig"];
+        };
+        /** AskAssistantRequest */
+        AskAssistantRequest: {
+            /** Request */
+            request: string;
+            /** @description The draft as the builder has it now, saved or not. */
+            definition: components["schemas"]["WorkflowDefinition"];
+        };
+        /** AssistantConversation */
+        AssistantConversation: {
+            /**
+             * Items
+             * @description The oldest first. The newest 20 are kept.
+             */
+            items: components["schemas"]["AssistantMessageOut"][];
+            /** Requests Today */
+            requests_today: number;
+            /** Daily Limit */
+            daily_limit: number;
+            /**
+             * Available At
+             * @description When the site has requests to the AI model left again. None: it has them now.
+             */
+            available_at: string | null;
+        };
+        /** AssistantDecision */
+        AssistantDecision: {
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "accepted" | "rejected";
+        };
+        /** AssistantMessageOut */
+        AssistantMessageOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Request */
+            request: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "answered" | "failed";
+            /**
+             * Answer
+             * @description What the assistant says: what it changed, or the answer to a question.
+             */
+            answer: string | null;
+            /** @description The draft with the edits of the assistant. Nothing is changed until the builder saves it. */
+            proposal: components["schemas"]["WorkflowDefinition"] | null;
+            /**
+             * Problems
+             * @description What the edits leave wrong.
+             */
+            problems: string[];
+            /**
+             * For Person
+             * @description What the person still has to choose in the steps of the proposal.
+             */
+            for_person: string[];
+            /**
+             * Error
+             * @description Why there is no answer.
+             */
+            error: string | null;
+            /** Decision */
+            decision: ("accepted" | "rejected") | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Finished At */
+            finished_at: string | null;
         };
         /** BasicLogin */
         BasicLogin: {
@@ -2405,7 +2544,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "no_steps" | "duplicate_step" | "unknown_step" | "duplicate_need" | "loop" | "never_runs" | "missing_branch" | "branch_without_condition" | "may_not_have_run" | "wrong_kind" | "unknown_value" | "invalid_path" | "unclosed_placeholder" | "value_not_allowed" | "missing_setting" | "missing_connection" | "wrong_connection" | "missing_setup" | "invalid_url" | "invalid_operation" | "invalid_expression" | "invalid_arguments" | "invalid_comparison" | "unreviewed_outside_data";
+            code: "no_steps" | "duplicate_step" | "unknown_step" | "duplicate_need" | "loop" | "never_runs" | "missing_branch" | "branch_without_condition" | "may_not_have_run" | "wrong_kind" | "unknown_value" | "invalid_path" | "unclosed_placeholder" | "value_not_allowed" | "missing_setting" | "missing_connection" | "wrong_connection" | "missing_setup" | "invalid_url" | "invalid_operation" | "invalid_expression" | "invalid_arguments" | "invalid_comparison" | "condition_without_effect" | "unreviewed_outside_data";
             /** Step */
             step?: string | null;
             /**
@@ -3520,6 +3659,11 @@ export interface components {
              * @description Whether this server has a key to store the sign-in details of connections with.
              */
             connections_ready?: boolean;
+            /**
+             * Assistant Enabled
+             * @description Whether the builder of this server has an assistant that proposes changes to a draft.
+             */
+            assistant_enabled?: boolean;
         };
         /** ValidationError */
         ValidationError: {
@@ -5290,6 +5434,199 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_conversation_api_v1_workflows__workflow_id__assistant_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workflow_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantConversation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ask_assistant_api_v1_workflows__workflow_id__assistant_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workflow_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AskAssistantRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantMessageOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clear_conversation_api_v1_workflows__workflow_id__assistant_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workflow_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_message_api_v1_workflows__workflow_id__assistant__message_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workflow_id: string;
+                message_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantMessageOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_message_api_v1_workflows__workflow_id__assistant__message_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workflow_id: string;
+                message_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decide_on_proposal_api_v1_workflows__workflow_id__assistant__message_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workflow_id: string;
+                message_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssistantDecision"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantMessageOut"];
                 };
             };
             /** @description Validation Error */

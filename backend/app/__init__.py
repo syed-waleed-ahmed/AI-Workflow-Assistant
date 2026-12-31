@@ -1,3 +1,3 @@
 """AI Workflow Assistant — data analysis platform backend."""
 
-__version__ = "2.3.0"
+__version__ = "2.4.0"

@@ -70,6 +70,10 @@ class UserOut(BaseModel):
         default_factory=lambda: keys_problem() is None,
         description="Whether this server has a key to store the sign-in details of connections with.",
     )
+    assistant_enabled: bool = Field(
+        default_factory=lambda: get_settings().workflows_enabled and get_settings().assistant_enabled,
+        description="Whether the builder of this server has an assistant that proposes changes to a draft.",
+    )
 
 
 class UpdateProfileRequest(BaseModel):

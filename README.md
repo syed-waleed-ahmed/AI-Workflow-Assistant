@@ -57,7 +57,8 @@ sentence names. Figures that do not agree are listed in the report with the reas
   what the set-up said.
 - **Reports.** Saved with the analysis that produced them; export as Markdown, PDF, Excel or CSV.
 - **Workflows.** Steps that get data, compute or analyse it, decide, wait for your approval and
-  send a message. A schedule, a webhook or an upload can start them. See [Workflows](#workflows).
+  send a message. A schedule, a webhook or an upload can start them, and an assistant in the builder
+  proposes steps for what you describe. See [Workflows](#workflows).
 - **Usage.** What your account did in the last 7, 30 or 90 days: analyses, workflow runs, requests
   to the AI model and their tokens, by day and as totals, with a CSV file of the days. The figures
   are counted from what is stored, so a period without activity shows none.
@@ -96,8 +97,8 @@ analyst alone.
 | Approval | Waits until you approve or reject, with a comment if you like. |
 | Deliver | Sends a message to a Slack channel, to a webhook or by email, with values of earlier steps filled in. |
 
-Only Analyse calls the model. The other six are computed, so they give the same result every time
-and use none of the model requests of the site.
+Of the seven, only Analyse calls the model. The other six are computed, so they give the same
+result every time and use none of the model requests of the site.
 
 | Builder | Run | Approval | Trigger |
 | --- | --- | --- | --- |
@@ -123,8 +124,15 @@ new data before it is used" on the sample dataset, on a server that the check st
   drawn by dragging from one step to another, and the boxes place themselves.
   It saves by itself and has undo and redo. Before a workflow can be published, every problem is
   named at the field it belongs to: a step that can never run, a value that does not exist, a
-  missing connection. A value of an earlier step is chosen from a list that shows what the last run
-  gave, not typed from memory.
+  missing connection. It warns when a step runs whatever the condition before it decides. A value
+  of an earlier step is chosen from a list that shows what the last run gave, not typed from memory.
+- **The assistant** is a panel in the builder. You say what the workflow should do, and it answers
+  with a proposal: the steps it would add, change and remove, shown against your draft. Nothing
+  changes until you take the proposal, and Undo takes that back. Before you see it, the server has
+  checked the proposal like any draft and tried its steps on your saved data, and what is still
+  wrong is listed with it. The address of a file, a query, a connection and a set-up never come
+  from the assistant. They stay yours to choose, and the proposal says which steps still need them.
+  One request can use up to three of the site's model requests.
 - **A test** runs the draft, or its steps up to one of them, with real data. It sends nothing: a
   Deliver step fills in its message and stops there. So a draft can be tested before the connection
   of its message is chosen, which is how a template shows what it does.
@@ -147,7 +155,7 @@ new data before it is used" on the sample dataset, on a server that the check st
 
 | Works as soon as workflows are on | Needs a key or a service | Not built |
 | --- | --- | --- |
-| Building, testing, publishing and running workflows on uploaded datasets, with conditions and approvals. A trigger for an upload. A webhook trigger that takes unsigned requests. | Connections and signed webhooks need `CREDENTIALS_KEYS` on the server. Slack needs the address of an incoming webhook, and email a [Resend](https://resend.com) key. A database is best given a user that can only read. A schedule runs on time only on a server that never sleeps. | An assistant that drafts workflows, loops, steps that run code, cron expressions, and the body of a webhook request as input of a run. |
+| Building, testing, publishing and running workflows on uploaded datasets, with conditions and approvals. A trigger for an upload. A webhook trigger that takes unsigned requests. | Connections and signed webhooks need `CREDENTIALS_KEYS` on the server. Slack needs the address of an incoming webhook, and email a [Resend](https://resend.com) key. A database is best given a user that can only read. A schedule runs on time only on a server that never sleeps. The assistant asks the AI model, so it needs the key of the analyst (`GROQ_API_KEY`). | An explanation of a failed run by the assistant, loops, steps that run code, cron expressions, and the body of a webhook request as input of a run. |
 
 An account can have 50 workflows of up to 50 steps each, 20 connections, 20 triggers (5 for one
 workflow), 3 runs at a time and 100 starts in 24 hours.
@@ -255,6 +263,7 @@ them all. The essentials:
 | `NEXT_PUBLIC_API_DIRECT_URL` | frontend | Backend URL for direct file uploads (production). |
 | `PROXY_SHARED_SECRET` | both | Same value on each side, so per-address sign-in limits see the visitor's address (production). |
 | `WORKFLOWS_ENABLED` | backend | `true` switches workflows on. Off by default. |
+| `ASSISTANT_ENABLED` | backend | `false` leaves the assistant out of the builder. On by default, and there only while workflows are on. |
 | `CREDENTIALS_KEYS` | backend | Keys that encrypt the sign-in details of connections and the signing secrets of webhooks. Without one, neither can be stored. |
 | `SCHEDULES_EXACT` | backend | `true` on a server that never sleeps. It only changes what the app says about schedules. |
 
@@ -268,6 +277,7 @@ them all. The essentials:
 | Datasets per user | 25, up to 100 MB stored | same |
 | Analyses per user | 10 per 24 hours, one at a time | same |
 | Set-ups per user | 20, each with up to 1,200 characters of instructions | same |
+| Requests to the assistant per user | 20 per 24 hours, one at a time | same |
 | Model requests, all users together | 100 per 24 hours | same |
 
 Multi-sheet workbooks ask which sheet to import. Formulas and macros are never executed; only
@@ -332,6 +342,21 @@ give a wrong rank, 18 pass. The other 28 are right on one reading only. With `--
 the sentences that are read wrongly and the reason for each. They are not a sample of what a model
 writes, so the counts say which wordings the rules read, not how often a report is right.
 
+The assistant of the builder is tested with prepared replies in place of the model: that its edits
+are applied to the draft, that an address, a query, a connection and a set-up it wrote are thrown
+away, that a proposal is validated and tried on saved data before it is shown, and that its limits
+hold. No request of these tests goes to the real model, so they say nothing about how good its
+proposals are. `python -m scripts.check_assistant` measures that. It has thirty written requests for
+drafts on the sample sales, sends replies recorded from the real model through the code of the app,
+and counts the proposals that are valid, connected and pass the trial on the data, and apart from
+that those that have what the request names. Five of the thirty are recorded, from
+`openai/gpt-oss-120b` on 31 December 2026: four proposals that work and have what was asked, and an
+answer to a question, each after one request to the model. Five are too few for a rate, and one of
+them is not independent. In a first round its proposal said that a new condition leads to an
+approval, and it did not. The text for the model, the check of a proposal and this measurement were
+corrected for that, and all five were asked again. Recording takes one request to the model per
+written request and one per repair.
+
 Two further tests call the real Groq API and run only on request:
 `LIVE_GROQ_API_KEY=... pytest -m live`.
 
@@ -344,9 +369,11 @@ afterwards:
   themes, phone-width layout and sign-out/sign-in, and saves screenshots.
 - `frontend/e2e/workflows.mjs`, run as `BASE_URL=<url> npm run e2e:workflows`, does the same for
   the workflows, on an app that has them switched on. It makes a workflow from a template,
-  publishes and runs it, answers its approval, tests a draft that cannot be published yet, and
-  lets an upload start a run. It calls no model and sends no message, so CI runs it on every
-  pull request against the app built from source and keeps the screenshots.
+  publishes and runs it, opens the assistant, answers its approval, tests a draft that cannot be
+  published yet, and lets an upload start a run. It calls no model and sends no message, so CI runs
+  it on every pull request against the app built from source and keeps the screenshots. The
+  assistant gets a request only on a server without a model, where the page has to say that in
+  words.
 - `python -m scripts.check_memory --base-url <url>` (in `backend/`) sends oversized bodies, a file
   with 60,000 columns, 40 sign-ins and six large uploads at once. CI runs it against the container
   image with 512 MB of memory. It needs raised rate limits, so it is not for the live site.
@@ -365,6 +392,7 @@ Interactive documentation: `/docs` on the backend. The OpenAPI schema is committ
 | `GET /api/v1/reports`, `GET /reports/{id}`, `GET /reports/{id}/export?format=md\|pdf\|xlsx\|csv`, `DELETE /reports/{id}` | Reports and exports |
 | `GET` / `POST /api/v1/setups`, `GET /setups/options`, `GET` / `PUT` / `DELETE /setups/{id}`, `GET /setups/{id}/uses` | Set-ups for the analyst, what a set-up can choose from, and the workflows that name one |
 | `POST` / `GET /api/v1/workflows`, `GET` / `PATCH` / `DELETE /workflows/{id}`, `POST /workflows/{id}/test` · `publish` · `runs`, `GET /workflows/{id}/versions`, `GET /workflows/tools` · `templates` | Workflows: draft, test, versions, start of a run. The calculations that a compute step offers, and the templates to start from |
+| `GET` / `POST` / `DELETE /api/v1/workflows/{id}/assistant`, `GET` / `PATCH` / `DELETE /workflows/{id}/assistant/{message}` | The conversation with the assistant about one workflow: a request, its answer, the decision on its proposal, stopping or removing a request, and clearing the conversation |
 | `GET /api/v1/runs`, `GET /runs/{id}`, `GET /runs/{id}/events`, `POST /runs/{id}/cancel` · `retry`, `POST /runs/{id}/steps/{step}/confirm-delivery`, `DELETE /runs/{id}` | Runs and their steps, and the answer to a message that may not have arrived |
 | `GET /api/v1/approvals`, `POST /approvals/{id}` | Approvals that wait for an answer |
 | `GET` / `POST /api/v1/connections`, `PATCH` / `DELETE /connections/{id}`, `POST /connections/{id}/test`, `GET /connections/{id}/uses` | Connections, and the workflows that use one |
@@ -401,6 +429,12 @@ limits those tiers impose, and the upgrade path.
   server, and the analyst keeps no notes from one analysis to the next: what it should know every
   time belongs in the instructions. How closely the model follows instructions is not measured. The
   figure check does not depend on it.
+- **The proposals of the assistant are measured on five requests only** (see [Tests](#tests)). A
+  proposal can be valid, run on your data and still not be what you asked for, so read the steps, not
+  only the message above them. What the server guarantees does not depend on the model: a proposal is
+  checked and tried before you see it, nothing changes until you take it, and an address, a query, a
+  connection and a set-up never come from the model. The assistant does not explain a failed run,
+  and it sees the names of your tables and columns but no rows.
 - **No password reset or email verification.** There is no email provider.
 - **One dataset per analysis.** Joining datasets is not supported.
 - **Schedules wait for a sleeping server.** The free instance stops when nobody uses it, and

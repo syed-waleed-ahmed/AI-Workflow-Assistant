@@ -1,0 +1,184 @@
+{
+  "requests": [
+    {
+      "id": "empty-totals-per-region",
+      "start": "empty",
+      "request": "Add up the revenue per region of my sample sales.",
+      "expect": { "has": ["get_data"], "one_of": ["compute", "transform"], "mentions": { "region": ["compute", "transform"] } }
+    },
+    {
+      "id": "empty-monthly-revenue",
+      "start": "empty",
+      "request": "I want to see how the revenue of the sample sales changes from month to month.",
+      "expect": { "has": ["get_data", "compute"] }
+    },
+    {
+      "id": "empty-slack-alert",
+      "start": "empty",
+      "request": "Tell me on Slack when the revenue of the last whole month was below 400000.",
+      "expect": { "has": ["get_data", "condition", "deliver"], "one_of": ["compute", "transform"] }
+    },
+    {
+      "id": "empty-report-with-approval",
+      "start": "empty",
+      "request": "Let the analyst write a report about revenue per channel, and ask me before it goes out by email.",
+      "expect": { "has": ["get_data", "analyse", "approval", "deliver"], "approved_first": ["deliver"] }
+    },
+    {
+      "id": "empty-missing-values",
+      "start": "empty",
+      "request": "Check the sample sales for missing values and go on only when there are none.",
+      "expect": { "has": ["get_data", "compute", "condition"] }
+    },
+    {
+      "id": "empty-top-products",
+      "start": "empty",
+      "request": "Add steps that find the five products with the most units sold.",
+      "expect": { "has": ["get_data"], "mentions": { "units": ["compute", "transform"], "product": ["compute", "transform"] } }
+    },
+    {
+      "id": "data-only-europe",
+      "start": "data",
+      "request": "Keep only the orders from Europe.",
+      "expect": { "mentions": { "Europe": ["transform", "compute"] } }
+    },
+    {
+      "id": "data-price-after-discount",
+      "start": "data",
+      "request": "Add a column with the unit price after the discount.",
+      "expect": { "has": ["transform"] }
+    },
+    {
+      "id": "data-won-revenue",
+      "start": "data",
+      "request": "Add up the revenue of the orders with the status won.",
+      "expect": { "mentions": { "won": ["compute", "transform"], "revenue": ["compute", "transform"] } }
+    },
+    {
+      "id": "data-unusual-orders",
+      "start": "data",
+      "request": "Find the orders with an unusually high revenue.",
+      "expect": { "has": ["compute"] }
+    },
+    {
+      "id": "data-ask-the-analyst",
+      "start": "data",
+      "request": "Have the analyst answer which region grew the most.",
+      "expect": { "has": ["analyse"] }
+    },
+    {
+      "id": "data-stop-without-rows",
+      "start": "data",
+      "request": "Stop the run when the data has no rows.",
+      "expect": { "has": ["condition"] }
+    },
+    {
+      "id": "data-discount-to-webhook",
+      "start": "data",
+      "request": "Compute the average discount per product and send the result to my webhook.",
+      "expect": { "has": ["deliver"], "one_of": ["compute", "transform"] }
+    },
+    {
+      "id": "alert-twenty-percent",
+      "start": "revenue_drop_alert",
+      "request": "Raise the alert only when revenue fell by more than 20%.",
+      "expect": { "has": ["condition", "approval", "deliver"], "set": [["big_drop", "value", -20]] }
+    },
+    {
+      "id": "alert-without-approval",
+      "start": "revenue_drop_alert",
+      "request": "Send the alert without asking me first.",
+      "expect": { "has": ["deliver"], "lacks": ["approval"] }
+    },
+    {
+      "id": "alert-per-week",
+      "start": "revenue_drop_alert",
+      "request": "Compare weeks instead of months.",
+      "expect": { "set": [["by_month", "args.freq", "W"]] }
+    },
+    {
+      "id": "alert-by-email",
+      "start": "revenue_drop_alert",
+      "request": "Send the alert by email instead of Slack.",
+      "expect": { "set": [["alert", "channel", "email"]] }
+    },
+    {
+      "id": "alert-with-total",
+      "start": "revenue_drop_alert",
+      "request": "Also say in the alert how much revenue all months together had.",
+      "expect": { "has": ["condition"], "approved_first": ["deliver"], "reads_more": ["deliver"] }
+    },
+    {
+      "id": "gate-repeated-rows",
+      "start": "quality_gate",
+      "request": "Also ask me when the data has repeated rows.",
+      "expect": { "has": ["condition"], "asks_about": ["rows_with_missing", "duplicate_rows"] }
+    },
+    {
+      "id": "gate-per-channel",
+      "start": "quality_gate",
+      "request": "Add up the revenue per channel instead of per region.",
+      "expect": { "set": [["by_region", "args.group_by", ["channel"]]] }
+    },
+    {
+      "id": "gate-slack-at-the-end",
+      "start": "quality_gate",
+      "request": "Send me a Slack message with the largest region and its revenue at the end.",
+      "expect": { "has": ["deliver"] }
+    },
+    {
+      "id": "totals-ask-first",
+      "start": "totals_per_group",
+      "request": "Ask me for approval before the message is sent.",
+      "expect": { "has": ["deliver"], "approved_first": ["deliver"] }
+    },
+    {
+      "id": "totals-with-units",
+      "start": "totals_per_group",
+      "request": "Add the number of units per region to the totals and to the message.",
+      "expect": { "mentions": { "units": ["compute", "transform"] }, "reads_more": ["deliver"] }
+    },
+    {
+      "id": "report-about-discounts",
+      "start": "checked_report",
+      "request": "The report should be about discounts per product, not about revenue.",
+      "expect": { "has": ["condition", "deliver"], "mentions": { "discount": ["analyse"] } }
+    },
+    {
+      "id": "report-always-ask",
+      "start": "checked_report",
+      "request": "Ask me before every report is sent, also when all of its figures are checked.",
+      "expect": { "has": ["analyse", "deliver"], "approved_first": ["deliver"] }
+    },
+    {
+      "id": "rule-thirty-percent",
+      "start": "rule_check",
+      "request": "The rule is a discount of 30% or more.",
+      "expect": { "has": ["condition", "deliver"], "set": [["high_discounts", "operations.0.filters.0.value", 30]] }
+    },
+    {
+      "id": "weeks-to-months",
+      "start": "unusual_weeks",
+      "request": "Look for unusual months instead of weeks.",
+      "expect": { "set": [["weeks", "args.freq", "M"]] }
+    },
+    {
+      "id": "question-what-a-step-does",
+      "start": "revenue_drop_alert",
+      "request": "What does the step 'Fell by more than 10%?' do?",
+      "expect": { "no_proposal": true }
+    },
+    {
+      "id": "question-where-it-sends",
+      "start": "totals_per_group",
+      "request": "Where does the message of this workflow go?",
+      "expect": { "no_proposal": true }
+    },
+    {
+      "id": "cannot-run-code",
+      "start": "data",
+      "request": "Run my Python script on every row of the data.",
+      "expect": { "no_proposal": true }
+    }
+  ]
+}

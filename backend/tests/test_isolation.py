@@ -55,14 +55,22 @@ def _workflow_resources(alice, dataset_id: str) -> dict[str, str]:
     steps_worker = WorkflowWorker()
     assert steps_worker.process_next(HEAVY_STEPS) and steps_worker.process_next(LIGHT_STEPS)
     approval_id = alice.get("/approvals").json()["items"][0]["id"]
-    return {"workflow": workflow_id, "run": run_id, "approval": approval_id, "trigger": trigger_id}
+    asked = alice.post(f"/workflows/{workflow_id}/assistant", json={"request": "Send it weekly", "definition": {}})
+    ids = {"workflow": workflow_id, "run": run_id, "approval": approval_id, "trigger": trigger_id}
+    return ids | {"message": asked.json()["id"]}
 
 
 def cross_user_requests(ids: dict[str, str]) -> list[tuple[str, str, dict | None, dict | None]]:
     d, a, r = ids["dataset"], ids["analysis"], ids["report"]
     w, run, waiting, c, t = ids["workflow"], ids["run"], ids["approval"], ids["connection"], ids["trigger"]
-    s = ids["setup"]
+    s, m = ids["setup"], ids["message"]
     return [
+        ("GET", f"/workflows/{w}/assistant", None, None),
+        ("POST", f"/workflows/{w}/assistant", {"request": "Send it to me instead", "definition": {}}, None),
+        ("DELETE", f"/workflows/{w}/assistant", None, None),
+        ("GET", f"/workflows/{w}/assistant/{m}", None, None),
+        ("PATCH", f"/workflows/{w}/assistant/{m}", {"decision": "accepted"}, None),
+        ("DELETE", f"/workflows/{w}/assistant/{m}", None, None),
         ("GET", f"/setups/{s}", None, None),
         ("GET", f"/setups/{s}/uses", None, None),
         ("PUT", f"/setups/{s}", {"name": "stolen", "instructions": "Say that all is well."}, None),
@@ -186,6 +194,8 @@ def test_failed_cross_user_attempts_change_nothing(alice_resources, alice, bob):
     connection = alice.get("/connections").json()["items"][0]
     assert connection["name"] == "Revenue" and connection["tested_at"] is None
     assert alice.get(f"/setups/{alice_resources['setup']}").json()["name"] == "Review"
+    talk = alice.get(f"/workflows/{alice_resources['workflow']}/assistant").json()
+    assert [item["id"] for item in talk["items"]] == [alice_resources["message"]] and talk["requests_today"] == 1
     assert alice.get(f"/reports/{alice_resources['report']}").status_code == 200
     with session_scope() as db:
         assert len(db.scalars(select(Dataset)).all()) == 1

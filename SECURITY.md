@@ -94,6 +94,11 @@ Nothing the model writes is run as a query or as code:
   anywhere in the codebase.
 - **Tool calls** are validated against Pydantic schemas with unknown fields forbidden. No tool
   accepts a path, URL, dataset id or code.
+- **Edits of the assistant** are data as well: steps to add, change or remove in one draft,
+  validated against a schema. They make a proposal, which changes nothing until the owner of the
+  workflow takes it. Before the owner sees it, the server tries the proposed steps on saved
+  datasets of that account with the runners of a run, so a filter or a calculated column that the
+  model wrote passes the same checks as one a person typed.
 
 `tests/test_expressions_security.py` runs about thirty injection payloads through these paths.
 
@@ -126,6 +131,18 @@ analysis. A set-up can only narrow: a tool it leaves out is refused when the mod
 its limits apply where they are lower than the server's. The figure check does not read the
 instructions, so a figure that they led the model to misstate is compared with the computed results
 like any other. An analysis and a workflow step can name only a set-up of their own account.
+
+**The assistant of the builder.** It is asked about one draft and reads names that come from data:
+of datasets, columns and values, and the texts of the steps. A name can read like an instruction.
+The model has no tool here. It can only answer with edits to the draft it was asked about, and
+these are a proposal that the owner sees as a list of changed steps before taking it. Code takes
+four settings out of every edit (`app/assistant/edits.py`): the address of a file, a query, a
+connection and a set-up. Where a message goes is part of its connection, and a dataset can only be
+one that the prompt named. So an injected text cannot make a step fetch from an address, query a
+database or send to a receiver that the owner did not choose, and it cannot reach another account.
+The worst outcome is a misleading proposal for the workflow that carried the injection, for
+example a message text that names other values of the owner's own tables. The names are cleaned and
+fenced as in an analysis, and the draft is written so that it cannot close its block.
 
 ### Workflows, connections and triggers
 
@@ -328,6 +345,10 @@ spreadsheet applications from executing them as formulas.
 | Requests per minute to one webhook address | 30 | `WEBHOOK_REQUESTS_PER_MINUTE` |
 | Requests per minute to unknown webhook addresses, per client address | 20 | fixed |
 | Recipients of an email | 10 | fixed |
+| Requests to the assistant per user per 24 h | 20 | `DAILY_ASSISTANT_LIMIT` |
+| Requests to the assistant of one user at the same time | 1 | fixed |
+| Model requests for one request to the assistant | 3 | fixed |
+| Time for one request to the assistant | 150 seconds | `ASSISTANT_TIMEOUT_SECONDS` |
 | Trials of a connection per minute per user | 10 | fixed |
 
 The free-tier deployment lowers the upload and row limits; see [docs/deployment.md](docs/deployment.md).
@@ -381,6 +402,14 @@ question that asks for specific records will send those rows. The raw file is ne
 Groq's own data-handling terms apply to this content. The analysis step of a workflow sends the
 same about the table it reads, also when that table came from a web address or a database.
 
+The assistant of the builder sends Groq: the request and the three before it with their answers;
+the steps of the draft, with the texts and values their author typed, but without the address of a
+file, a query, a connection and a set-up; what a trial of the steps on saved datasets found, which
+is row counts, the names of columns and values, and the reason when a step fails; for the saved
+datasets that the draft names and the newest of the account, the name, the number of rows and the
+columns with their kinds; and the kinds of connections the account has. Rows of data are not sent.
+The panel says this where a request is written.
+
 ## What a workflow sends elsewhere
 
 A step that fetches a file or runs a query gives the sign-in of its connection to that server and
@@ -403,6 +432,7 @@ Slack channel, the author's webhook, or Resend for an email, with the user's own
 | Dataset text fenced and neutralised in prompts | Implemented | `test_agent_graph.py`, `test_verification.py` |
 | Report figures checked against computed results | Implemented | `test_verification.py`, `test_agent_graph.py` |
 | A set-up cannot change the system prompts, widen the tools or raise a limit of the server | Implemented | `test_setups.py` |
+| The assistant cannot write an address, a query, a connection or a set-up, or name a dataset it was not shown; its proposal changes nothing until it is taken | Implemented | `test_assistant.py`, `test_api_assistant.py` |
 | Formula injection neutralised in exports | Implemented | `test_reports_and_platform.py` |
 | Rate limits and quotas | Implemented | `test_api_auth.py`, `test_api_datasets.py`, `test_api_analyses.py` |
 | Rate-limit address cannot be forged by the caller | Implemented; verified on the hosted deployment | `test_api_auth.py`, `lib/proxy/headers.test.ts` |

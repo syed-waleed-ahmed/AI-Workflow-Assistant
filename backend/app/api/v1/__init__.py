@@ -2,6 +2,7 @@ from fastapi import APIRouter
 
 from app.api.v1 import (
     analyses,
+    assistant,
     auth,
     connections,
     datasets,
@@ -23,6 +24,7 @@ router.include_router(analyses.router)
 router.include_router(reports.router)
 router.include_router(setups.router)
 router.include_router(workflows.router)
+router.include_router(assistant.router)
 router.include_router(runs.router)
 router.include_router(connections.router)
 router.include_router(triggers.router)

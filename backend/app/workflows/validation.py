@@ -38,6 +38,7 @@ from app.workflows.definition import (
     EmailDelivery,
     FilterRows,
     GetDataStep,
+    Need,
     NewestDataset,
     Operation,
     PostgresData,
@@ -86,6 +87,7 @@ ProblemCode = Literal[
     "invalid_arguments",
     "invalid_comparison",
     # warnings
+    "condition_without_effect",
     "unreviewed_outside_data",
 ]
 
@@ -155,6 +157,9 @@ class _Validator:
         self.reported = looped | lost
         repeated = {name for name in ids if ids.count(name) > 1}
         self.unordered = self.stuck | {name for name, above in self.above.items() if (above | {name}) & repeated}
+        self.conditions = [step.id for step in self.steps.values() if isinstance(step, ConditionStep)]
+        self.always = (1 << (1 << len(self.conditions))) - 1
+        self.yes = self._yes()
         self.runs = self._combinations()
 
     def run(self) -> ValidationResult:
@@ -168,6 +173,7 @@ class _Validator:
             self._check_needs(step)
             self._check_config(step)
         self._check_loops()
+        self._check_branches()
         self._check_deliveries()
         return self.result
 
@@ -181,23 +187,28 @@ class _Validator:
 
     # ------------------------------------------------------------ order of the steps
 
+    def _yes(self) -> dict[str, int]:
+        """For every condition, the combinations of outcomes in which it says yes."""
+        size = 1 << len(self.conditions)
+        return {name: sum(1 << i for i in range(size) if i >> bit & 1) for bit, name in enumerate(self.conditions)}
+
+    def _taken(self, need: Need) -> int:
+        """The combinations in which the condition of a branch decides for it. Without a branch: all."""
+        if need.step not in self.yes or need.branch is None:
+            return self.always
+        yes = self.yes[need.step]
+        return yes if need.branch == "yes" else self.always & ~yes
+
     def _combinations(self) -> dict[str, int]:
         """For every step with a place in the order, the combinations of outcomes under which it runs."""
-        conditions = [step.id for step in self.steps.values() if isinstance(step, ConditionStep)]
-        size = 2 ** len(conditions)
-        always = 2**size - 1
-        yes = {name: sum(1 << i for i in range(size) if i >> bit & 1) for bit, name in enumerate(conditions)}
         runs: dict[str, int] = {}
 
         def _under(name: str) -> int:
             if name not in runs:
                 needs = self.steps[name].needs
-                runs[name] = 0 if needs else always
+                runs[name] = 0 if needs else self.always
                 for need in needs:
-                    taken = always
-                    if need.step in yes and need.branch is not None:
-                        taken = yes[need.step] if need.branch == "yes" else always & ~yes[need.step]
-                    runs[name] |= _under(need.step) & taken
+                    runs[name] |= _under(need.step) & self._taken(need)
             return runs[name]
 
         for name in self.steps:
@@ -571,6 +582,41 @@ class _Validator:
             self._error("invalid_comparison", "Only a number can be compared with 'greater' or 'less'.", step.id, field)
 
     # ------------------------------------------------------------ warnings
+
+    def _check_branches(self) -> None:
+        """A step that waits for a condition and runs whatever it decides.
+
+        One step that leads on is enough for a step to run. Next to a step that always runs, a branch
+        therefore decides nothing. Two branches that meet again are no such case: without the one, the
+        step would not run when the other is not taken.
+        """
+        for step in self.steps.values():
+            if step.id in self.unordered:
+                continue
+            runs = self.runs[step.id]
+            for need in step.needs:
+                if need.branch is None or need.step not in self.yes:
+                    continue
+                without = 0
+                for other in step.needs:
+                    if other != need:
+                        without |= self.runs[other.step] & self._taken(other)
+                yes = self.yes[need.step]
+                # The same combinations with the other outcome of this condition are this many bits lower.
+                lower = 1 << self.conditions.index(need.step)
+                if runs == without and (runs & yes) >> lower == runs & ~yes:
+                    self.result.warnings.append(
+                        Problem(
+                            code="condition_without_effect",
+                            step=step.id,
+                            field="needs",
+                            message=(
+                                f"{self._name(step.id)} runs whatever {self._name(need.step)} decides. It waits for "
+                                "several steps, and one that leads to it is enough. Let it wait for the condition "
+                                "alone, or put the conditions one after the other."
+                            ),
+                        )
+                    )
 
     def _reads_outside_data(self, step: AnalyseStep) -> bool:
         """Whether the table the analysis reads comes from a web address or a database."""

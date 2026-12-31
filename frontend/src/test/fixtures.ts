@@ -35,6 +35,7 @@ export const user: User = {
   created_at: "2026-11-01T09:00:00Z",
   workflows_enabled: true,
   connections_ready: true,
+  assistant_enabled: true,
 };
 
 export const usage: Usage = {

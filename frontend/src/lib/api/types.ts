@@ -85,6 +85,9 @@ export type SetupRequest = Schemas["SetupRequest"];
 export type SetupOptions = Schemas["SetupOptions"];
 export type SetupUses = Schemas["SetupUses"];
 export type ReportSetup = Schemas["ReportSetup"];
+/** One request to the assistant of the builder, with its answer once there is one. */
+export type AssistantMessage = Schemas["AssistantMessageOut"];
+export type AssistantConversation = Schemas["AssistantConversation"];
 export type ConnectionKind = Connection["kind"];
 /** The sign-in details of one kind. The API takes them and never returns them. */
 export type ConnectionDetails = Schemas["CreateConnectionRequest"]["details"];

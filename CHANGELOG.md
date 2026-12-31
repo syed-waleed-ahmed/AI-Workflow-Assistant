@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-31
+
+### Added
+
+- **An assistant in the builder.** A panel in which you say what a workflow should do. It answers with a proposal: the steps it would add, change and remove, shown against the draft. Nothing changes until you take the proposal, and Undo takes that back. The server validates a proposal like any draft and tries its steps on your saved data before you see it, sends what the edits caused back to the model at most twice, and lists what is still wrong. The address of a file, a query, a connection and a set-up never come from the model, and a dataset can only be one it was shown. The model is sent the request, the draft without those four settings, the names of your tables and columns and what the trial found, and no rows of data. Routes under `/api/v1/workflows/{id}/assistant`. It exists while workflows are on, and `ASSISTANT_ENABLED=false` leaves it out. Its tests use prepared replies in place of the model.
+- **Limits for the assistant.** One request of an account at a time and 20 in 24 hours (`DAILY_ASSISTANT_LIMIT`), which clearing the conversation does not free. One request can use up to three of the site's model requests and holds them while it waits. `ASSISTANT_TIMEOUT_SECONDS` (150) bounds one request. A migration adds the tables `assistant_messages` and `assistant_asks`.
+- **A warning for a condition without effect.** A step runs as soon as one of the steps it waits for leads to it. A step that waits for a branch of a condition and also for a step that always runs therefore runs whatever the condition decides. The builder now says so at the step. It is a warning, so a workflow that has this can still be published. In a proposal of the assistant it counts as a problem and goes back to the model.
+- **A measurement of the assistant.** `python -m scripts.check_assistant` holds thirty written requests for drafts on the sample sales. It sends recorded replies of the real model through the code of the app and counts the proposals that are valid, connected and pass the trial on the data, and apart from that the ones that have what the request names. Five requests are recorded from `openai/gpt-oss-120b`: four proposals that work and have what was asked, and an answer to a question, each after one request to the model. The other 25 are not measured. In a first round one of the proposals said that a new condition leads to an approval, and it did not; the model's text now states how a step with several needs runs, and all five were recorded again.
+
 ## [2.3.0] - 2026-12-31
 
 ### Added
@@ -302,7 +311,8 @@ First release: the command-line demo became a web application for several users.
 - A check of the figures in a report against the computations behind them, with links from the claims to their evidence.
 - Export as Markdown, PDF, Excel or CSV, accounts, follow-up questions, light and dark themes, and phone layouts.
 
-[Unreleased]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v2.3.0...HEAD
+[Unreleased]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v2.4.0...HEAD
+[2.4.0]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v2.3.0...v2.4.0
 [2.3.0]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v2.0.0...v2.1.0

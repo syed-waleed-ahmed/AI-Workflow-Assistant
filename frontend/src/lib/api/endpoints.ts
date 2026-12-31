@@ -6,6 +6,8 @@ import type {
   AnalysisSummary,
   AnalystSetup,
   ApprovalList,
+  AssistantConversation,
+  AssistantMessage,
   ConnectionDetails,
   ConnectionList,
   ConnectionTest,
@@ -197,6 +199,29 @@ export const setupsApi = {
   /** The workflows with a step that names it. */
   uses: (setupId: string) => apiFetch<SetupUses>(`/setups/${id(setupId)}/uses`),
   remove: (setupId: string) => apiFetch<void>(`/setups/${id(setupId)}`, { method: "DELETE" }),
+};
+
+export const assistantApi = {
+  /** What was asked about a workflow and what was answered, the oldest first. */
+  conversation: (workflowId: string) =>
+    apiFetch<AssistantConversation>(`/workflows/${id(workflowId)}/assistant`),
+  /** Asks about the draft as the page has it, saved or not. The answer comes later. */
+  ask: (workflowId: string, body: { request: string; definition: WorkflowDefinition }) =>
+    apiFetch<AssistantMessage>(`/workflows/${id(workflowId)}/assistant`, { method: "POST", body }),
+  /** Keeps what the person did with a proposal. The steps themselves are saved with the draft. */
+  decide: (workflowId: string, messageId: string, decision: "accepted" | "rejected") =>
+    apiFetch<AssistantMessage>(`/workflows/${id(workflowId)}/assistant/${id(messageId)}`, {
+      method: "PATCH",
+      body: { decision },
+    }),
+  /** Takes one request out. One that is still being answered is stopped by it. */
+  remove: (workflowId: string, messageId: string) =>
+    apiFetch<void>(`/workflows/${id(workflowId)}/assistant/${id(messageId)}`, {
+      method: "DELETE",
+    }),
+  /** Forgets the conversation. A request that is still being answered stays. */
+  clear: (workflowId: string) =>
+    apiFetch<void>(`/workflows/${id(workflowId)}/assistant`, { method: "DELETE" }),
 };
 
 export const triggersApi = {

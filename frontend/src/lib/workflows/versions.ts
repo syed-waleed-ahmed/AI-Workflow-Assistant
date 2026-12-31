@@ -19,9 +19,14 @@ function settled(value: unknown): unknown {
   return Object.fromEntries(parts);
 }
 
+/** Whether two values say the same once their empty parts are left out. */
+export function sameValue(a: unknown, b: unknown): boolean {
+  return JSON.stringify(settled(a)) === JSON.stringify(settled(b));
+}
+
 /** Whether two steps do the same: their name, their kind, what they run after and their settings. */
 export function sameStep(a: WorkflowStep, b: WorkflowStep): boolean {
-  return JSON.stringify(settled(a)) === JSON.stringify(settled(b));
+  return sameValue(a, b);
 }
 
 export interface Comparison {

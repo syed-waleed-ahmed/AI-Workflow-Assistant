@@ -1,0 +1,130 @@
+{
+  "requests": {
+    "data-only-europe": {
+      "model": "openai/gpt-oss-120b",
+      "recorded": "2026-12-31",
+      "replies": [
+        {
+          "message": "Added a transform step that filters the sales data to keep only rows where region is Europe.",
+          "edits": [
+            {
+              "action": "add",
+              "step": "filter_europe",
+              "type": "transform",
+              "name": "Europe Orders",
+              "needs": [
+                {
+                  "step": "sales",
+                  "branch": null
+                }
+              ],
+              "settings": "{\"input\":\"sales\",\"operations\":[{\"op\":\"filter\",\"filters\":[{\"column\":\"region\",\"op\":\"eq\",\"value\":\"Europe\"}]}]}"
+            }
+          ]
+        }
+      ]
+    },
+    "empty-monthly-revenue": {
+      "model": "openai/gpt-oss-120b",
+      "recorded": "2026-12-31",
+      "replies": [
+        {
+          "message": "Added steps to load the sample_sales dataset and compute monthly revenue trends.",
+          "edits": [
+            {
+              "action": "add",
+              "step": "get_sales",
+              "type": "get_data",
+              "name": "Load sample sales data",
+              "needs": [],
+              "settings": "{\"source\": \"dataset\", \"dataset_id\": \"d1\"}"
+            },
+            {
+              "action": "add",
+              "step": "rev_monthly",
+              "type": "compute",
+              "name": "Monthly revenue time series",
+              "needs": [
+                {
+                  "step": "get_sales",
+                  "branch": null
+                }
+              ],
+              "settings": "{\"input\": \"get_sales\", \"tool\": \"time_series\", \"args\": {\"date_column\": \"order_date\", \"value_column\": \"revenue\", \"agg\": \"sum\", \"freq\": \"M\"}}"
+            }
+          ]
+        }
+      ]
+    },
+    "alert-by-email": {
+      "model": "openai/gpt-oss-120b",
+      "recorded": "2026-12-31",
+      "replies": [
+        {
+          "message": "Changed the alert delivery to email instead of Slack.",
+          "edits": [
+            {
+              "action": "change",
+              "step": "alert",
+              "type": null,
+              "name": null,
+              "needs": null,
+              "settings": "{\"channel\":\"email\",\"message\":\"Revenue alert: {{ by_month.values.last_period }} closed at {{ by_month.values.last_value }}, a change of {{ by_month.table[last].change_pct }}% against the month before. Approved by {{ approve.values.decided_by }}.\",\"subject\":\"Revenue Alert\"}"
+            }
+          ]
+        }
+      ]
+    },
+    "gate-repeated-rows": {
+      "model": "openai/gpt-oss-120b",
+      "recorded": "2026-12-31",
+      "replies": [
+        {
+          "message": "Added a condition to check for repeated rows and linked it into the flow so you can be prompted when duplicates exist.",
+          "edits": [
+            {
+              "action": "add",
+              "step": "has_duplicates",
+              "type": "condition",
+              "name": "Repeated rows?",
+              "needs": [
+                {
+                  "step": "quality",
+                  "branch": null
+                }
+              ],
+              "settings": "{\"check\":\"value\",\"path\":\"quality.values.duplicate_rows\",\"operator\":\"gt\",\"value\":0}"
+            },
+            {
+              "action": "change",
+              "step": "decide",
+              "type": null,
+              "name": null,
+              "needs": [
+                {
+                  "step": "has_gaps",
+                  "branch": "yes"
+                },
+                {
+                  "step": "has_duplicates",
+                  "branch": "yes"
+                }
+              ],
+              "settings": null
+            }
+          ]
+        }
+      ]
+    },
+    "question-what-a-step-does": {
+      "model": "openai/gpt-oss-120b",
+      "recorded": "2026-12-31",
+      "replies": [
+        {
+          "message": "The step 'Fell by more than 10%?' is a condition that checks whether the percentage change (change_pct) from the previous month to the latest month is less than -10%, i.e., a drop of more than 10%.",
+          "edits": []
+        }
+      ]
+    }
+  }
+}

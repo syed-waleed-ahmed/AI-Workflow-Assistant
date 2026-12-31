@@ -189,6 +189,14 @@ their routes answer 404, the interface leaves them out of its navigation, and no
 Without `CREDENTIALS_KEYS`, workflows run on uploaded datasets only: no connection can be created,
 and a webhook trigger can only be set up without a signature.
 
+**The assistant comes on with workflows.** It is the panel of the builder that proposes steps, and
+it asks the AI model: one request of a person can use up to three of the model requests the site
+has per day (`DAILY_MODEL_CALL_LIMIT`), and an account has 20 requests in 24 hours
+(`DAILY_ASSISTANT_LIMIT`). With the 100 model requests a day of Groq's free tier, one account
+could use 60 of them this way. Lower `DAILY_ASSISTANT_LIMIT` there, or set `ASSISTANT_ENABLED` to
+`false` to leave the assistant out. A request that waits counts with its three model requests, as
+a waiting analysis counts with its own, so whatever was admitted last can finish.
+
 **Replacing the key.** `CREDENTIALS_KEYS` takes several keys, separated by commas. The first one
 encrypts and all of them decrypt. Put the new key in front of the old one and let the service
 restart. Then run `python -m app.cli --reencrypt-connections` in `backend/` on a computer that has
@@ -228,6 +236,8 @@ The ones that matter in production:
 | `WORKFLOWS_ENABLED` | `true` switches workflows, connections and triggers on. Off by default. |
 | `CREDENTIALS_KEYS` | Fernet keys, separated by commas, for the sign-in details of connections and the signing secrets of webhook triggers. The first encrypts, all decrypt. |
 | `SCHEDULES_EXACT` | `true` on an instance that never sleeps. It only changes what the page of a trigger says. |
+| `ASSISTANT_ENABLED` | `false` leaves the assistant out of the builder. On by default, and there only while workflows are on. |
+| `DAILY_ASSISTANT_LIMIT`, `ASSISTANT_TIMEOUT_SECONDS` | Requests to the assistant per account in 24 hours (20), and the seconds one request may take (150). |
 | `DAILY_RUN_LIMIT`, `MAX_ACTIVE_RUNS_PER_USER`, `MAX_TRIGGERS_PER_USER`, `WEBHOOK_REQUESTS_PER_MINUTE` | Limits for runs and triggers. `backend/.env.example` has all of them with their defaults. |
 | `SENTRY_DSN` | Optional error tracking. |
 

@@ -222,7 +222,7 @@ def test_steps_after_a_loop_never_run():
 
 
 def test_every_code_has_an_example():
-    tested_apart = {"never_runs", "unreviewed_outside_data"}
+    tested_apart = {"never_runs", "condition_without_effect", "unreviewed_outside_data"}
     assert {case[0] for case in BAD_DEFINITIONS} | tested_apart == set(get_args(ProblemCode))
 
 
@@ -351,6 +351,72 @@ def succeeded(definition: WorkflowDefinition, answers: dict[str, str]) -> set[st
         if not plan.start:
             return {name for name, status in statuses.items() if status.state == "succeeded"}
         statuses |= {name: StepStatus("succeeded", answers.get(name)) for name in plan.start}  # type: ignore[arg-type]
+
+
+# ---------------------------------------------------------------- conditions without effect
+
+
+def without_effect(step_id: str) -> list[tuple[str, str, str]]:
+    return [("condition_without_effect", step_id, "needs")]
+
+
+def test_a_condition_next_to_a_step_that_always_runs_decides_nothing():
+    check = condition("full", "data")
+    assert codes({"steps": [data(), check, approval("ask", "full:yes")]}) == []
+
+    both = {"steps": [data(), check, approval("ask", "full:yes", "data")]}
+    assert codes(both) == without_effect("ask")
+    result = validate(parse(both))
+    assert result.ok, "it can be published"
+    assert result.warnings[0].message == (
+        "'Ask' runs whatever 'Full' decides. It waits for several steps, and one that leads to it is enough. "
+        "Let it wait for the condition alone, or put the conditions one after the other."
+    )
+
+
+def test_a_condition_that_was_added_beside_another_one_without_a_step_for_its_yes():
+    # "Also ask me when rows are repeated": the new condition is there, and nothing asks because of it.
+    gate = [data(), condition("gaps", "data"), approval("ask", "gaps:yes")]
+    assert codes({"steps": [*gate, approval("go", "gaps:no", "ask")]}) == []
+    beside = [*gate, condition("repeated", "data"), approval("go", "gaps:no", "repeated:no", "ask")]
+    assert codes({"steps": beside}) == without_effect("go")
+
+    chained = [data(), condition("gaps", "data"), condition("repeated", "gaps:no")]
+    asks = [approval("ask", "gaps:yes", "repeated:yes"), approval("go", "repeated:no", "ask")]
+    assert codes({"steps": [*chained, *asks]}) == []
+
+
+def test_two_branches_that_meet_again_are_no_condition_without_effect():
+    detour = [data(), condition("full", "data"), approval("ask", "full:yes")]
+    assert codes({"steps": [*detour, approval("after", "ask", "full:no")]}) == []
+    assert codes({"steps": [*detour, approval("after", "ask", "full:yes")]}) == [], "said twice, and it still decides"
+
+
+def test_a_condition_without_effect_is_what_planning_makes_of_it():
+    """For random workflows: the warning comes exactly when the branch changes nothing in any possible run."""
+    rng = random.Random(11)
+    seen = {True: 0, False: 0}
+    for _ in range(300):
+        steps = random_steps(rng, rng.randint(3, 7), conditions=3)
+        choices = [item["id"] for item in steps if item["type"] == "condition"]
+        answers = [dict(zip(choices, given, strict=True)) for given in product(("yes", "no"), repeat=len(choices))]
+        warned = {step_id for code, step_id, _field in codes({"steps": steps}) if code == "condition_without_effect"}
+        for item in steps:
+            idle = False
+            runs = [item["id"] in succeeded(workflow(*steps), given) for given in answers]
+            for need in [need for need in item["needs"] if need["branch"] and len(item["needs"]) > 1]:
+                other = {**item, "needs": [kept for kept in item["needs"] if kept != need]}
+                less = workflow(*[other if step is item else step for step in steps])
+                flipped = [
+                    {**given, need["step"]: "no" if given[need["step"]] == "yes" else "yes"} for given in answers
+                ]
+                idle |= runs == [item["id"] in succeeded(less, given) for given in answers] and runs == [
+                    item["id"] in succeeded(workflow(*steps), given) for given in flipped
+                ]
+            assert (item["id"] in warned) == idle, (steps, item["id"])
+            if any(need["branch"] for need in item["needs"]) and len(item["needs"]) > 1:
+                seen[idle] += 1
+    assert min(seen.values()) > 20
 
 
 # ---------------------------------------------------------------- outside data
