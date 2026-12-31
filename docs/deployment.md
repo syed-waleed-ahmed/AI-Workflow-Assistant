@@ -182,6 +182,9 @@ their routes answer 404, the interface leaves them out of its navigation, and no
    `WORKFLOWS_ENABLED` with `true`. Keep a copy of the key outside Render. The sign-in details of
    every connection are encrypted with it, so whoever loses it has to enter them all again.
 3. The frontend needs no setting. It asks the API whether workflows are on.
+4. Open `/ready` again. With workflows on it also reports `credentials_keys`: `ok` when the keys
+   can be used, `not_configured` when there is none, and `failed` when an entry is not a Fernet
+   key.
 
 Without `CREDENTIALS_KEYS`, workflows run on uploaded datasets only: no connection can be created,
 and a webhook trigger can only be set up without a signature.

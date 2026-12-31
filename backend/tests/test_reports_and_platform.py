@@ -8,6 +8,7 @@ import logging
 from pathlib import Path
 
 import pytest
+from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 from openpyxl import load_workbook
 
@@ -246,6 +247,21 @@ def test_readiness_reports_each_dependency_without_details(anon, settings):
     ready = anon.http.get("/api/v1/ready")
     assert ready.status_code == 200 and ready.json()["status"] == "ready"
     assert "gsk_test_secret_value" not in ready.text and "sqlite" not in ready.text
+
+
+def test_readiness_names_the_keys_for_sign_in_details_when_workflows_are_on(anon, settings):
+    settings.groq_api_key = "gsk_test_secret_value"
+    assert "credentials_keys" not in anon.http.get("/ready").json()["checks"]
+    settings.workflows_enabled, settings.credentials_keys = True, ""
+    missing = anon.http.get("/ready")
+    assert missing.status_code == 503 and missing.json()["checks"]["credentials_keys"] == "not_configured"
+    settings.credentials_keys = "not a key"
+    broken = anon.http.get("/ready")
+    assert broken.status_code == 503 and broken.json()["checks"]["credentials_keys"] == "failed"
+    settings.credentials_keys = Fernet.generate_key().decode()
+    ready = anon.http.get("/ready")
+    assert ready.status_code == 200 and ready.json()["checks"]["credentials_keys"] == "ok"
+    assert settings.credentials_keys not in ready.text
 
 
 def test_readiness_fails_when_the_database_is_down(anon, monkeypatch):

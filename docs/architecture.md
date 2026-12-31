@@ -480,8 +480,8 @@ and CSV (one evidence table).
   and tokens.
 - `usage_records` holds the same per-turn metrics for quotas and for answering "how long do
   analyses take, and how often do they fail?" with a SQL query. `model_calls` does so per request.
-- `GET /health` (liveness) and `GET /ready` (database, storage, model key), also under
-  `/api/v1`.
+- `GET /health` (liveness) and `GET /ready` (database, storage, model key and, with workflows
+  switched on, the keys for stored sign-in details), also under `/api/v1`.
 - Sentry is initialised when `SENTRY_DSN` is set. HTTP bodies, local variables, LLM prompts and
   replies, database query values, user details and cookies are excluded. Request headers that
   carry credentials or the visitor's address (including the proxy's `x-awa-client-ip`) are sent

@@ -20,6 +20,7 @@ Switched on with `WORKFLOWS_ENABLED`. While it is off, nothing below exists for 
 - **Templates**: six workflows to start from, chosen when a workflow is created. Each runs on the sample dataset as it is and names what is left to set before it can be published. A test needs no connection for a message, because it sends nothing.
 - A time series can leave out a first or last period that the data covers only in part, so a condition on the last change compares whole periods. A later step can read the last row of a table that is longer than what a result keeps.
 - New API routes under `/api/v1/workflows`, `/runs`, `/approvals`, `/connections`, `/triggers` and `/hooks`. The routes of the analyst are unchanged.
+- `GET /ready` also reports `credentials_keys` while workflows are on: `ok`, `not_configured` when there is no key, or `failed` when an entry is not a key.
 
 ## [1.3.3] - 2026-12-31
 

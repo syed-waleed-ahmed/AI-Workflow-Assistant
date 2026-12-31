@@ -34,6 +34,8 @@ export interface paths {
         /**
          * Ready
          * @description Readiness: the database and file storage are reachable and a model key is configured.
+         *
+         *     With workflows switched on, also that the keys for stored sign-in details can be used.
          */
         get: operations["ready_ready_get"];
         put?: never;
@@ -74,6 +76,8 @@ export interface paths {
         /**
          * Ready
          * @description Readiness: the database and file storage are reachable and a model key is configured.
+         *
+         *     With workflows switched on, also that the keys for stored sign-in details can be used.
          */
         get: operations["ready_api_v1_ready_get"];
         put?: never;
