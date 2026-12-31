@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import { RefreshNotice } from "@/components/common/refresh-notice";
 import { axe } from "@/test/axe";
 import { connection, TRIED_AT } from "@/test/connection-fixtures";
+import { user as account } from "@/test/fixtures";
 import { page, serve, show, tries } from "@/test/connections-page";
 import { emptyResponse, errorResponse, jsonResponse, renderWithClient } from "@/test/utils";
 import { ConnectionsView } from "./connections-view";
@@ -377,6 +378,25 @@ describe("ConnectionsView", () => {
     expect(said).toHaveBeenCalledWith("Something went wrong on our side. Please try again.");
     expect(screen.getAllByRole("listitem")).toHaveLength(1);
     await waitFor(() => expect(button).toHaveFocus());
+  });
+
+  it("says before anything is typed that the server has no key, until a request shows it has one", async () => {
+    const user = userEvent.setup();
+    serve([database], (state) => ({
+      "GET /api/v1/auth/me": { ...account, connections_ready: false },
+      [`POST ${TRY}`]: tries(state, "conn-postgresql", true, "Signed in."),
+    }));
+    show();
+    const row = await rowOf("Shop database");
+
+    const notice = await screen.findByText(/Whoever runs this server/);
+    expect(notice).toHaveTextContent("CREDENTIALS_KEYS");
+    expect(screen.getByText("Connections are not set up on this server.")).toBeVisible();
+
+    // The key was set since the account was read: a request that needs it has worked.
+    await user.click(within(row).getByRole("button", { name: /^Try it out/ }));
+    await waitFor(() => expect(within(row).getByRole("status")).toHaveTextContent("Signed in."));
+    expect(screen.queryByText(/CREDENTIALS_KEYS/)).not.toBeInTheDocument();
   });
 
   it("says plainly when the server cannot work with connections, until it can", async () => {

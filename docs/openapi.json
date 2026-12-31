@@ -8704,6 +8704,11 @@
             "type": "boolean",
             "title": "Workflows Enabled",
             "description": "Whether this server has workflows."
+          },
+          "connections_ready": {
+            "type": "boolean",
+            "title": "Connections Ready",
+            "description": "Whether this server has a key to store the sign-in details of connections with."
           }
         },
         "type": "object",

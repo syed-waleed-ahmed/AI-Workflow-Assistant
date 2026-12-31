@@ -150,11 +150,14 @@ def test_the_number_of_connections_is_limited(alice, bob, settings):
 
 
 def test_without_keys_nothing_is_stored(alice, settings):
+    assert alice.get("/auth/me").json()["connections_ready"] is True
     for value in ("", "not a key"):
         settings.credentials_keys = value
         refused = alice.post("/connections", json={"name": "x", "details": DETAILS["slack"]})
         assert refused.status_code == 503
         assert refused.json()["error"]["code"] == "connections_not_configured"
+        # The page can say so before anybody has typed a password into its form.
+        assert alice.get("/auth/me").json()["connections_ready"] is False
     assert alice.get("/connections").json()["total"] == 0
 
 

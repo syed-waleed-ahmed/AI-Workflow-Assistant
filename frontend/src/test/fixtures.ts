@@ -34,6 +34,7 @@ export const user: User = {
   name: "Ada Lovelace",
   created_at: "2026-11-01T09:00:00Z",
   workflows_enabled: true,
+  connections_ready: true,
 };
 
 export const usage: Usage = {

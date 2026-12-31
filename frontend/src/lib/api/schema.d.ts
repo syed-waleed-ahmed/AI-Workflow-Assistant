@@ -3288,6 +3288,11 @@ export interface components {
              * @description Whether this server has workflows.
              */
             workflows_enabled?: boolean;
+            /**
+             * Connections Ready
+             * @description Whether this server has a key to store the sign-in details of connections with.
+             */
+            connections_ready?: boolean;
         };
         /** ValidationError */
         ValidationError: {

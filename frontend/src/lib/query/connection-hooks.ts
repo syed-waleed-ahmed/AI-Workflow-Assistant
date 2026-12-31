@@ -15,6 +15,7 @@ import type {
   ConnectionList,
   SavedConnection,
 } from "@/lib/api/types";
+import { useMe } from "./hooks";
 import { queryKeys } from "./keys";
 import { useWorkflowsEnabled } from "./workflow-hooks";
 
@@ -50,17 +51,22 @@ export function isNotSetUp(error: unknown): error is ApiError {
   return error instanceof ApiError && error.code === "connections_not_configured";
 }
 
+const NO_KEY = "Connections are not set up on this server.";
+
 /**
- * What the API said when this server could not store or try out a connection for lack of a key,
- * or null. The list looks the same on such a server, so only a refused request tells.
+ * Why this server cannot store or try out a connection, when it has no key for that, or null. The
+ * account says it before anything is typed into a form. A request that needs the key knows better:
+ * its refusal counts in its own words, and once one works, the server has its key.
  */
 export function useConnectionsNotSetUp(): string | null {
+  const ready = useMe().data?.connections_ready;
   const said = useQuery<string | null>({
     queryKey: queryKeys.connectionsNotSetUp,
     queryFn: skipToken,
     staleTime: Infinity,
   });
-  return said.data ?? null;
+  if (said.data !== undefined) return said.data;
+  return ready === false ? NO_KEY : null;
 }
 
 /** Remembers a refusal for lack of a key, until a request that needs the key works. */

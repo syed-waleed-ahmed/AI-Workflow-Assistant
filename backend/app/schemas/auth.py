@@ -6,6 +6,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.connections.encryption import keys_problem
 from app.core.config import get_settings
 from app.utils.plain_text import without_control_characters
 
@@ -64,6 +65,10 @@ class UserOut(BaseModel):
     created_at: datetime
     workflows_enabled: bool = Field(
         default_factory=lambda: get_settings().workflows_enabled, description="Whether this server has workflows."
+    )
+    connections_ready: bool = Field(
+        default_factory=lambda: keys_problem() is None,
+        description="Whether this server has a key to store the sign-in details of connections with.",
     )
 
 
