@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- **An assistant in the builder.** A panel in which you say what a workflow should do. It answers with a proposal: the steps it would add, change and remove, shown against the draft. Nothing changes until you take the proposal, and Undo takes that back. The server validates a proposal like any draft and tries its steps on your saved data before you see it, sends what the edits caused back to the model at most twice, and lists what is still wrong. The address of a file, a query, a connection and a set-up never come from the model, and a dataset can only be one it was shown. The model is sent the request, the draft without those four settings, the names of your tables and columns and what the trial found, and no rows of data. Routes under `/api/v1/workflows/{id}/assistant`. It exists while workflows are on, and `ASSISTANT_ENABLED=false` leaves it out. Its tests use prepared replies in place of the model: no request went to the real one, so how good its proposals are is not measured.
+- **Limits for the assistant.** One request of an account at a time and 20 in 24 hours (`DAILY_ASSISTANT_LIMIT`), which clearing the conversation does not free. One request can use up to three of the site's model requests and holds them while it waits. `ASSISTANT_TIMEOUT_SECONDS` (150) bounds one request. A migration adds the tables `assistant_messages` and `assistant_asks`.
+
 ## [2.3.0] - 2026-12-31
 
 ### Added

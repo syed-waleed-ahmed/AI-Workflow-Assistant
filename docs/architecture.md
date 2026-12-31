@@ -49,7 +49,10 @@ backend/
     workflows/         definition of a workflow, validation, planning, engine, step runners, and
                        the schedules and webhook signatures of triggers
     connections/       encrypted sign-in details, and everything that leaves for a connected service
-    workers/           background job runners for analyses and for workflow steps
+    assistant/         the assistant of the builder: its edits to a draft, what it must not choose,
+                       the dry run of a proposal, and what the model is told
+    workers/           background job runners for analyses, for workflow steps and for requests to
+                       the assistant
     utils/             upload validation, column types, DataFrame helpers
   migrations/          Alembic migrations
   tests/               pytest suite
@@ -105,6 +108,8 @@ accepted by the upload route only.
 | `connections` | Sign-in details of a service the user connected, encrypted. |
 | `triggers` | What starts runs of a workflow without a person: a schedule, the address of a webhook, or the name of an upload. |
 | `trigger_events` | A hash of each request that a webhook accepted in the last day, so that a repeat starts nothing. |
+| `assistant_messages` | A request to the assistant of the builder about one workflow, with its answer and its proposal. Also the job queue of the assistant. |
+| `assistant_asks` | One row per request to the assistant, for the daily limit. Clearing a conversation does not remove them. |
 
 All user-owned tables cascade from `users`. Deleting a dataset sets `analyses.dataset_id` to
 null and keeps the analysis and its reports, which carry a snapshot of the dataset name.
@@ -502,6 +507,60 @@ addresses with files, PostgreSQL databases, Slack, webhooks, and email through R
 - **Trying a connection out** (`checks.py`) sends no message to anybody. For files, Slack and
   webhooks it can therefore only tell that the server exists at a public address and proves its
   name, and its sentence says so.
+
+## The assistant
+
+The builder has a panel in which a person says what a workflow should do. The answer is a proposal
+for the draft, and nothing changes until the person takes it. The code is in `app/assistant/`, and
+the assistant exists while workflows and `ASSISTANT_ENABLED` are on.
+
+- **Edits, not a whole workflow** (`edits.py`). The model answers with a short message and a list
+  of edits: add a step, change one, remove one. An edit names one step, so a request about one step
+  cannot rewrite the others by accident. Code applies the edits to the draft as it was when the
+  person asked, also when a repair follows.
+- **What the model never chooses.** `protect()` takes four settings out of every edit: the address
+  of a file, a query, a connection and a set-up. A step keeps what it had for as long as it stays
+  the same kind of step. A new step has them empty, and the proposal tells the person which steps
+  still need them. Where a message goes is part of its connection, so no edit can change a
+  receiver. The model may choose a dataset, but only one it was shown: the prompt names them `d1`,
+  `d2` and so on, and any other id is taken out, after which validation asks for a dataset.
+- **Checked before a person sees it** (`propose.py`, `dry_run.py`). The draft with the edits is
+  validated like any draft. Then its steps are tried on the saved data of the account: the ones
+  that need nothing but a saved dataset are carried out, without a model, a person or a message,
+  and both sides of a condition are tried. Validation knows the shape of a workflow. The dry run
+  finds what it cannot: a column the table does not have, a value a tool does not return. A problem
+  the draft had before is not held against the edits, and one that only the person can settle is
+  named to the person.
+- **At most two repairs.** What the edits caused goes back to the model in words, and its next
+  reply replaces the last. After the third reply the person gets the proposal together with what
+  is still wrong in it. A draft that does not fit into one request to the model, with its data and
+  the request, is refused with that reason before anything is sent.
+- **What the model is told** (`prompt.py`). The system text is the same for every request, so the
+  provider can cache it. Its lists of tools, operators and values are written from the code, and a
+  test compares the settings of each step with the definition, so the text cannot fall behind.
+  What changes comes in one message: the request, the draft without the four settings, what the dry
+  run found (row counts, the names of columns and values, and the reason when a step fails), the
+  saved datasets by name with their columns (those the draft names, then the newest of the account
+  up to six), the kinds of connections the account has, and the last three exchanges. No row of
+  data is part of it. Names are cleaned like cell text, the draft
+  is written so that it cannot close its block, and the system text declares these blocks to be
+  data.
+- **A request is a job** (`workers/assistant_worker.py`). It is a row in `assistant_messages`,
+  claimed with the lease of the analysis worker and answered in that worker's thread between two
+  turns, so one job at a time waits for the model. The panel polls the conversation while a request
+  waits. A shutdown hands the request back, and a request without a heartbeat is queued once more
+  and then fails. A person stops a request by deleting its message, which the worker notices at
+  its next checkpoint. One request has 150 seconds (`ASSISTANT_TIMEOUT_SECONDS`).
+- **Limits.** One request of an account at a time, and 20 in 24 hours (`DAILY_ASSISTANT_LIMIT`),
+  counted in `assistant_asks` so that clearing the conversation frees nothing. A request is taken
+  only when the daily allowance of the site has three calls left, and it holds them while it waits.
+  Each call is a row in `model_calls`, like the calls of an analysis, so the usage page counts it.
+  The newest 20 requests of a workflow are kept.
+
+The tests put prepared replies in place of the model. They cover what the code guarantees: how an
+edit is applied, what is protected, what goes back for a repair, the limits and the recovery of a
+job. How good the proposals of the real model are is not measured, and the assistant does not
+explain a failed run.
 
 ## Reports and exports
 
