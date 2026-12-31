@@ -16,6 +16,7 @@ All notable changes to this project are documented here. The format is based on
 ### Fixed
 
 - A run lists its steps in the order in which they run, with the numbers that the builder gives them. Before, a run listed them in the order in which they had been added, so a step that was connected behind a later one stood above the step it waits for. Runs that exist keep their order.
+- A button keeps the keyboard focus while its action runs. Before, it was switched off for that time, and whoever had pressed it from the keyboard lost their place on the page. A busy button still does nothing when it is pressed again, and does not send its form a second time.
 
 ## [2.0.0] - 2026-12-31
 

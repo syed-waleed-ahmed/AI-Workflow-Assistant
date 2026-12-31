@@ -417,7 +417,10 @@ describe("saving a new connection", () => {
     await typeDatabase(user, dialog);
     await save(user, dialog);
     await waitFor(() =>
-      expect(within(dialog).getByRole("button", { name: "Save connection" })).toBeDisabled(),
+      expect(within(dialog).getByRole("button", { name: "Save connection" })).toHaveAttribute(
+        "aria-disabled",
+        "true",
+      ),
     );
     expect(within(dialog).getByRole("button", { name: "Another kind" })).toBeDisabled();
     await user.keyboard("{Escape}");

@@ -155,7 +155,10 @@ describe("ApprovalsView", () => {
     });
     show();
     await user.click(await screen.findByRole("button", { name: "Approve: Approve the alert" }));
-    expect(screen.getByRole("button", { name: "Approve: Approve the alert" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Approve: Approve the alert" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
     expect(screen.getByRole("button", { name: "Reject: Approve the alert" })).toBeDisabled();
     await waitFor(() => expect(answer).not.toBeNull());
     answer!(jsonResponse(ANSWERED.approve));

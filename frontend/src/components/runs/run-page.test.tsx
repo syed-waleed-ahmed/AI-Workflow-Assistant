@@ -621,7 +621,10 @@ describe("RunPage: cancel and delete", () => {
     expect(screen.queryByRole("button", { name: "Delete run" })).not.toBeInTheDocument();
     await user.click(await screen.findByRole("button", { name: "Cancel run" }));
 
-    expect(await screen.findByRole("button", { name: "Cancelling" })).toBeDisabled();
+    expect(await screen.findByRole("button", { name: "Cancelling" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
     expect(sent("POST")).toHaveLength(1);
     expect(within(await box()).getByRole("status")).toHaveTextContent(
       "The run is being cancelled. The step that is running now still ends.",

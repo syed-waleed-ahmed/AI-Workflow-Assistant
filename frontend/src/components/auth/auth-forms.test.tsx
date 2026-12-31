@@ -55,7 +55,10 @@ describe("LoginForm", () => {
     expect(api.calls[0]?.body).toEqual({ email: "ada@example.com", password: "correct horse 42" });
     expect(api.calls[0]?.init.credentials).toBe("same-origin");
     // The button stays busy until the browser has navigated away.
-    expect(screen.getByRole("button", { name: "Sign in" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Sign in" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
   });
 
   it("ignores a next parameter that points outside the app", async () => {
