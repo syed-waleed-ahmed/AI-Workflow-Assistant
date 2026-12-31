@@ -109,6 +109,11 @@ class Settings(BaseSettings):
     schedules_exact: bool = False
     # For each webhook address.
     webhook_requests_per_minute: int = 30
+    # The assistant of the builder, which proposes changes to a draft. It needs workflows and the
+    # AI model, and one request to it takes up to three requests to the model.
+    assistant_enabled: bool = True
+    daily_assistant_limit: int = 20
+    assistant_timeout_seconds: int = 150
 
     # --- rate limits (requests per minute) ---
     rate_limit_auth_per_minute: int = 10

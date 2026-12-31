@@ -149,7 +149,7 @@ def _with_table(task: Task, frame: pd.DataFrame, output: StepOutput) -> Finished
 def _get_data(task: Task, step: GetDataStep) -> Finished:
     config = step.config
     if isinstance(config, SavedDataset | NewestDataset):
-        dataset = _own_dataset(task.user_id, config)
+        dataset = own_dataset(task.user_id, config)
         output = describe_table(dataset_service.load_frame(dataset, wait_seconds=LOAD_WAIT_SECONDS))
         output.summary = f"'{dataset.name}': {output.summary}"
         output.references = References(dataset_id=dataset.id)
@@ -184,7 +184,8 @@ def _query(task: Task, config: PostgresData) -> tuple[pd.DataFrame, list[str]]:
     return frame, []
 
 
-def _own_dataset(user_id: uuid.UUID, config: SavedDataset | NewestDataset) -> Dataset:
+def own_dataset(user_id: uuid.UUID, config: SavedDataset | NewestDataset) -> Dataset:
+    """The saved dataset that a step names, which is always one of this account."""
     statement = select(Dataset).where(Dataset.user_id == user_id, Dataset.expires_at.is_(None))
     if isinstance(config, SavedDataset):
         statement = statement.where(Dataset.id == config.dataset_id)

@@ -42,6 +42,7 @@ from pydantic import BaseModel  # noqa: E402
 
 from app.agents.llm import CallRecord, RunControl, Usage  # noqa: E402
 from app.agents.state import Plan  # noqa: E402
+from app.assistant.edits import Reply  # noqa: E402
 from app.core.config import get_settings  # noqa: E402
 from app.core.db import Base, get_engine  # noqa: E402
 from app.core.rate_limit import rate_limiter  # noqa: E402
@@ -241,6 +242,7 @@ class ScriptedGateway:
         drafts: list[ReportDraft] | None = None,
         plan: Plan | Exception | None = None,
         on_chat: Callable[[RunControl], None] | None = None,
+        replies: list[Reply | Exception | Callable[[list[BaseMessage]], Reply]] | None = None,
     ):
         self.usage = Usage()
         self._chat = list(chat if chat is not None else [DONE])
@@ -249,6 +251,8 @@ class ScriptedGateway:
             objective="Answer the question", steps=["Aggregate revenue by region"], tools=["aggregate"]
         )
         self._on_chat = on_chat
+        # What the assistant of the builder gets, one for each of its requests to the model.
+        self._replies = list(replies or [])
         self.chat_requests: list[list[BaseMessage]] = []
         self.chat_tools: list[list[dict[str, Any]] | None] = []
         self.structured_requests: list[tuple[type, list[BaseMessage]]] = []
@@ -279,6 +283,12 @@ class ScriptedGateway:
             if isinstance(self._plan, Exception):
                 raise self._plan
             return self._plan.model_copy(deep=True)
+        if schema is Reply:
+            assert self._replies, "the assistant asked the model more often than the test prepared replies"
+            prepared = self._replies.pop(0)
+            if isinstance(prepared, Exception):
+                raise prepared
+            return prepared(messages) if callable(prepared) else prepared
         draft = self._drafts.pop(0) if len(self._drafts) > 1 else self._drafts[0]
         return draft.model_copy(deep=True)
 

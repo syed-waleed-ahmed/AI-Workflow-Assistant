@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
 
 from app.agents.llm import ModelGateway, RunControl, estimate_message_tokens
+from app.assistant import CALLS_PER_REQUEST
 from app.assistant.dry_run import Load, Trial, dry_run
 from app.assistant.edits import MAX_MESSAGE_CHARS, PROTECTED, Outcome, Reply, build, raw_steps
 from app.assistant.prompt import DatasetInfo, Exchange, handles_for, repair_brief, request_brief, system_prompt
@@ -25,7 +26,7 @@ from app.utils.plain_text import without_control_characters
 from app.workflows.definition import ConnectionKind, WorkflowDefinition
 from app.workflows.validation import Problem, validate
 
-MAX_REPAIRS = 2
+MAX_REPAIRS = CALLS_PER_REQUEST - 1
 REPLY_MAX_TOKENS = 2000
 
 # Settled by the person only: they concern a setting that the model never writes.

@@ -8,10 +8,13 @@ from datetime import datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.assistant import CALLS_PER_REQUEST
 from app.core.config import get_settings
 from app.core.db import count_rows, utcnow
-from app.models import Analysis, ModelCall, Report, UsageRecord
+from app.core.exceptions import QuotaExceededError
+from app.models import Analysis, AssistantMessage, ModelCall, Report, UsageRecord
 from app.models.analysis import ACTIVE_STATUSES
+from app.models.assistant import ACTIVE_STATUSES as ASKED_STATUSES
 from app.schemas.auth import UsageOut
 from app.services import dataset_service
 
@@ -39,11 +42,29 @@ def account_usage(db: Session, user_id: uuid.UUID) -> UsageOut:
     )
 
 
-def model_available_from(db: Session) -> datetime | None:
+def _in_words(seconds: int) -> str:
+    hours, minutes = seconds / 3600, max(1, round(seconds / 60))
+    if hours >= 1.5:
+        return f"{round(hours)} hours"
+    return "an hour" if minutes > 45 else f"{minutes} minute{'' if minutes == 1 else 's'}"
+
+
+def site_limit_reached(available_at: datetime) -> QuotaExceededError:
+    """The refusal for a request that the site has no model calls left for, with when to try again."""
+    wait = max(60, int((available_at - utcnow()).total_seconds()))
+    return QuotaExceededError(
+        f"The AI model's daily allowance for this site is used up for now. Please try again in about {_in_words(wait)}.",
+        code="site_limit_reached",
+        headers={"Retry-After": str(wait)},
+    )
+
+
+def model_available_from(db: Session, calls: int | None = None) -> datetime | None:
     """When the site has model calls left for one more analysis, or None if it has them now.
 
-    Turns that are queued or running count with all the calls they may still make, so that the last
-    one admitted can finish.
+    With `calls`, the question is about that many calls and not about an analysis. Turns that are
+    queued or running count with all the calls they may still make, and so do requests to the
+    assistant, so that the last one admitted can finish.
     """
     settings = get_settings()
     if not settings.daily_model_call_limit:
@@ -51,7 +72,10 @@ def model_available_from(db: Session) -> datetime | None:
     since = utcnow() - WINDOW
     used = count_rows(db, ModelCall, ModelCall.created_at >= since)
     waiting = count_rows(db, Analysis, Analysis.status.in_(ACTIVE_STATUSES))
-    missing = used + (waiting + 1) * settings.model_calls_per_analysis - settings.daily_model_call_limit
+    asked = count_rows(db, AssistantMessage, AssistantMessage.status.in_(ASKED_STATUSES))
+    promised = waiting * settings.model_calls_per_analysis + asked * CALLS_PER_REQUEST
+    wanted = settings.model_calls_per_analysis if calls is None else calls
+    missing = used + promised + wanted - settings.daily_model_call_limit
     if missing <= 0:
         return None
     # The window is a rolling one: each call is available again 24 hours after it was made.

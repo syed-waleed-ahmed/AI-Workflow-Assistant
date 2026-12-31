@@ -16,11 +16,12 @@ from pydantic import BaseModel
 from app.agents.llm import CallRecord, RunControl, Usage, estimate_tokens
 from app.assistant import prompt
 from app.assistant.dry_run import dry_run
-from app.assistant.edits import PROTECTED, SET_BY_PERSON, Edit, NeedEdit, Reply, build, raw_steps
+from app.assistant.edits import PROTECTED, SET_BY_PERSON, Edit, Reply, build, raw_steps
 from app.assistant.propose import MAX_REPAIRS, AssistantFailed, Context, propose
 from app.workflows import definition as shapes
 from app.workflows.definition import StepType, WorkflowDefinition
 from app.workflows.errors import StepError
+from tests.assistant_examples import edit, reply, total
 from tests.workflow_examples import DATASET_ID, WEBHOOK_ID, approval, condition, data, step, workflow
 
 OTHER_DATASET = "11111111-2222-4333-8444-555555555555"
@@ -31,28 +32,6 @@ SALES = prompt.DatasetInfo(
     columns=(("date", "datetime"), ("region", "text"), ("units", "numeric"), ("revenue", "numeric")),
 )
 HANDLES = prompt.handles_for([SALES])
-
-
-def edit(
-    action: str, step_id: str, kind: str | None = None, *needs: str, name: str | None = None, **settings: Any
-) -> Edit:
-    """An edit as the model writes it. Settings given by keyword become the JSON text."""
-    parts = [need.partition(":") for need in needs]
-    return Edit(
-        action=action,  # type: ignore[arg-type]
-        step=step_id,
-        type=kind,  # type: ignore[arg-type]
-        name=name or (step_id.capitalize() if action == "add" else None),
-        needs=[NeedEdit(step=other, branch=branch or None) for other, _, branch in parts]  # type: ignore[arg-type]
-        if needs or action == "add"
-        else None,
-        settings=json.dumps(settings) if settings or action == "add" else None,
-    )
-
-
-def total(step_id: str = "total", source: str = "data", column: str = "revenue") -> dict[str, Any]:
-    args = {"metrics": [{"column": column, "agg": "sum"}]}
-    return step("compute", step_id, source, input=source, tool="aggregate", args=args)
 
 
 def by_id(steps: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
@@ -385,10 +364,6 @@ def ask(draft: WorkflowDefinition, frame: pd.DataFrame, *replies: Reply, request
     )
     control = RunControl(deadline=time.monotonic() + 60)
     return propose(request, draft, known, gateway, control, token_budget=context.pop("budget", 7600)), gateway
-
-
-def reply(message: str, *edits: Edit) -> Reply:
-    return Reply(message=message, edits=list(edits))
 
 
 def test_a_request_gives_a_proposal_after_one_call(sales):

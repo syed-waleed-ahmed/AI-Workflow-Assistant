@@ -22,13 +22,6 @@ from app.services import dataset_service, setup_service, usage_service
 logger = logging.getLogger(__name__)
 
 
-def _in_words(seconds: int) -> str:
-    hours, minutes = seconds / 3600, max(1, round(seconds / 60))
-    if hours >= 1.5:
-        return f"{round(hours)} hours"
-    return "an hour" if minutes > 45 else f"{minutes} minute{'' if minutes == 1 else 's'}"
-
-
 def _enforce_limits(db: Session, user_id: uuid.UUID) -> None:
     """Refuse a turn that is over a limit. The account must be locked, or two requests could both pass."""
     settings = get_settings()
@@ -44,13 +37,7 @@ def _enforce_limits(db: Session, user_id: uuid.UUID) -> None:
             code="daily_limit_reached",
         )
     if available_at := usage_service.model_available_from(db):
-        wait = max(60, int((available_at - utcnow()).total_seconds()))
-        raise QuotaExceededError(
-            "The AI model's daily allowance for this site is used up for now. "
-            f"Please try again in about {_in_words(wait)}.",
-            code="site_limit_reached",
-            headers={"Retry-After": str(wait)},
-        )
+        raise usage_service.site_limit_reached(available_at)
 
 
 def get_analysis(db: Session, user_id: uuid.UUID, analysis_id: uuid.UUID, *, with_messages: bool = False) -> Analysis:

@@ -21,11 +21,18 @@ from app.core.error_tracking import configure_error_tracking
 from app.core.exceptions import internal_error_response, register_exception_handlers
 from app.core.logging import configure_logging, request_id_var, without_hook_token
 from app.workers.analysis_worker import worker
+from app.workers.assistant_worker import assistant_worker
 from app.workers.workflow_worker import workflow_worker
 
 logger = logging.getLogger("app.request")
 
 _DOCS_PATHS = ("/docs", "/redoc", "/openapi.json")
+
+
+def _other_job() -> bool:
+    """What the thread of the analysis worker does between two turns: a person waits for the assistant,
+    so its request goes before a step of a workflow."""
+    return assistant_worker.process_next() or workflow_worker.process_heavy()
 
 
 @asynccontextmanager
@@ -35,7 +42,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         report_unusable_keys()
     if settings.worker_enabled:
         if settings.workflows_enabled:
-            worker.other_job = workflow_worker.process_heavy
+            worker.other_job = _other_job if settings.assistant_enabled else workflow_worker.process_heavy
             worker.on_turn_ended = workflow_worker.wake
             workflow_worker.wake_heavy_lane = worker.notify
             workflow_worker.start()
@@ -43,6 +50,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     yield
     workflow_worker.stop()
     worker.stop()
+    assistant_worker.stop()
 
 
 def _add_security_headers(response: Response, path: str, *, is_production: bool) -> None:

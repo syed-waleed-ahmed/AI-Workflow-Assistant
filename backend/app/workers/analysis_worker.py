@@ -340,6 +340,10 @@ class AnalysisWorker:
         """Wake the worker immediately after a job has been queued."""
         self._wake.set()
 
+    def stopping(self) -> bool:
+        """Whether the process is shutting down, for the jobs that run in this worker's thread."""
+        return self._stop.is_set()
+
     def _loop(self) -> None:
         while not self._stop.is_set():
             try:
