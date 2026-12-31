@@ -1,8 +1,8 @@
 import { useCallback, useSyncExternalStore } from "react";
 
 const CHANGED = "awa:stored-choice";
-/** What was chosen in this visit, for a browser that does not let the page store anything. */
-const chosen = new Map<string, string>();
+/** What was chosen in this visit and could not be stored: the browser does not let every page. */
+const unstored = new Map<string, string>();
 
 function subscribe(notify: () => void): () => void {
   window.addEventListener(CHANGED, notify);
@@ -33,18 +33,20 @@ export function useStoredChoice<T extends string>(
   const value = useSyncExternalStore(
     subscribe,
     () => {
-      const found = chosen.get(key) ?? stored(key);
+      const found = unstored.get(key) ?? stored(key);
       return values.includes(found as T) ? (found as T) : initial;
     },
     () => initial,
   );
   const choose = useCallback(
     (next: T) => {
-      chosen.set(key, next);
       try {
         window.localStorage.setItem(key, next);
+        // What the browser stores is the one truth from now on, also when another tab changes it.
+        unstored.delete(key);
       } catch {
         // Private windows and full storage: the choice then lasts for this visit.
+        unstored.set(key, next);
       }
       window.dispatchEvent(new Event(CHANGED));
     },

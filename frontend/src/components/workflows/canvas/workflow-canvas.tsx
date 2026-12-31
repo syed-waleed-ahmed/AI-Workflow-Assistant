@@ -28,6 +28,8 @@ interface StepData extends Record<string, unknown> {
   badge: ReactNode;
   /** Whether lines can be drawn from and to this step. */
   editable: boolean;
+  /** Whether the step is drawn as one that was left out. */
+  faded: boolean;
 }
 
 type StepNode = Node<StepData, "step">;
@@ -55,7 +57,7 @@ const END = "!size-3 !border-2";
 
 /** One step: its number and kind, what there is to say about it, and its name. */
 function StepBox({ data, selected }: NodeProps<StepNode>) {
-  const { step, number, badge, editable } = data;
+  const { step, number, badge, editable, faded } = data;
   const hidden = editable ? undefined : "!opacity-0";
   return (
     <div
@@ -63,6 +65,7 @@ function StepBox({ data, selected }: NodeProps<StepNode>) {
       className={cn(
         "flex h-full w-full flex-col justify-center gap-0.5 rounded-md border bg-card px-3 text-left",
         selected ? "border-primary ring-2 ring-ring/40" : "border-border",
+        faded && "border-dashed",
       )}
     >
       <Handle
@@ -77,7 +80,10 @@ function StepBox({ data, selected }: NodeProps<StepNode>) {
         </span>
         {badge}
       </span>
-      <span className="truncate text-sm leading-5 font-medium" title={step.name}>
+      <span
+        className={cn("truncate text-sm leading-5 font-medium", faded && "text-muted-foreground")}
+        title={step.name}
+      >
         {step.name}
       </span>
       {step.type === "condition" ? (
@@ -109,6 +115,9 @@ function StepBox({ data, selected }: NodeProps<StepNode>) {
 const NODE_TYPES = { step: StepBox };
 const FIT = { padding: 0.16, maxZoom: 1 } as const;
 const MEASURED = { width: NODE_WIDTH, height: NODE_HEIGHT } as const;
+const NOT_TAKEN = { strokeDasharray: "5 5" } as const;
+const SETTINGS_HINT =
+  "Press Enter or Space to show the settings of a step. The list of steps does the same without a picture.";
 
 export interface WorkflowCanvasProps {
   /** What the picture is of, for those who cannot see it: "Steps of Weekly report". */
@@ -118,6 +127,12 @@ export interface WorkflowCanvasProps {
   onSelect: (id: string) => void;
   /** What stands beside the kind of a step: its problems, or how it went in a run. */
   badge?: (step: WorkflowStep) => ReactNode;
+  /** The number of each step, where the page lists the steps in an order of its own. */
+  numbers?: ReadonlyMap<string, number>;
+  /** The steps that were left out. They and the lines to them are drawn dashed. */
+  faded?: ReadonlySet<string>;
+  /** What choosing a step does, for those who hear the picture. Showing its settings, if not given. */
+  stepHint?: string;
   /** With both, lines can be drawn and removed. Without them the canvas only shows the steps. */
   onConnect?: (target: string, need: StepNeed) => void;
   onDisconnect?: (target: string, source: string) => void;
@@ -136,6 +151,9 @@ export function WorkflowCanvas({
   selected,
   onSelect,
   badge,
+  numbers,
+  faded,
+  stepHint = SETTINGS_HINT,
   onConnect,
   onDisconnect,
   children,
@@ -148,22 +166,31 @@ export function WorkflowCanvas({
 
   const nodes = useMemo<StepNode[]>(
     () =>
-      model.nodes.map((node) => ({
-        id: node.id,
-        type: "step",
-        position: { x: node.x, y: node.y },
-        width: NODE_WIDTH,
-        height: NODE_HEIGHT,
-        // The size is fixed, so there is nothing to wait for before the lines can be drawn.
-        measured: MEASURED,
-        selected: node.id === selected,
-        draggable: false,
-        deletable: false,
-        connectable: editable,
-        ariaLabel: `Step ${node.number}: ${node.step.name}, ${STEP_INFO[node.step.type].label}`,
-        data: { step: node.step, number: node.number, badge: badge?.(node.step), editable },
-      })),
-    [model, selected, badge, editable],
+      model.nodes.map((node) => {
+        const number = numbers?.get(node.id) ?? node.number;
+        return {
+          id: node.id,
+          type: "step",
+          position: { x: node.x, y: node.y },
+          width: NODE_WIDTH,
+          height: NODE_HEIGHT,
+          // The size is fixed, so there is nothing to wait for before the lines can be drawn.
+          measured: MEASURED,
+          selected: node.id === selected,
+          draggable: false,
+          deletable: false,
+          connectable: editable,
+          ariaLabel: `Step ${number}: ${node.step.name}, ${STEP_INFO[node.step.type].label}`,
+          data: {
+            step: node.step,
+            number,
+            badge: badge?.(node.step),
+            editable,
+            faded: faded?.has(node.id) ?? false,
+          },
+        };
+      }),
+    [model, selected, badge, numbers, faded, editable],
   );
 
   const edges = useMemo<Edge[]>(
@@ -176,12 +203,13 @@ export function WorkflowCanvas({
         type: "smoothstep",
         label: edge.branch ?? undefined,
         markerEnd: { type: MarkerType.ArrowClosed, width: 18, height: 18 },
+        style: faded?.has(edge.target) ? NOT_TAKEN : undefined,
         selected: edge.id === picked,
         selectable: editable,
         focusable: editable,
         deletable: editable,
       })),
-    [model, picked, editable],
+    [model, picked, faded, editable],
   );
 
   const line = model.edges.find((edge) => edge.id === picked) ?? null;
@@ -251,10 +279,8 @@ export function WorkflowCanvas({
           setPicked(null);
         }}
         ariaLabelConfig={{
-          "node.a11yDescription.default":
-            "Press Enter or Space to show the settings of a step. The list of steps does the same without a picture.",
-          "node.a11yDescription.keyboardDisabled":
-            "Press Enter or Space to show the settings of a step. The list of steps does the same without a picture.",
+          "node.a11yDescription.default": stepHint,
+          "node.a11yDescription.keyboardDisabled": stepHint,
           "edge.a11yDescription.default": editable
             ? "Press Enter or Space to choose this line, then Delete to remove it."
             : "A line from a step to one that runs after it.",

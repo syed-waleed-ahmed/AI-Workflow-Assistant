@@ -51,6 +51,46 @@ describe("WorkflowCanvas", () => {
     expect(screen.getByRole("group", { name: /^Step 1/ })).not.toHaveTextContent("problems");
   });
 
+  it("takes the numbers of a page that lists the steps in an order of its own", () => {
+    const numbers = new Map(STEPS.map((step, index) => [step.id, STEPS.length - index]));
+    render(
+      <WorkflowCanvas
+        label="Steps"
+        steps={STEPS}
+        selected={null}
+        onSelect={vi.fn()}
+        numbers={numbers}
+      />,
+    );
+
+    const first = screen.getByRole("group", { name: `Step 3: ${STEPS[0]!.name}, Get data` });
+    expect(first).toHaveTextContent("3. Get data");
+    expect(screen.getByRole("group", { name: /^Step 1: / })).toHaveTextContent(STEPS[2]!.name);
+  });
+
+  it("draws the steps that were left out with a dashed line, and says what choosing a step does", () => {
+    render(
+      <WorkflowCanvas
+        label="Steps"
+        steps={STEPS}
+        selected={null}
+        onSelect={vi.fn()}
+        faded={new Set([STEPS[2]!.id])}
+        stepHint="Press Enter to go to this step in the list."
+      />,
+    );
+
+    const box = (number: number) =>
+      screen
+        .getByRole("group", { name: new RegExp(`^Step ${number}`) })
+        .querySelector("[data-step]")!;
+    expect(box(3).className).toContain("border-dashed");
+    expect(box(2).className).not.toContain("border-dashed");
+    expect(screen.getByRole("group", { name: /^Step 3/ })).toHaveAccessibleDescription(
+      "Press Enter to go to this step in the list.",
+    );
+  });
+
   it("marks the step that is shown, and tells the page when another one is chosen", () => {
     const onSelect = vi.fn();
     render(
