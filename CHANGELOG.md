@@ -6,6 +6,28 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.3.3] - 2026-12-31
+
+### Fixed
+
+- **"The highest growth" was not compared with the other groups.** A word for a change between the rank and the figure switched the comparison off, so "North America posted the highest growth (68.61%)" passed although APAC had grown by 74.21%. The rank of a change is now judged like the rank of a value, also in "the fastest-growing region", "grew the most", "growth was strongest in Europe", "a 74% increase, the largest of any region" and in a key metric labelled "Highest growth". It is compared with the same figure of the other groups or periods: an amount with the amounts, a percentage with the percentages, and the change of one month with the changes of the other months.
+- **"The largest region by revenue (3,305)"** passed for a region that is not the largest.
+- **A rank behind its figure was not read** where the time of the figure stands between the two, as in "revenue reached 1,300 in June 2025, the highest monthly figure", or where the figure leads the sentence, as in "at 3.05%, East posted the highest growth". Both passed for a figure that is not the highest.
+- **Right figures were flagged where the sentence does not give them the first rank**: "second-highest", "not the highest", "nearly the highest", "among the highest", "at least"; a comparison within some of the groups, such as "among the smaller regions", "excluding North" and "the highest total after North", or within some of the time, such as "the highest revenue to date"; a figure of another thing after the rank, such as "has the highest total, with a mean unit price of 250.22"; "the most negative change"; and "East, the largest region, made 3,305", which does not say by what the region is the largest. The rank is left out of the comparison there.
+- **A wrong rank passed where two groups had been compared with each other.** With "South against North" among the results, "South has the highest mean (412.5)" agreed with the mean of South in that comparison, where it had no rival. The two sides of a comparison are now ranked against each other.
+- **A loss was taken for a decrease** where the file has a column of losses, so "a loss of 500" and "the highest loss (900)" were flagged.
+- **Two figures in brackets after the two groups they belong to**, as in "East made more than South (3,305 against 1,650)": the first figure was compared with the second group.
+- **A range of changes**, "monthly changes ranged from -8% to 15.38%", was flagged as a value that was reached. "Dipped" and "slump" are read as a decrease.
+- **"Growth came to 50%" and "the runner-up at 3,305"**: the first was read as a level that the growth had reached and the second as a rise, so right figures were flagged or left unchecked.
+
+### Added
+
+- **A set of 1,118 sentences about ranks**, `backend/tests/data/rank_wordings.json`, written by hand to break the rules. Each says which figure the check has to flag, if any, and a test fails when a change of the rules reads one of them differently. `python -m scripts.check_rank_wordings` counts them. Of the 742 sentences that are right for their data, version 1.3.2 flagged 135 and this version flags 22. Of the 348 that give a wrong rank, 1.3.2 let 176 pass and this version lets 18 pass. The other 28 are right on one reading only.
+
+### Changed
+
+- The measurement of the figure check plants one more wrong rank, 47 instead of 46, and all are flagged. Its other results are the same. `SECURITY.md` lists which wordings of a rank are read and which are not, and that small whole numbers and numbers from the question are never reported as a mismatch.
+
 ## [1.3.2] - 2026-12-31
 
 ### Fixed
@@ -230,7 +252,8 @@ First release: the command-line demo became a web application for several users.
 - A check of the figures in a report against the computations behind them, with links from the claims to their evidence.
 - Export as Markdown, PDF, Excel or CSV, accounts, follow-up questions, light and dark themes, and phone layouts.
 
-[Unreleased]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v1.3.2...HEAD
+[Unreleased]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v1.3.3...HEAD
+[1.3.3]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v1.3.2...v1.3.3
 [1.3.2]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v1.3.1...v1.3.2
 [1.3.1]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v1.2.7...v1.3.0

@@ -179,12 +179,13 @@ section, so each figure can be traced to the computation that produced it.
 row), and the server copies and formats the value. The figures in the text are compared by three
 modules in `app/agents`:
 
-- `facts.py` lists what the results say: each computed value with its unit, group, period, measure,
-  kind of statistic and rank.
+- `facts.py` lists what the results say: each computed value with its unit, group, period, measure
+  and kind of statistic, and whether it is a change.
 - `claims.py` reads the prose with fixed rules: the figures, and what each clause says about them,
   such as "Europe", "Q2 2025", "fell" or "the highest".
 - `verification.py` looks for a fact in the results the section cites that has the figure's value at
-  the precision shown and contradicts nothing in its clause.
+  the precision shown and contradicts nothing in its clause. A rank is judged here: the fact is
+  compared with the same statistic for the other groups or periods of its result.
 
 The result is *checked*, *not checked* (the value exists, but the sentence leaves out a group or
 period it needs, or nothing comparable was cited) or *mismatch*, each with a reason in words.
@@ -193,8 +194,10 @@ report, which is then marked *partially verified*.
 
 Fixed rules were chosen over a second model call because they cost no model quota, give the same
 answer every time, and can be measured: `scripts/check_verification.py` plants mistakes in reports
-of the real model and fails when more get through than allowed. What the check does and does not
-guarantee is stated in [SECURITY.md](../SECURITY.md#limits-of-verification).
+of the real model and fails when more get through than allowed, and
+`scripts/check_rank_wordings.py` reads hand-written sentences about ranks and fails when one is
+read differently than recorded. What the check does and does not guarantee is stated in
+[SECURITY.md](../SECURITY.md#limits-of-verification).
 
 **Bounded execution.** A run is limited by a cap on agent rounds, a cap on tool calls, a cap
 on calls per batch, LangGraph's recursion limit as a backstop, and a wall-clock deadline.
