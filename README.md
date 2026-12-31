@@ -82,7 +82,9 @@ A workflow does the same work again whenever it is started: it gets a table, com
 it, decides what follows, waits for a person where one is needed, and sends a message. You build it
 in the browser from seven kinds of step, test it with real data and publish it. A run uses the
 version that was published when it started, so editing a workflow never changes a run that is under
-way. Workflows are switched on with `WORKFLOWS_ENABLED`. Without it the app is the analyst alone.
+way. The builder lists the published versions, shows how the draft differs from one, and can bring
+one back as the draft. Workflows are switched on with `WORKFLOWS_ENABLED`. Without it the app is the
+analyst alone.
 
 | Step | What it does |
 | --- | --- |

@@ -308,7 +308,11 @@ and tested by itself.
 **Draft and versions.** The owner edits a draft. Publishing validates it and stores it as a version
 that never changes, and a run keeps the version it started with, so editing a workflow cannot change
 a run that is under way. A save names the revision it is based on and is refused when somebody
-saved in between, for example in a second tab. The newest 50 versions are kept.
+saved in between, for example in a second tab. The newest 50 versions are kept. The builder shows
+the steps of a version beside the draft and compares the two in the browser, step by step and by the
+id of a step, leaving out what the API fills in where a form left something empty. Bringing a version
+back is an edit of the draft like any other: it can be undone, and runs use it only after it is
+published as a new version.
 
 **Validation** (`validation.py`) finds what can be known without running: a loop, a step that can
 never run, a missing connection, a value that does not exist, an expression that cannot be computed.
