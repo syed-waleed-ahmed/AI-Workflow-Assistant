@@ -186,8 +186,9 @@ their routes answer 404, the interface leaves them out of its navigation, and no
    can be used, `not_configured` when there is none, and `failed` when an entry is not a Fernet
    key.
 
-Without `CREDENTIALS_KEYS`, workflows run on uploaded datasets only: no connection can be created,
-and a webhook trigger can only be set up without a signature.
+Without `CREDENTIALS_KEYS`, workflows read uploaded datasets and files from a public web address. No
+connection can be created, so a step cannot send a message, query a database or open an address that
+asks for a sign-in, and a webhook trigger can only be set up without a signature.
 
 **The assistant comes on with workflows.** It is the panel of the builder that proposes steps, and
 it asks the AI model: one request of a person can use up to three of the model requests the site
