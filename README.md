@@ -51,6 +51,10 @@ sentence names. Figures that do not agree are listed in the report with the reas
 - **Provenance.** Every metric and finding links to the computation behind it, with the
   underlying table.
 - **Follow-ups.** Ask further questions in the same conversation.
+- **Set-ups.** Save what you would otherwise repeat in every question: what your terms mean, what
+  to look at, and who the report is for. A set-up can also narrow the tools the analyst may use and
+  how far it may go. An analysis keeps a copy of the set-up it started with, and its report shows
+  what the set-up said.
 - **Reports.** Saved with the analysis that produced them; export as Markdown, PDF, Excel or CSV.
 - **Workflows.** Steps that get data, compute or analyse it, decide, wait for your approval and
   send a message. A schedule, a webhook or an upload can start them. See [Workflows](#workflows).
@@ -85,7 +89,7 @@ way. Workflows are switched on with `WORKFLOWS_ENABLED`. Without it the app is t
 | Get data | Loads a table: an uploaded dataset, the newest dataset with a given name, a CSV or Excel file from a web address, or the result of a PostgreSQL query. |
 | Transform | Filters rows, calculates columns, chooses columns, groups and sums. |
 | Compute | Runs one of the sixteen analytical tools with the settings you chose. |
-| Analyse | Asks the analysis agent a question about a table. The result is an ordinary analysis with its report and its checked figures. |
+| Analyse | Asks the analysis agent a question about a table, with a set-up if you name one. The result is an ordinary analysis with its report and its checked figures. |
 | Condition | Compares a value of an earlier step with a constant, or asks whether every figure of an analysis was checked, and goes on along Yes or No. |
 | Approval | Waits until you approve or reject, with a comment if you like. |
 | Deliver | Sends a message to a Slack channel, to a webhook or by email, with values of earlier steps filled in. |
@@ -261,6 +265,7 @@ them all. The essentials:
 | Rows / columns | 250,000 / 200 | 150,000 / 200 |
 | Datasets per user | 25, up to 100 MB stored | same |
 | Analyses per user | 10 per 24 hours, one at a time | same |
+| Set-ups per user | 20, each with up to 1,200 characters of instructions | same |
 | Model requests, all users together | 100 per 24 hours | same |
 
 Multi-sheet workbooks ask which sheet to import. Formulas and macros are never executed; only
@@ -356,6 +361,7 @@ Interactive documentation: `/docs` on the backend. The OpenAPI schema is committ
 | `POST /api/v1/datasets`, `POST /datasets/upload-ticket`, `GET /datasets`, `GET /datasets/{id}`, `GET /datasets/{id}/preview`, `GET /datasets/{id}/suggestions`, `PATCH` / `DELETE /datasets/{id}` | Datasets |
 | `POST` / `GET /api/v1/analyses`, `POST /analyses/{id}/messages`, `GET /analyses/{id}/events`, `POST /analyses/{id}/cancel`, `GET` / `DELETE /analyses/{id}` | Analyses and follow-ups |
 | `GET /api/v1/reports`, `GET /reports/{id}`, `GET /reports/{id}/export?format=md\|pdf\|xlsx\|csv`, `DELETE /reports/{id}` | Reports and exports |
+| `GET` / `POST /api/v1/setups`, `GET /setups/options`, `GET` / `PUT` / `DELETE /setups/{id}` | Set-ups for the analyst, and what a set-up can choose from |
 | `POST` / `GET /api/v1/workflows`, `GET` / `PATCH` / `DELETE /workflows/{id}`, `POST /workflows/{id}/test` · `publish` · `runs`, `GET /workflows/{id}/versions`, `GET /workflows/tools` · `templates` | Workflows: draft, test, versions, start of a run. The calculations that a compute step offers, and the templates to start from |
 | `GET /api/v1/runs`, `GET /runs/{id}`, `GET /runs/{id}/events`, `POST /runs/{id}/cancel` · `retry`, `POST /runs/{id}/steps/{step}/confirm-delivery`, `DELETE /runs/{id}` | Runs and their steps, and the answer to a message that may not have arrived |
 | `GET /api/v1/approvals`, `POST /approvals/{id}` | Approvals that wait for an answer |
@@ -389,6 +395,10 @@ limits those tiers impose, and the upgrade path.
   `1.250` can be 1250 or 1.25. The import notes name the columns where the app had to assume. A
   point in a comma-separated file is not among them: it is read as the decimal mark (see
   [Supported files and limits](#supported-files-and-limits)).
+- **A set-up guides the analyst and no more.** It cannot choose the model or raise a limit of the
+  server, and the analyst keeps no notes from one analysis to the next: what it should know every
+  time belongs in the instructions. How closely the model follows instructions is not measured. The
+  figure check does not depend on it.
 - **No password reset or email verification.** There is no email provider.
 - **One dataset per analysis.** Joining datasets is not supported.
 - **Schedules wait for a sleeping server.** The free instance stops when nobody uses it, and

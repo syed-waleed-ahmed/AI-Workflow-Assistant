@@ -119,6 +119,14 @@ A cell can contain text that reads like an instruction. Defences, in order of st
 The third layer reduces the chance that a model follows injected text; it cannot make it
 impossible. The first two do not depend on the model behaving.
 
+**Set-ups.** The instructions of a set-up are written by the owner of the account and reach only
+that owner's analyses. They are sent with the question, in a block of their own, and each line is
+cleaned like cell text, so it cannot close the block. The system prompts are the same for every
+analysis. A set-up can only narrow: a tool it leaves out is refused when the model asks for it, and
+its limits apply where they are lower than the server's. The figure check does not read the
+instructions, so a figure that they led the model to misstate is compared with the computed results
+like any other. An analysis and a workflow step can name only a set-up of their own account.
+
 ### Workflows, connections and triggers
 
 Workflows, connections and triggers exist only while `WORKFLOWS_ENABLED` is on. Without it their routes
@@ -394,6 +402,7 @@ Slack channel, the author's webhook, or Resend for an email, with the user's own
 | Tool arguments schema-validated, unknown fields rejected | Implemented | `test_agent_graph.py` |
 | Dataset text fenced and neutralised in prompts | Implemented | `test_agent_graph.py`, `test_verification.py` |
 | Report figures checked against computed results | Implemented | `test_verification.py`, `test_agent_graph.py` |
+| A set-up cannot change the system prompts, widen the tools or raise a limit of the server | Implemented | `test_setups.py` |
 | Formula injection neutralised in exports | Implemented | `test_reports_and_platform.py` |
 | Rate limits and quotas | Implemented | `test_api_auth.py`, `test_api_datasets.py`, `test_api_analyses.py` |
 | Rate-limit address cannot be forged by the caller | Implemented; verified on the hosted deployment | `test_api_auth.py`, `lib/proxy/headers.test.ts` |
