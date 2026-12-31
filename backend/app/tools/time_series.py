@@ -74,36 +74,82 @@ def _date_unit(days: pd.DatetimeIndex) -> Freq:
     return "W" if days.day_of_week.nunique() == 1 else "D"
 
 
-def _partial_period_notes(dates: pd.Series, index: pd.PeriodIndex, freq: Freq) -> list[str]:
-    """Warn when the first or last period is only partly covered by the data.
+def _covered(df: pd.DataFrame, date_column: str, filters: list[Filter] | None) -> pd.Series:
+    """The dates that the data covers: those of every row that the conditions on the date itself leave.
 
-    A half-finished month looks like a collapse in a trend line; saying so up front prevents
-    the most common misreading of time-series results.
+    A condition on another column chooses what is counted, not when. A product that was last sold in
+    April sold nothing in May: its April is a whole month, although its own rows stop in the middle.
     """
-    if freq == "D" or len(index) < 2:
-        return []
-    valid = dates.dropna()
-    if valid.empty:
-        return []
-    notes: list[str] = []
+    on_dates = [condition for condition in filters or [] if condition.column == date_column]
+    dates: pd.Series = apply_filters(df, on_dates)[date_column]
+    return dates
+
+
+_Ends = tuple[pd.Timestamp | None, pd.Timestamp | None]
+
+
+def _unfinished_ends(covered: pd.Series, index: pd.PeriodIndex, freq: Freq) -> _Ends:
+    """The day the data starts on when it covers the first period only in part, and the day it ends on
+    for the last period. None for an end that is covered.
+
+    A fifth of a period may be missing: data that stops on the last working day covers the month.
+    """
+    valid = covered.dropna()
+    if freq == "D" or len(index) < 2 or valid.empty:
+        return None, None
     first, last = index[0], index[-1]
     earliest, latest = valid.min().normalize(), valid.max().normalize()
     unit = _date_unit(pd.DatetimeIndex(valid.dt.normalize().unique()))
     covered_from = earliest.to_period(unit).start_time.normalize()
     covered_to = latest.to_period(unit).end_time.normalize()
-    length_days = max((first.end_time.normalize() - first.start_time.normalize()).days + 1, 1)
-    if (covered_from - first.start_time.normalize()).days > 0.2 * length_days:
+
+    def _days(period: pd.Period) -> int:
+        return max((period.end_time.normalize() - period.start_time.normalize()).days + 1, 1)
+
+    starts_late = (covered_from - first.start_time.normalize()).days > 0.2 * _days(first)
+    ends_early = (last.end_time.normalize() - covered_to).days > 0.2 * _days(last)
+    return (earliest if starts_late else None), (latest if ends_early else None)
+
+
+def _unfinished_notes(unfinished: _Ends, index: pd.PeriodIndex, freq: Freq, consequence: str) -> list[str]:
+    """One sentence for each end that the data covers only in part, followed by what that means here."""
+    starts, ends = unfinished
+    notes: list[str] = []
+    if starts is not None:
         notes.append(
-            f"The first {FREQ_NAMES[freq]} ({_period_label(first, freq)}) is incomplete: data starts on "
-            f"{earliest:%Y-%m-%d}. Its value understates a full period."
+            f"The first {FREQ_NAMES[freq]} ({_period_label(index[0], freq)}) is incomplete: data starts on "
+            f"{starts:%Y-%m-%d}. {consequence}"
         )
-    length_days = max((last.end_time.normalize() - last.start_time.normalize()).days + 1, 1)
-    if (last.end_time.normalize() - covered_to).days > 0.2 * length_days:
+    if ends is not None:
         notes.append(
-            f"The last {FREQ_NAMES[freq]} ({_period_label(last, freq)}) is incomplete: data ends on "
-            f"{latest:%Y-%m-%d}. Its value understates a full period."
+            f"The last {FREQ_NAMES[freq]} ({_period_label(index[-1], freq)}) is incomplete: data ends on "
+            f"{ends:%Y-%m-%d}. {consequence}"
         )
     return notes
+
+
+def _partial_period_notes(covered: pd.Series, index: pd.PeriodIndex, freq: Freq) -> list[str]:
+    """Warn when the first or last period is only partly covered by the data.
+
+    A half-finished month looks like a collapse in a trend line; saying so up front prevents
+    the most common misreading of time-series results.
+    """
+    unfinished = _unfinished_ends(covered, index, freq)
+    return _unfinished_notes(unfinished, index, freq, "Its value understates a full period.")
+
+
+def _whole_periods(series: pd.Series, covered: pd.Series, freq: Freq) -> tuple[pd.Series, list[str]]:
+    """The series without a first or last period that the data covers only in part, and a note for each.
+
+    Such a period is low because it is short. Judged with the whole ones, it would be reported as unusual.
+    """
+    index = pd.PeriodIndex(series.index)
+    starts, ends = unfinished = _unfinished_ends(covered, index, freq)
+    name = FREQ_NAMES[freq]
+    notes = _unfinished_notes(
+        unfinished, index, freq, f"It is not judged: part of a {name} cannot be compared with whole {name}s."
+    )
+    return series.iloc[int(starts is not None) : len(series) - int(ends is not None)], notes
 
 
 class _Trend(NamedTuple):
@@ -198,7 +244,7 @@ def time_series(
     data = prepare(df, filters, derived)
     require_columns(data, [date_column, value_column])
     if group_by:
-        return _grouped_series(data, date_column, value_column, agg, freq, group_by, filters)
+        return _grouped_series(df, data, date_column, value_column, agg, freq, group_by, filters)
 
     period_name = FREQ_NAMES[freq]
     metric = f"{agg}_{value_column}"
@@ -217,7 +263,7 @@ def time_series(
         frame[rolling_key] = series.rolling(window, min_periods=window).mean().to_numpy()
         chart_series.append(ChartSeries(key=rolling_key, label=f"{window}-{period_name} rolling average"))
 
-    notes = _partial_period_notes(data[date_column], pd.PeriodIndex(series.index), freq)
+    notes = _partial_period_notes(_covered(df, date_column, filters), pd.PeriodIndex(series.index), freq)
     scalars: dict[str, Scalar] = {
         "periods": len(values),
         "first_period": labels[0],
@@ -273,6 +319,7 @@ def time_series(
 
 
 def _grouped_series(
+    df: pd.DataFrame,
     data: pd.DataFrame,
     date_column: str,
     value_column: str,
@@ -329,7 +376,7 @@ def _grouped_series(
             f"{name}: from {clean_number(start)} to {clean_number(end)}" if change is None else f"{name}: {change}%"
         )
 
-    notes = _partial_period_notes(data[date_column], full_index, freq)
+    notes = _partial_period_notes(_covered(df, date_column, filters), full_index, freq)
     if len(sizes) > len(groups):
         notes.append(f"Showing the {len(groups)} largest of {len(sizes)} '{group_by}' groups.")
     period_name = FREQ_NAMES[freq]
@@ -511,7 +558,9 @@ def time_anomalies(
     the anomalies themselves would distort a mean and standard deviation.
     """
     data = apply_filters(df, filters)
-    series = _resample(data, date_column, value_column, agg, freq)
+    series, notes = _whole_periods(
+        _resample(data, date_column, value_column, agg, freq), _covered(df, date_column, filters), freq
+    )
     values = series.dropna()
     period_name = FREQ_NAMES[freq]
     metric = f"{agg}_{value_column}"
@@ -519,7 +568,7 @@ def time_anomalies(
         return ToolResult(
             summary=f"Only {len(values)} {period_name}s of data — too few to detect anomalies reliably.",
             scalars={"periods": len(values), "anomalies": 0},
-            notes=["Anomaly detection needs at least 8 periods."],
+            notes=[*notes, "Anomaly detection needs at least 8 periods."],
         )
     threshold = max(2.0, min(float(threshold), 10.0))
     median = float(values.median())
@@ -528,7 +577,7 @@ def time_anomalies(
         return ToolResult(
             summary=f"{metric} per {period_name} is constant for most periods; no anomaly score can be computed.",
             scalars={"periods": len(values), "anomalies": 0, "median": clean_number(median)},
-            notes=["More than half of the periods share the same value, so the spread (MAD) is zero."],
+            notes=[*notes, "More than half of the periods share the same value, so the spread (MAD) is zero."],
         )
     observed = pd.DataFrame({"value": values, "score": 0.6745 * (values - median) / mad})
     observed.insert(0, "label", [_period_label(period, freq) for period in pd.PeriodIndex(values.index)])
@@ -549,7 +598,8 @@ def time_anomalies(
     flagged_labels = {row[0] for row in rows}
     return ToolResult(
         summary=(
-            f"{len(flagged)} anomalous {period_name}s out of {len(values)} for {metric}"
+            f"{len(flagged)} anomalous {period_name}{'' if len(flagged) == 1 else 's'} out of {len(values)} "
+            f"for {metric}"
             f"{describe_filters(filters)} (modified z-score > {threshold})."
         ),
         scalars={
@@ -585,4 +635,5 @@ def time_anomalies(
                 for label, value in zip(observed["label"], observed["value"], strict=True)
             ],
         ),
+        notes=notes,
     )
