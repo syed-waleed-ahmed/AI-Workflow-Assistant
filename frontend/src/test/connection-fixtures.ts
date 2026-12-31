@@ -29,5 +29,8 @@ export function connection(
 
 export const TRIED_AT = "2026-12-30T10:00:00Z";
 
-/** A secret as the API makes one for a webhook. */
-export const MADE_SECRET = "whsec_Q0xhcmEtbWFkZS10aGlzLW9uZS1mb3ItdGVzdHM";
+/**
+ * A secret in the form that the API makes one for a webhook. It says what it is, so that nothing
+ * takes it for a key that opens something.
+ */
+export const MADE_SECRET = "whsec_made-for-a-test_it-opens-nothing_0123456789";
