@@ -170,7 +170,7 @@ about a minute while the API wakes up.
 
 [![Play the demo video of AI Workflow Assistant](docs/screenshots/demo-video.jpg)](https://www.syedwaleedahmed.me/work/ai-workflow-assistant/#demo)
 
-The app as a [silent video of 28 seconds](https://www.syedwaleedahmed.me/work/ai-workflow-assistant/#demo), recorded on a local copy:
+The app as a [silent video of 32 seconds](https://www.syedwaleedahmed.me/work/ai-workflow-assistant/#demo), recorded on a local copy:
 from the sheet and the question to the report and its checked figures.
 
 | Live progress | Report | Dataset profile | Phone |
