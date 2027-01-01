@@ -1,5 +1,5 @@
 # Runtime dependencies. Pinned to the versions the test suite runs against.
-fastapi==0.168.4
+fastapi==0.170.2
 uvicorn[standard]==0.58.0
 python-multipart==0.0.37
 pydantic==2.14.4
@@ -8,8 +8,8 @@ pydantic-settings==2.16.4
 # Persistence
 SQLAlchemy==2.1.10
 alembic==1.20.1
-psycopg[binary]==3.3.10
-boto3==1.45.6
+psycopg[binary]==3.3.11
+boto3==1.45.9
 
 # Security
 argon2-cffi==25.1.0
@@ -36,8 +36,8 @@ charset-normalizer==3.5.3
 tzdata==2026.6
 
 # Agent
-langchain-core==1.9.6
-langgraph==1.3.5
+langchain-core==1.9.8
+langgraph==1.3.6
 langchain-groq==1.2.1
 
 # Reports and operations
