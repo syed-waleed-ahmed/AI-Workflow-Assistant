@@ -363,7 +363,10 @@ def test_request_log_omits_bodies_cookies_and_query_strings(alice, sales_csv, ca
     assert '"path": "/api/v1/datasets"' in logged and '"status": 201' in logged
     token = alice.http.cookies.get("awa_session")
     assert "super-secret-pass-1" not in logged and token not in logged and "limit=5" not in logged
-    assert "8200" not in logged and "O11" not in logged  # no dataset contents
+    contents = [json.loads(JsonFormatter().format(record)) for record in caplog.records]
+    for line in contents:
+        line.pop("user_id", None)  # random hex digits, which may contain any figure by chance
+    assert "8200" not in str(contents) and "O11" not in str(contents)  # no dataset contents
 
 
 # ---------------------------------------------------------------- configuration
