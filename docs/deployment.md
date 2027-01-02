@@ -47,7 +47,7 @@ again before you rely on a number.
 
 | Provider | Limit | Effect |
 | --- | --- | --- |
-| Groq | For this model 10 requests and 8,000 tokens a minute, 100 requests and 200,000 tokens a day | An analysis needs about 13,000 to 17,000 tokens and takes 45 to 90 seconds. The whole site can run about 12 to 15 a day |
+| Groq | For this model 10 requests and 8,000 tokens a minute, 100 requests and 200,000 tokens a day | An analysis needs about 13,000 to 17,000 tokens and takes 40 to 120 seconds. The whole site can run about 12 to 15 a day |
 | Render | 512 MB of memory, 0.1 CPU, 750 hours a month, no lasting disk. Sleeps after 15 minutes without traffic | The first request after a pause takes about a minute, and the website shows that the server wakes. [Schedules](#schedules-on-a-server-that-sleeps) wait for the next request |
 | Supabase | 500 MB of database, 1 GB of files, 50 MB for each file. Pauses after a week without activity | The daily health check queries the database, which prevents the pause |
 | Vercel | For non-commercial use. 120 seconds for a proxied request | A commercial service needs the Pro plan |
@@ -290,4 +290,4 @@ the start. [Development](development.md#changes-to-the-database) explains how to
 | PostgreSQL of Render | The free database expires after 30 days |
 | Cloudflare R2 for files | Works with the same settings, 10 GB free. It would be one more account |
 | Neon for the database | Works with the same settings and does not pause after a week. It would be one more account |
-| Serverless functions for the API | An analysis takes one to two minutes in a background worker |
+| Serverless functions for the API | An analysis takes up to two minutes in a background worker |

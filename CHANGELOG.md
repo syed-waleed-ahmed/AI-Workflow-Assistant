@@ -6,6 +6,8 @@ This file lists the notable changes of each version. It follows
 
 ## [Unreleased]
 
+## [2.4.1] - 2027-01-02
+
 ### Changed
 
 - The documentation is rewritten. The [API](docs/api.md), the [configuration](docs/configuration.md),
@@ -308,7 +310,8 @@ The command line demo became a web application for several users.
 - Export as Markdown, PDF, Excel and CSV.
 - Accounts, follow-up questions, a light and a dark theme, and layouts for phones.
 
-[Unreleased]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v2.4.0...HEAD
+[Unreleased]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v2.4.1...HEAD
+[2.4.1]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v2.4.0...v2.4.1
 [2.4.0]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v2.3.0...v2.4.0
 [2.3.0]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/compare/v2.1.0...v2.2.0

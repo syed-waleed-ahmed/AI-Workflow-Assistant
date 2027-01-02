@@ -222,7 +222,7 @@ Formulas and macros are never executed. [Configuration](docs/configuration.md) l
 
 ## Limitations
 
-- **Free tiers are slow and small.** On Groq's free tier an analysis takes about a minute, and the whole
+- **Free tiers are slow and small.** On Groq's free tier an analysis takes up to two minutes, and the whole
   deployment can run roughly a dozen a day. When the shared allowance is used up, the app says from when a new
   analysis can start.
 - **The free server sleeps** after 15 minutes without traffic, and nothing inside it can wake it. A schedule
