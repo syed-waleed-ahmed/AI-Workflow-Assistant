@@ -324,6 +324,7 @@ answers in the shape above.
 
 | Status | Codes |
 | --- | --- |
+| 400 | `http_error`: the body of an upload cannot be read |
 | 401 | `not_authenticated`, `invalid_credentials`, `invalid_upload_ticket`, `signature_invalid` |
 | 403 | `csrf_failed`, `proxy_required` |
 | 404 | `not_found` |

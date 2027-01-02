@@ -153,7 +153,7 @@ Run these in `backend/`. Each makes its own accounts and deletes them at the end
 ## Measurements
 
 These scripts measure what the README claims. Run them in `backend/`. They need no model and no network, and
-their exit code is 0 when the result holds.
+their exit code is 0 when the result holds. That of `check_assistant` is 1 as long as requests are not recorded.
 
 | Command | What it measures |
 | --- | --- |

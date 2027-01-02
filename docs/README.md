@@ -35,4 +35,4 @@ Start with the [project README](../README.md) for an overview and a quickstart.
 | [Frontend](../frontend/README.md) | Find your way in the web app |
 | [Code of conduct](../CODE_OF_CONDUCT.md) | Know what is expected of everyone who takes part |
 
-[`openapi.json`](openapi.json) is the schema of the API, and `screenshots/` holds the pictures of the README.
+[`openapi.json`](openapi.json) is the schema of the API, and `screenshots/` holds the pictures of the README and of [Workflows](workflows.md).
