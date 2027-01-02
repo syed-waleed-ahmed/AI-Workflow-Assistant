@@ -232,7 +232,7 @@ in the answer that stores the connection, and never again.
 
 | Field | Meaning |
 | --- | --- |
-| `file` | A `.csv`, `.tsv`, `.xlsx` or `.xls` file. The content has to match the extension |
+| `file` | A `.csv`, `.tsv`, `.txt`, `.xlsx` or `.xls` file. A `.txt` file is read as separated values. The content has to match the extension |
 | `sheet` | The sheet of a workbook. Without it, a workbook with several sheets gets 409 `sheet_selection_required`, and `details.sheets` has their names |
 | `name` | The name of the dataset. Without it, the name of the file |
 
