@@ -55,9 +55,14 @@
     "prettier": "^3.10.3",
     "puppeteer-core": "^26.3.0",
     "tailwindcss": "4.3.5",
-    "typescript": "^5",
+    "typescript": "^6",
     "vitest": "^5.1.2",
     "vitest-axe": "^0.1.0"
+  },
+  "overrides": {
+    "openapi-typescript": {
+      "typescript": "$typescript"
+    }
   },
   "engines": {
     "node": "^22.22.2 || ^24.15.0 || >=26.0.0"

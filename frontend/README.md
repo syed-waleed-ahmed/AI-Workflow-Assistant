@@ -38,6 +38,11 @@ The scripts call the tools through `node` rather than the `node_modules/.bin` sh
 Windows those shims break when the project path contains `&`, which this repository's path
 can.
 
+`openapi-typescript` 7.13 accepts only TypeScript 5 as its peer. The `overrides` entry in
+`package.json` gives it the TypeScript of this project; `npm run gen:api` writes the same file
+with both. Remove the entry once a release accepts TypeScript 6
+([issue](https://github.com/openapi-ts/openapi-typescript/issues/2723)).
+
 ## Layout
 
 - `src/app` — routes. `/` is public; `/login` and `/register`; everything under `/app` is the signed-in product.
