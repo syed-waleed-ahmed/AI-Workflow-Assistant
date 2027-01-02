@@ -117,8 +117,8 @@ planted mistakes and what the figures do not show are in
   on others. On the last three, before they were used for that, 3 of about 86 right figures were flagged.
 - Five requests are too few for a rate. The other 25 are not measured.
 - The 512 MB check covers sign-ins and uploads. A workflow run inside 512 MB is not measured.
-- No workflow has been run with a real model call yet. The tests of workflows replace the model, and the
-  browser journey in CI uses workflows that do not call it.
+- Workflows with a real model call are not measured. Their tests replace the model, and the browser journey in
+  CI uses workflows that do not call it.
 
 ## Quickstart
 
