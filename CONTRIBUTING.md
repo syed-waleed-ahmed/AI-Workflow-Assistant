@@ -1,23 +1,40 @@
 # Contributing
 
-By participating, you agree to abide by the [Code of Conduct](CODE_OF_CONDUCT.md).
+Thank you for helping. This guide covers how to report a problem, how to set up the project and how a change
+gets merged. Everyone who takes part follows the [code of conduct](CODE_OF_CONDUCT.md).
+
+Report security problems [in private](SECURITY.md), never in an issue.
+
+## Ways to contribute
+
+- **Report a bug or suggest a feature** with the
+  [issue forms](https://github.com/syed-waleed-ahmed/AI-Workflow-Assistant/issues/new/choose). A bug report needs
+  the steps, the question you asked if a result is wrong, and the request ID shown with an error. Remove keys,
+  cookies and private data first.
+- **Ask a question** in a blank issue.
+- **Improve the documentation or the code** with a pull request.
 
 ## Setup
 
-The README describes how to [run the backend and the frontend locally](README.md#run-it-locally).
+1. Follow the [quickstart](README.md#quickstart). SQLite and the local disk are enough, and the tests need no
+   Groq key.
+2. Install the development packages: `pip install -r requirements-dev.txt` in `backend/`.
 
-## Before opening a pull request
+[Development](docs/development.md) has the layout of the repository, every check and the conventions.
 
-Run the same checks CI runs.
+## Before you open a pull request
+
+Run the checks for the part you changed. CI runs them again, together with the tests on PostgreSQL, the
+container image and a browser journey.
 
 ```bash
-# backend/
+# in backend/
 ruff check app tests scripts
 ruff format --check app tests scripts
 mypy
 pytest
 
-# frontend/
+# in frontend/
 npm run lint
 npm run format:check
 npm run typecheck
@@ -25,36 +42,22 @@ npm run test
 npm run build
 ```
 
-## Conventions
+Then check these points:
 
-- **Numbers come from tools.** Anything a report states as a figure must be produced by a
-  function in `backend/app/tools`. Do not add code paths where the model computes or supplies
-  a value that is then shown as fact.
-- **New analytical tool.** Add a pure function in `app/tools` that takes a DataFrame and
-  returns a `ToolResult`; register it in `app/agents/toolkit.py` with an argument schema, a
-  one-line catalogue entry and a progress label; add tests that compare its output with a hand
-  calculation. Tools must not accept paths, URLs or code, and must not modify the DataFrame
-  they are given.
-- **User-owned data.** Every query for a user-owned resource filters on the user id in the
-  service layer and returns 404 for someone else's resource. Add the route to
-  `tests/test_isolation.py`.
-- **Schema changes.** Change the models, then `alembic revision --autogenerate`, and read the
-  generated migration before committing it.
-- **API changes.** Regenerate `docs/openapi.json` and the frontend types:
+- **Figures come from tools.** The model never computes or supplies a value that is shown as fact.
+- **Tests cover the change,** without calling the model.
+- **New routes with an id** are in `tests/test_isolation.py`.
+- **A changed model** comes with a [migration](docs/development.md#changes-to-the-database) that you have read.
+- **A changed API** comes with a new [`openapi.json` and new types](docs/development.md#changes-to-the-api).
+- **A new setting** has a row in [Configuration](docs/configuration.md).
+- **The documentation** describes the new behaviour.
+- **No secret** and no private data is in the diff.
 
-  ```bash
-  cd backend && python -c "import json; from app.main import app; open('../docs/openapi.json','w').write(json.dumps(app.openapi(), indent=2))"
-  cd ../frontend && npm run gen:api
-  ```
+The reasons and details are in [Conventions](docs/development.md#conventions).
 
-- **Tests do not call the model.** Use the scripted gateway in `tests/conftest.py`. Tests
-  that need the real Groq API are marked `live` and run only with
-  `LIVE_GROQ_API_KEY=... pytest -m live`.
-- **Changelog.** A change that users notice gets a line under `[Unreleased]` in
-  [CHANGELOG.md](CHANGELOG.md).
-- **Secrets** never go in the repository, in logs or in error messages.
+## Pull requests
 
-## Reporting issues
-
-Bug reports and feature requests use the issue templates. Report a vulnerability privately,
-as [SECURITY.md](SECURITY.md) describes, never in a public issue.
+1. Create a branch from `main`, with one change for each pull request.
+2. Add a line under `[Unreleased]` in the [changelog](CHANGELOG.md) if users notice the change.
+3. Open the pull request and fill in the template. The owner is asked to review it, and CI has to pass before it
+   is merged.
